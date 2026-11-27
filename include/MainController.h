@@ -22,7 +22,6 @@
 
 #include "prefs.h"
 #include "rigctld.h"
-#include "tciserver.h"
 #include "wfviewtypes.h"
 #include "rigserver.h"
 #include "MemoriesModel.h"
@@ -335,8 +334,6 @@ public:
     Q_INVOKABLE QVariantList modSourceOptions(int dataMode) const;
     Q_INVOKABLE int modSourceReg(int dataMode) const;
     Q_INVOKABLE bool modSourceSupported(int dataMode) const;
-    Q_INVOKABLE QVariantList tciDataModeOptions() const;
-    Q_INVOKABLE int tciDataModeLevels() const;
     Q_INVOKABLE void setModSource(int dataMode, int reg);
     Q_INVOKABLE QVariantList repeaterToneOptions() const;
     Q_INVOKABLE QVariantList repeaterDtcsOptions() const;
@@ -404,7 +401,6 @@ signals:
     // queued to the receiving handler's thread.
     void sendTxAudioToRig(const audioPacket &packet);
     void sendTxAudioToUsb(const audioPacket &packet);
-    void sendRxAudioToTci(const audioPacket &packet);
 
     void setCIVAddr(quint16 newRigCIVAddr);
     void setRigID(quint16 rigID);
@@ -473,12 +469,9 @@ private slots:
     void receiveNetworkAudioLevels(networkAudioLevels levels);
     // Run in the emitting audio thread (Qt::DirectConnection); they only read
     // atomics and emit the relay signals above.
-    void routeRxAudioToSinks(const audioPacket &packet);
     void forwardLocalTxAudio(const audioPacket &packet);
     // GUI thread: TX level meters only.
     void publishLocalTxAudioLevel(const audioPacket &packet);
-    void publishTciTxAudioLevel(const audioPacket &packet);
-    void handleTciTransmitRequested(bool transmit);
     void handleRigCtlTransmitRequested(bool transmit);
     void handleExternalTransmitRequested(bool transmit);
     void handlePttTimeout();
@@ -555,8 +548,6 @@ private:
     void sendRadioClockSync();
     void setupRigCtlServer();
     void stopRigCtlServer();
-    void setupTciServer();
-    void stopTciServer();
     // The built-in radio server, for a radio on a serial port.
     void setupRadioServer();
     void stopRadioServer();
@@ -569,14 +560,10 @@ private:
     void ensureServerRxAudio(quint8 codec, quint32 sampleRate);
     void ensureServerTxAudio(quint8 codec, quint32 sampleRate);
     void stopServerHostAudio();
-    void setupTciRxBridge();
-    void refreshTciRxBridge();
-    void stopTciRxBridge();
     void setupUsbAudioBridge();
     void stopUsbAudioBridge();
     void setupLocalTxBridge();
     void stopLocalTxBridge();
-    void setupTciUsbTxBridge();
     void setTxAudioSource(TxAudioInput source);
     bool requestTxAudioOwnership(PttOrigin origin, TxAudioInput source);
     bool releaseTxAudioOwnership(PttOrigin origin);
@@ -656,8 +643,6 @@ private:
     QSet<QString> m_serverSeenUsers;
     int m_serverTotalLogins = 0;
     rigCtlD* rigCtl = nullptr;
-    tciServer* tci = nullptr;
-    QThread* tciThread = nullptr;
     // Server fields are edited a keystroke at a time; wait for typing to settle before reconnecting.
 
     rigCommander * rig = nullptr;
@@ -668,17 +653,10 @@ private:
     QThread* usbRadioRxThread = nullptr;
     audioHandlerBase* usbRxOutputAudio = nullptr;
     QThread* usbRxOutputThread = nullptr;
-    audioHandlerBase* tciRxOutputAudio = nullptr;
-    QThread* tciRxOutputThread = nullptr;
-    // The radio audio format the TCI RX bridge decodes, as it was built.
-    quint8 tciRxBridgeCodec = 0;
-    quint32 tciRxBridgeRate = 0;
     audioHandlerBase* usbTxInputAudio = nullptr;
     QThread* usbTxInputThread = nullptr;
     audioHandlerBase* usbRadioTxAudio = nullptr;
     QThread* usbRadioTxThread = nullptr;
-    audioHandlerBase* tciTxInputAudio = nullptr;
-    QThread* tciTxInputThread = nullptr;
     AudioRouteState m_audioRoute;
     TxAudioSourceArbiter m_txAudioArbiter;
     TxAudioInput m_activeTxAudioSource = TxAudioInput::None;

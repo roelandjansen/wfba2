@@ -333,8 +333,6 @@ ApplicationWindow {
             return qsTr("wfview")
         if (value === "rigctl")
             return qsTr("rigctl")
-        if (value === "tci")
-            return qsTr("TCI")
         if (value === "radio")
             return qsTr("Radio")
         return value

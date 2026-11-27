@@ -1,7 +1,5 @@
 #include "MainController.h"
 
-#include "audiohandlertciinput.h"
-#include "audiohandlertcioutput.h"
 #include "icomserver.h"
 #include "kenwoodserver.h"
 #include "lancodecs.h"
@@ -41,8 +39,6 @@ static QString txAudioInputName(TxAudioInput input)
         return QStringLiteral("none");
     case TxAudioInput::LocalInput:
         return QStringLiteral("local-input");
-    case TxAudioInput::Tci:
-        return QStringLiteral("tci");
     }
     return QStringLiteral("unknown");
 }
@@ -60,8 +56,6 @@ static QString pttOriginName(PttOrigin origin)
         return QStringLiteral("external-civ");
     case PttOrigin::RigCtl:
         return QStringLiteral("rigctl");
-    case PttOrigin::Tci:
-        return QStringLiteral("tci");
     }
     return QStringLiteral("unknown");
 }
@@ -332,7 +326,6 @@ MainController::MainController(QString settingsFile, QString logFileName, bool d
 
     ensureAudioProcessors();
     setupRigCtlServer();
-    setupTciServer();
     m_noAutoConnect = noAutoConnect;
     if (m_noAutoConnect) {
         qInfo(logSystem()) << "Automatic radio connection disabled (--no-autoconnect)";
@@ -1671,26 +1664,6 @@ int MainController::modSourceReg(int dataMode) const
     return m_settings->getPrefs()->inputSource[dataMode].reg;
 }
 
-// TCI DIGU / DIGL DATA level choices: DATA1..DATAn for a radio with more than one,
-// all three before a radio is connected so the saved choice still shows.
-QVariantList MainController::tciDataModeOptions() const
-{
-    QVariantList values;
-    const int levels = rigCaps ? dataModeLevels(rigCaps) : 3;
-    for (int level = 1; level <= qMax(levels, 1); ++level)
-        values.append(QVariantMap{{"text", tr("DATA%1").arg(level)}, {"value", level}});
-    return values;
-}
-
-// 0 before a radio is connected, 1 for a radio with no choice to make (one DATA
-// level, data modes of its own such as USB-D, or no data mode), else the levels.
-int MainController::tciDataModeLevels() const
-{
-    if (!rigCaps)
-        return 0;
-    return qMax(dataModeLevels(rigCaps), 1);
-}
-
 bool MainController::modSourceSupported(int dataMode) const
 {
     const funcs func = modSourceCommand(dataMode);
@@ -2962,7 +2935,6 @@ AudioRouteState MainController::currentAudioRoute() const
     inputs.hasLocalTxInput = audioSetupHasDevice(prefs->txSetup);
     inputs.hasUsbRadioRxInput = audioSetupHasDevice(prefs->usbRxSetup);
     inputs.hasUsbRadioTxOutput = audioSetupHasDevice(prefs->usbTxSetup);
-    inputs.hasTciServer = tci != nullptr;
     inputs.audioSystem = prefs->audioSystem;
     return computeAudioRoute(inputs);
 }
@@ -3093,23 +3065,17 @@ void MainController::publishTxAudioDiagnosticLevel(const audioPacket& packet, Tx
 // radio and an audio handler. The GUI thread can be held up for a second or
 // more at a time: with the basic Qt Quick render loop it waits for each buffer
 // swap, and XWayland completes swaps of a covered window only once a second.
-// Audio queued behind such a stall reaches the radio (or a TCI client) in one
+// Audio queued behind such a stall reaches the radio in one
 // burst, which the radio plays with clicks and gaps.
 //
 // So audio handlers' haveAudioData signals are connected with
 // Qt::DirectConnection to the small routing slots below. Those run in the
 // handler's own thread, read only atomics, and emit relay signals
-// (sendTxAudioToRig, sendTxAudioToUsb, sendRxAudioToTci) that are queued to
+// (sendTxAudioToRig, sendTxAudioToUsb) that are queued to
 // the receiving handler's thread. Qt drops a queued call whose receiver has
 // been deleted, so handlers can still be created and disposed on the GUI
 // thread. The GUI thread gets a separate queued connection for level meters,
 // where a late update does no harm.
-
-void MainController::routeRxAudioToSinks(const audioPacket &packet)
-{
-    // Any thread. Receivers: the TCI RX output handler, when there is one.
-    emit sendRxAudioToTci(packet);
-}
 
 void MainController::forwardLocalTxAudio(const audioPacket &packet)
 {
@@ -3141,43 +3107,6 @@ void MainController::updateLocalTxForwarding()
 void MainController::publishLocalTxAudioLevel(const audioPacket &packet)
 {
     publishTxAudioDiagnosticLevel(packet, TxAudioInput::LocalInput);
-}
-
-void MainController::publishTciTxAudioLevel(const audioPacket &packet)
-{
-    if (m_txAudioArbiter.activeSource() != TxAudioInput::Tci)
-        return;
-    publishTxAudioDiagnosticLevel(packet, TxAudioInput::Tci);
-}
-
-void MainController::handleTciTransmitRequested(bool transmit)
-{
-    if (transmit) {
-        if (!rigCaps || !rigCaps->hasTransmit) {
-            qWarning(logAudio()) << "Ignoring TCI transmit request because the current rig has no TX capability";
-            return;
-        }
-
-        if (!requestTxAudioOwnership(PttOrigin::Tci, TxAudioInput::Tci)) {
-            qDebug(logAudio()) << "Ignoring TCI transmit audio because another source owns TX audio";
-            return;
-        }
-
-        qDebug(logAudio()) << "TCI owns transmit audio source";
-        setTxAudioSource(TxAudioInput::Tci);
-        if (m_activeTxAudioSource != TxAudioInput::Tci) {
-            qWarning(logAudio()) << "TCI transmit audio source could not be started";
-            releaseTxAudioOwnership(PttOrigin::Tci);
-        }
-        return;
-    }
-
-    if (releaseTxAudioOwnership(PttOrigin::Tci)) {
-        qDebug(logAudio()) << "TCI released transmit audio source";
-        setTxAudioSource(currentAudioRoute().txInput == TxAudioInput::LocalInput
-                         ? TxAudioInput::LocalInput
-                         : TxAudioInput::None);
-    }
 }
 
 void MainController::handleRigCtlTransmitRequested(bool transmit)
@@ -3270,9 +3199,6 @@ void MainController::setupUsbAudioBridge()
 {
     stopUsbAudioBridge();
 
-    // USB RX audio is encoded to rxSetup's codec and rate, as LAN audio is.
-    refreshTciRxBridge();
-
     const AudioRouteState route = currentAudioRoute();
     if (!prefs || route.rxSource != RadioRxAudioSource::LocalUsb)
         return;
@@ -3316,10 +3242,6 @@ void MainController::setupUsbAudioBridge()
             connect(usbRadioRxAudio, SIGNAL(haveAudioData(audioPacket)),
                     usbRxOutputAudio, SLOT(incomingAudio(audioPacket)),
                     Qt::QueuedConnection);
-            // In the USB RX handler's thread (see "Audio off the GUI thread").
-            connect(usbRadioRxAudio, &audioHandlerBase::haveAudioData,
-                    this, &MainController::routeRxAudioToSinks,
-                    Qt::DirectConnection);
             QMetaObject::invokeMethod(usbRxOutputAudio, "setVolume",
                                       Qt::QueuedConnection, Q_ARG(quint8, prefs->localAFgain));
             qDebug(logAudio()) << "USB radio RX audio bridge enabled:" << radioRx.name << "->" << localRx.name;
@@ -3329,10 +3251,7 @@ void MainController::setupUsbAudioBridge()
         }
     }
 
-    if (m_activeTxAudioSource == TxAudioInput::Tci)
-        setupTciUsbTxBridge();
-    else
-        setupLocalTxBridge();
+    setupLocalTxBridge();
 }
 
 void MainController::stopUsbAudioBridge()
@@ -3421,95 +3340,9 @@ void MainController::stopLocalTxBridge()
 {
     m_localTxToUsb.store(false, std::memory_order_release);
     m_localTxToRig.store(false, std::memory_order_release);
-    disposeAudioHandler(tciTxInputAudio, tciTxInputThread);
     disposeAudioHandler(usbTxInputAudio, usbTxInputThread);
     disposeAudioHandler(usbRadioTxAudio, usbRadioTxThread);
     m_activeTxAudioSource = TxAudioInput::None;
-}
-
-void MainController::setupTciUsbTxBridge()
-{
-    stopLocalTxBridge();
-
-    const AudioRouteState route = currentAudioRoute();
-    if (!prefs || !tci)
-        return;
-
-    const bool haveUsbTxOutput = connStatus == connectionStatus_t::connConnected &&
-                                 rigCaps && rigCaps->hasTransmit &&
-                                 route.validLocalBackend &&
-                                 route.rxSource == RadioRxAudioSource::LocalUsb &&
-                                 audioSetupHasDevice(prefs->usbTxSetup);
-    const bool haveNetworkTxOutput = connStatus == connectionStatus_t::connConnected &&
-                                     rigCaps && rigCaps->hasTransmit &&
-                                     route.rxSource == RadioRxAudioSource::NativeNetwork;
-    if (!haveUsbTxOutput && !haveNetworkTxOutput)
-        return;
-
-    audioSetup tciTx = prefs->txSetup;
-    audioSetup radioTx = prefs->usbTxSetup;
-    tciTx.type = prefs->audioSystem;
-    tciTx.isinput = true;
-    tciTx.tci = tci;
-    tciTx.portInt = 0;
-    // TCI transmit audio goes to the radio unprocessed (no gate, compressor,
-    // EQ or processor gain), matching the unity-gain TCI receive path.
-    tciTx.txProc = nullptr;
-    radioTx.type = prefs->audioSystem;
-    radioTx.isinput = false;
-    radioTx.codec = tciTx.codec;
-    radioTx.sampleRate = tciTx.sampleRate;
-    radioTx.latency = tciTx.latency;
-    radioTx.blockSize = tciTx.blockSize;
-    radioTx.resampleQuality = tciTx.resampleQuality;
-
-    tciTxInputAudio = new audioHandlerTciInput();
-    if (haveUsbTxOutput)
-        usbRadioTxAudio = createAudioHandler(radioTx);
-    if (!tciTxInputAudio || (haveUsbTxOutput && !usbRadioTxAudio)) {
-        stopLocalTxBridge();
-        return;
-    }
-
-    tciTxInputThread = new QThread(this);
-    tciTxInputThread->setObjectName(QStringLiteral("tciTxInputAudio()"));
-    tciTxInputAudio->moveToThread(tciTxInputThread);
-    connect(tciTxInputThread, &QThread::finished, tciTxInputAudio, &QObject::deleteLater);
-    // TCI transmit audio goes from the TCI input handler straight to the radio
-    // (its USB output handler, or the rig for network audio), not through this
-    // (GUI) thread. The GUI thread can be held up for a second at a time, for
-    // example while XWayland throttles drawing of a covered window, and audio
-    // queued behind it then reaches the radio in one burst, which the radio
-    // plays with clicks and gaps. The TCI input handler only exists while TCI
-    // owns transmit audio, so no ownership check is needed per packet.
-    if (usbRadioTxAudio) {
-        connect(tciTxInputAudio, SIGNAL(haveAudioData(audioPacket)),
-                usbRadioTxAudio, SLOT(incomingAudio(audioPacket)),
-                Qt::QueuedConnection);
-    } else if (haveNetworkTxOutput && rig) {
-        connect(tciTxInputAudio, &audioHandlerBase::haveAudioData,
-                rig, &rigCommander::receiveTxAudioData,
-                Qt::QueuedConnection);
-    }
-    // Levels for the TX meter only; a late update here does not affect the audio.
-    connect(tciTxInputAudio, &audioHandlerBase::haveAudioData,
-            this, &MainController::publishTciTxAudioLevel,
-            Qt::QueuedConnection);
-    tciTxInputThread->start(QThread::TimeCriticalPriority);
-    QMetaObject::invokeMethod(tciTxInputAudio, "init", Qt::QueuedConnection, Q_ARG(audioSetup, tciTx));
-
-    if (usbRadioTxAudio) {
-        usbRadioTxThread = new QThread(this);
-        usbRadioTxThread->setObjectName(QStringLiteral("usbRadioTxAudio()"));
-        usbRadioTxAudio->moveToThread(usbRadioTxThread);
-        connect(usbRadioTxThread, &QThread::finished, usbRadioTxAudio, &QObject::deleteLater);
-        usbRadioTxThread->start(QThread::TimeCriticalPriority);
-        QMetaObject::invokeMethod(usbRadioTxAudio, "init", Qt::QueuedConnection, Q_ARG(audioSetup, radioTx));
-    }
-    if (haveUsbTxOutput)
-        qDebug(logAudio()) << "TCI TX audio bridge enabled: TCI ->" << radioTx.name;
-    else
-        qDebug(logAudio()) << "TCI TX audio bridge enabled: TCI -> radio transport";
 }
 
 void MainController::setTxAudioSource(TxAudioInput source)
@@ -3517,16 +3350,6 @@ void MainController::setTxAudioSource(TxAudioInput source)
     if (m_activeTxAudioSource == source)
         return;
 
-    if (source == TxAudioInput::Tci) {
-        if (!m_txAudioArbiter.accepts(TxAudioInput::Tci)) {
-            qWarning(logAudio()) << "TCI TX audio bridge refused because another source owns TX audio";
-            return;
-        }
-        setupTciUsbTxBridge();
-        if (tciTxInputAudio)
-            m_activeTxAudioSource = TxAudioInput::Tci;
-        return;
-    }
 
     stopLocalTxBridge();
     if (source == TxAudioInput::LocalInput)
@@ -3570,7 +3393,6 @@ void MainController::shutdown()
     }
 
     stopRigCtlServer();
-    stopTciServer();
 
     if (settings)
     {
@@ -3649,14 +3471,7 @@ void MainController::lanChanged(SettingsController::prefLanItems items)
         }
     }
 
-    if (items.testFlag(prefLanItem::l_tciPort) || items.testFlag(prefLanItem::l_enableTCI)) {
-        stopTciServer();
-        setupTciServer();
-    }
 
-    if (items.testFlag(prefLanItem::l_tciDataMode) && tci) {
-        QMetaObject::invokeMethod(tci, "setDataModeLevel", Qt::QueuedConnection, Q_ARG(quint8, prefs->tciDataMode));
-    }
 
     if (items.testFlag(prefLanItem::l_enableRigCtlD) || items.testFlag(prefLanItem::l_rigCtlPort)) {
         stopRigCtlServer();
@@ -3703,8 +3518,6 @@ void MainController::raChanged(prefRaItems items)
         prefs->usbRxSetup.type = prefs->audioSystem;
         prefs->usbTxSetup.type = prefs->audioSystem;
 
-        prefs->rxSetup.tci = nullptr;
-        prefs->txSetup.tci = nullptr;
     }
 
     if (items.testFlag(prefRaItem::ra_usbAudio) ||
@@ -3716,58 +3529,6 @@ void MainController::raChanged(prefRaItems items)
             currentAudioRoute().rxSource == RadioRxAudioSource::LocalUsb)
             setupUsbAudioBridge();
     }
-}
-
-void MainController::setupTciServer()
-{
-    if (!prefs)
-        return;
-
-    if (!prefs->enableTCI || prefs->tciPort == 0) {
-        stopTciServer();
-        prefs->rxSetup.tci = nullptr;
-        prefs->txSetup.tci = nullptr;
-        updateAudioRouteState();
-        return;
-    }
-
-    if (tci != nullptr) {
-        setupTciRxBridge();
-        updateAudioRouteState();
-        return;
-    }
-
-    tci = new tciServer();
-    tciThread = new QThread(this);
-    tciThread->setObjectName("TCIServer()");
-    tci->moveToThread(tciThread);
-    connect(queue, &cachingQueue::rigCapsUpdated, tci, &tciServer::receiveRigCaps);
-    connect(tci, &tciServer::transmitRequested, this, &MainController::handleTciTransmitRequested);
-    connect(tciThread, &QThread::finished, tci, &QObject::deleteLater);
-    tciThread->start(QThread::TimeCriticalPriority);
-    QMetaObject::invokeMethod(tci, "init", Qt::QueuedConnection, Q_ARG(quint16, prefs->tciPort));
-    QMetaObject::invokeMethod(tci, "setDataModeLevel", Qt::QueuedConnection, Q_ARG(quint8, prefs->tciDataMode));
-
-    setupTciRxBridge();
-    updateAudioRouteState();
-}
-
-void MainController::stopTciServer()
-{
-    if (!tciThread)
-        return;
-
-    if (releaseTxAudioOwnership(PttOrigin::Tci) ||
-        m_activeTxAudioSource == TxAudioInput::Tci)
-        setTxAudioSource(TxAudioInput::LocalInput);
-
-    stopTciRxBridge();
-
-    tciThread->quit();
-    tciThread->wait();
-    tci = nullptr;
-    tciThread = nullptr;
-    updateAudioRouteState();
 }
 
 void MainController::setupRadioServer()
@@ -4146,60 +3907,6 @@ void MainController::stopServerHostAudio()
     disposeAudioHandler(radio->txaudio, radio->txAudioThread);
 }
 
-void MainController::setupTciRxBridge()
-{
-    stopTciRxBridge();
-
-    if (!prefs || !tci)
-        return;
-
-    audioSetup tciRx = prefs->rxSetup;
-    tciRx.isinput = false;
-    tciRx.tci = tci;
-    tciRx.portInt = 0;
-    tciRx.rxProc = nullptr;
-    // TCI clients get the radio's receive audio at unity gain. The local "Vol"
-    // control is for the speaker only and must not scale the TCI stream.
-    tciRx.localAFgain = 255;
-
-    tciRxOutputAudio = new audioHandlerTciOutput();
-    tciRxOutputThread = new QThread(this);
-    tciRxOutputThread->setObjectName(QStringLiteral("tciRxOutputAudio()"));
-    tciRxOutputAudio->moveToThread(tciRxOutputThread);
-    connect(tciRxOutputThread, &QThread::finished, tciRxOutputAudio, &QObject::deleteLater);
-    // Fed from the rig or USB RX thread via routeRxAudioToSinks().
-    connect(this, SIGNAL(sendRxAudioToTci(audioPacket)),
-            tciRxOutputAudio, SLOT(incomingAudio(audioPacket)),
-            Qt::QueuedConnection);
-    tciRxOutputThread->start(QThread::TimeCriticalPriority);
-    QMetaObject::invokeMethod(tciRxOutputAudio, "init", Qt::QueuedConnection, Q_ARG(audioSetup, tciRx));
-    tciRxBridgeCodec = tciRx.codec;
-    tciRxBridgeRate = tciRx.sampleRate;
-    qInfo(logAudio()) << "TCI RX audio bridge enabled, codec" << tciRx.codec << "rate" << tciRx.sampleRate;
-}
-
-void MainController::refreshTciRxBridge()
-{
-    // The bridge decodes the radio's RX audio, so it must use the codec and
-    // rate the radio audio path is about to use. It is built when the TCI
-    // server starts; rebuild it only if those have changed since, which
-    // happens before a connection, while no audio is flowing.
-    if (!prefs || !tci)
-        return;
-    if (tciRxOutputAudio && tciRxBridgeCodec == prefs->rxSetup.codec &&
-        tciRxBridgeRate == prefs->rxSetup.sampleRate)
-        return;
-    qInfo(logAudio()) << "TCI RX audio bridge: radio audio changed from codec" << tciRxBridgeCodec
-                      << "rate" << tciRxBridgeRate << "to codec" << prefs->rxSetup.codec
-                      << "rate" << prefs->rxSetup.sampleRate;
-    setupTciRxBridge();
-}
-
-void MainController::stopTciRxBridge()
-{
-    disposeAudioHandler(tciRxOutputAudio, tciRxOutputThread);
-}
-
 void MainController::setupRigCtlServer()
 {
     if (!prefs || !prefs->enableRigCtlD || prefs->rigCtlPort == 0) {
@@ -4569,9 +4276,6 @@ void MainController::openRigConnection()
     // Set a suitable queue interval to ensure polling happens quickly enough.
     queue->interval(cmdStartupInterval_ms);
 
-    // rxSetup is fixed for this connection from here on.
-    refreshTciRxBridge();
-
     if (prefs->enableLAN)
     {
         udpPrefs->waterfallFormat = prefs->waterfallFormat;
@@ -4680,9 +4384,6 @@ void MainController::startRigConnection()
         connect(rig, &rigCommander::haveNetworkAudioLevels, this, &MainController::receiveNetworkAudioLevels);
         connect(rig, &rigCommander::havePortError, this, &MainController::receivePortError);
         connect(rig, &rigCommander::connectionLost, this, &MainController::handleRigConnectionLost);
-        // In the rig thread (see "Audio off the GUI thread").
-        connect(rig, &rigCommander::haveAudioData, this, &MainController::routeRxAudioToSinks,
-                Qt::DirectConnection);
         connect(rig, &rigCommander::externalPttChanged, this, &MainController::handleExternalTransmitRequested);
         connect(rig, &rigCommander::haveMemoryMode, this, [this](bool active, uchar r) {
             // Reflect the radio's state only; don't send anything back to it.
@@ -6427,7 +6128,6 @@ void MainController::setDefPrefs()
     defprefs->autoPowerOn=true;
 
     defprefs->tcpPort = 0;
-    defprefs->tciPort = 40001;
     defprefs->waterfallFormat = 0;
     defprefs->audioSystem = qtAudio;
     defprefs->enableUSBControllers = false;
@@ -6846,7 +6546,6 @@ void MainController::loadSettings(QString settingsFile)
     prefs->rigCtlPort = settings->value("RigCtlPort", defprefs->rigCtlPort).toInt();
 
     prefs->tcpPort = settings->value("TCPServerPort", defprefs->tcpPort).toInt();
-    prefs->tciPort = settings->value("TCIServerPort", defprefs->tciPort).toInt();
 
     prefs->waterfallFormat = settings->value("WaterfallFormat", defprefs->waterfallFormat).toInt();
 
@@ -6883,19 +6582,6 @@ void MainController::loadSettings(QString settingsFile)
     prefs->txSetup.type = prefs->audioSystem;
 
 
-    if (prefs->tciPort > 0 && tci == nullptr) {
-
-        tci = new tciServer();
-
-        tciThread = new QThread(this);
-        tciThread->setObjectName("TCIServer()");
-        tci->moveToThread(tciThread);
-        connect(queue,SIGNAL(rigCapsUpdated(rigCapabilities*)),tci, SLOT(receiveRigCaps(rigCapabilities*)));
-        connect(this,SIGNAL(tciInit(quint16)),tci, SLOT(init(quint16)));
-        connect(tciThread, SIGNAL(finished()), tci, SLOT(deleteLater()));
-        tciThread->start(QThread::TimeCriticalPriority);
-        emit tciInit(prefs->tciPort);
-    }
 
     udpprefs->connectionType = normalizeConnectionType(settings->value("ConnectionType", int(udpDefprefs->connectionType)).toInt());
     udpprefs->clientName = settings->value("ClientName", udpDefprefs->clientName).toString();

@@ -25,8 +25,7 @@ enum class LocalAudioBackend {
 
 enum class TxAudioInput {
     None,
-    LocalInput,
-    Tci
+    LocalInput
 };
 
 enum class PttOrigin {
@@ -34,8 +33,7 @@ enum class PttOrigin {
     Radio,
     Wfview,
     ExternalCiv,
-    RigCtl,
-    Tci
+    RigCtl
 };
 
 struct TxAudioSession {
@@ -57,7 +55,6 @@ struct AudioRouteInputs {
     bool hasLocalTxInput = false;
     bool hasUsbRadioRxInput = false;
     bool hasUsbRadioTxOutput = false;
-    bool hasTciServer = false;
     audioType audioSystem = qtAudio;
 };
 
@@ -70,7 +67,6 @@ struct AudioRouteState {
     bool localOutputEnabled = false;
     bool usbRadioRxInputEnabled = false;
     bool usbRadioTxOutputEnabled = false;
-    bool tciRxSinkEnabled = false;
     bool validLocalBackend = false;
 
     bool operator==(const AudioRouteState &other) const
@@ -82,7 +78,6 @@ struct AudioRouteState {
                localOutputEnabled == other.localOutputEnabled &&
                usbRadioRxInputEnabled == other.usbRadioRxInputEnabled &&
                usbRadioTxOutputEnabled == other.usbRadioTxOutputEnabled &&
-               tciRxSinkEnabled == other.tciRxSinkEnabled &&
                validLocalBackend == other.validLocalBackend;
     }
 

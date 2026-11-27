@@ -56,7 +56,6 @@
 
 
 #include "colorprefs.h"
-#include "tciserver.h"
 
 #include "usbcontroller.h"
 #include "ControllerController.h"

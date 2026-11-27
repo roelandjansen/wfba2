@@ -62,8 +62,6 @@ QString txInputName(TxAudioInput input)
         return QStringLiteral("none");
     case TxAudioInput::LocalInput:
         return QStringLiteral("local-input");
-    case TxAudioInput::Tci:
-        return QStringLiteral("tci");
     }
     return QStringLiteral("unknown");
 }
@@ -99,10 +97,6 @@ AudioRouteState computeAudioRoute(const AudioRouteInputs &inputs)
     else if (route.rxSource == RadioRxAudioSource::None)
         route.localOutputEnabled = false;
 
-    route.tciRxSinkEnabled = inputs.connected &&
-                             inputs.hasTciServer &&
-                             route.rxSource != RadioRxAudioSource::None;
-
     const bool hasLocalTxDevice = inputs.connected && route.validLocalBackend && inputs.hasLocalTxInput;
     if (inputs.rigCanTransmit && hasLocalTxDevice)
         route.txInput = TxAudioInput::LocalInput;
@@ -116,22 +110,19 @@ AudioRouteState computeAudioRoute(const AudioRouteInputs &inputs)
 
 QString audioRouteDebugString(const AudioRouteState &route)
 {
-    return QStringLiteral("transport=%1 rx=%2 localBackend=%3 localOut=%4 tx=%5 usbRx=%6 usbTx=%7 tciRx=%8")
+    return QStringLiteral("transport=%1 rx=%2 localBackend=%3 localOut=%4 tx=%5 usbRx=%6 usbTx=%7")
         .arg(transportName(route.transport),
              rxSourceName(route.rxSource),
              backendName(route.localBackend),
              route.localOutputEnabled ? QStringLiteral("on") : QStringLiteral("off"),
              txInputName(route.txInput),
              route.usbRadioRxInputEnabled ? QStringLiteral("on") : QStringLiteral("off"),
-             route.usbRadioTxOutputEnabled ? QStringLiteral("on") : QStringLiteral("off"),
-             route.tciRxSinkEnabled ? QStringLiteral("on") : QStringLiteral("off"));
+             route.usbRadioTxOutputEnabled ? QStringLiteral("on") : QStringLiteral("off"));
 }
 
 TxAudioInput txSourceForPttOrigin(PttOrigin origin, const AudioRouteState &route)
 {
     switch (origin) {
-    case PttOrigin::Tci:
-        return TxAudioInput::Tci;
     case PttOrigin::Wfview:
     case PttOrigin::ExternalCiv:
     case PttOrigin::RigCtl:

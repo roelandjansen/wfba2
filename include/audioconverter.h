@@ -94,7 +94,6 @@ struct audioSetup {
     quint8 localAFgain;
     quint16 blockSize = 20; // Each 'block' of audio is 20ms long by default.
     quint8 guid[GUIDLEN];
-    void* tci = Q_NULLPTR;
     // Optional TX processing engine; non-null only for TX input handlers.
     TxAudioProcessor* txProc = nullptr;
     // Optional RX processing engine; non-null only for RX output handlers.

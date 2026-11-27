@@ -10,8 +10,6 @@ private slots:
     void serialWithoutUsbHasNoLocalAudio();
     void serialUsbAudioEnablesLocalOutputAndTxWhenConfigured();
     void networkUsesNativeRxAndLocalTxDevices();
-    void tciServerIsAdditionalRxSink();
-    void tciServerDoesNotRequireLocalOutput();
     void txAudioArbiterAllowsOnlyOneActiveSource();
     void txAudioArbiterRequiresMatchingRelease();
     void txAudioArbiterAllowsSameSourceOnlyForActiveSession();
@@ -77,48 +75,20 @@ void AudioRoutingTest::networkUsesNativeRxAndLocalTxDevices()
 }
 
 
-void AudioRoutingTest::tciServerIsAdditionalRxSink()
-{
-    AudioRouteInputs inputs = baseInputs();
-    inputs.enableNetwork = true;
-    inputs.hasTciServer = true;
-
-    const AudioRouteState route = computeAudioRoute(inputs);
-
-    QCOMPARE(route.rxSource, RadioRxAudioSource::NativeNetwork);
-    QVERIFY(route.localOutputEnabled);
-    QVERIFY(route.tciRxSinkEnabled);
-}
-
-void AudioRoutingTest::tciServerDoesNotRequireLocalOutput()
-{
-    AudioRouteInputs inputs = baseInputs();
-    inputs.enableUsbAudio = true;
-    inputs.hasTciServer = true;
-    inputs.hasLocalRxOutput = false;
-
-    const AudioRouteState route = computeAudioRoute(inputs);
-
-    QVERIFY(route.validLocalBackend);
-    QVERIFY(!route.localOutputEnabled);
-    QVERIFY(route.usbRadioRxInputEnabled);
-    QVERIFY(route.tciRxSinkEnabled);
-}
-
 void AudioRoutingTest::txAudioArbiterAllowsOnlyOneActiveSource()
 {
     TxAudioSourceArbiter arbiter;
 
     QVERIFY(!arbiter.isActive());
-    QVERIFY(!arbiter.request(PttOrigin::None, TxAudioInput::Tci));
-    QVERIFY(!arbiter.request(PttOrigin::Tci, TxAudioInput::None));
-    QVERIFY(arbiter.request(PttOrigin::Tci, TxAudioInput::Tci));
-    QCOMPARE(arbiter.activeSource(), TxAudioInput::Tci);
-    QCOMPARE(arbiter.activeOrigin(), PttOrigin::Tci);
-    QVERIFY(arbiter.request(PttOrigin::Tci, TxAudioInput::Tci));
+    QVERIFY(!arbiter.request(PttOrigin::None, TxAudioInput::LocalInput));
+    QVERIFY(!arbiter.request(PttOrigin::RigCtl, TxAudioInput::None));
+    QVERIFY(arbiter.request(PttOrigin::RigCtl, TxAudioInput::LocalInput));
+    QCOMPARE(arbiter.activeSource(), TxAudioInput::LocalInput);
+    QCOMPARE(arbiter.activeOrigin(), PttOrigin::RigCtl);
+    QVERIFY(arbiter.request(PttOrigin::RigCtl, TxAudioInput::LocalInput));
     QVERIFY(!arbiter.request(PttOrigin::Wfview, TxAudioInput::LocalInput));
-    QCOMPARE(arbiter.activeSource(), TxAudioInput::Tci);
-    QCOMPARE(arbiter.activeOrigin(), PttOrigin::Tci);
+    QCOMPARE(arbiter.activeSource(), TxAudioInput::LocalInput);
+    QCOMPARE(arbiter.activeOrigin(), PttOrigin::RigCtl);
 }
 
 void AudioRoutingTest::txAudioArbiterRequiresMatchingRelease()
@@ -126,7 +96,7 @@ void AudioRoutingTest::txAudioArbiterRequiresMatchingRelease()
     TxAudioSourceArbiter arbiter;
 
     QVERIFY(arbiter.request(PttOrigin::ExternalCiv, TxAudioInput::LocalInput));
-    QVERIFY(!arbiter.release(PttOrigin::Tci));
+    QVERIFY(!arbiter.release(PttOrigin::RigCtl));
     QCOMPARE(arbiter.activeOrigin(), PttOrigin::ExternalCiv);
     QCOMPARE(arbiter.activeSource(), TxAudioInput::LocalInput);
     QVERIFY(arbiter.release(PttOrigin::ExternalCiv));
@@ -141,11 +111,11 @@ void AudioRoutingTest::txAudioArbiterAllowsSameSourceOnlyForActiveSession()
     QVERIFY(arbiter.request(PttOrigin::ExternalCiv, TxAudioInput::LocalInput));
     QVERIFY(arbiter.accepts(TxAudioInput::LocalInput));
     QVERIFY(!arbiter.request(PttOrigin::Wfview, TxAudioInput::LocalInput));
-    QVERIFY(!arbiter.accepts(TxAudioInput::Tci));
+    QVERIFY(!arbiter.accepts(TxAudioInput::None));
     QCOMPARE(arbiter.activeSource(), TxAudioInput::LocalInput);
     QCOMPARE(arbiter.activeOrigin(), PttOrigin::ExternalCiv);
     arbiter.reset();
-    QVERIFY(arbiter.accepts(TxAudioInput::Tci));
+    QVERIFY(arbiter.accepts(TxAudioInput::LocalInput));
 }
 
 void AudioRoutingTest::txAudioArbiterCoversPttOriginTransitions()
@@ -154,7 +124,7 @@ void AudioRoutingTest::txAudioArbiterCoversPttOriginTransitions()
 
     QVERIFY(arbiter.request(PttOrigin::Wfview, TxAudioInput::LocalInput));
     QVERIFY(!arbiter.request(PttOrigin::RigCtl, TxAudioInput::LocalInput));
-    QVERIFY(!arbiter.request(PttOrigin::Tci, TxAudioInput::Tci));
+    QVERIFY(!arbiter.request(PttOrigin::ExternalCiv, TxAudioInput::LocalInput));
     QCOMPARE(arbiter.activeOrigin(), PttOrigin::Wfview);
     QVERIFY(arbiter.release(PttOrigin::Wfview));
 
@@ -163,7 +133,7 @@ void AudioRoutingTest::txAudioArbiterCoversPttOriginTransitions()
     QCOMPARE(arbiter.activeOrigin(), PttOrigin::RigCtl);
     QVERIFY(arbiter.release(PttOrigin::RigCtl));
 
-    QVERIFY(arbiter.request(PttOrigin::Tci, TxAudioInput::Tci));
+    QVERIFY(arbiter.request(PttOrigin::RigCtl, TxAudioInput::LocalInput));
     QVERIFY(!arbiter.request(PttOrigin::ExternalCiv, TxAudioInput::LocalInput));
     arbiter.reset();
     QVERIFY(!arbiter.isActive());
@@ -174,7 +144,6 @@ void AudioRoutingTest::txSourcePolicyMapsPttOrigins()
     AudioRouteState route;
     route.txInput = TxAudioInput::LocalInput;
 
-    QCOMPARE(txSourceForPttOrigin(PttOrigin::Tci, route), TxAudioInput::Tci);
     QCOMPARE(txSourceForPttOrigin(PttOrigin::Wfview, route), TxAudioInput::LocalInput);
     QCOMPARE(txSourceForPttOrigin(PttOrigin::RigCtl, route), TxAudioInput::LocalInput);
     QCOMPARE(txSourceForPttOrigin(PttOrigin::ExternalCiv, route), TxAudioInput::LocalInput);

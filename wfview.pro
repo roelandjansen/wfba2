@@ -266,8 +266,6 @@ SOURCES += \
     src/audio/audiohandlerqtoutput.cpp \
     src/audio/audiohandlerrtinput.cpp \
     src/audio/audiohandlerrtoutput.cpp \
-    src/audio/audiohandlertciinput.cpp \
-    src/audio/audiohandlertcioutput.cpp \
     src/audio/plugins/dyson_compress.cpp \
     src/audio/plugins/mbeq.cpp \
     src/audio/plugins/noisegate.cpp \
@@ -323,7 +321,6 @@ SOURCES += \
     src/rtpaudio.cpp \
     src/sidebandchooser.cpp \
     src/spectrumitem.cpp \
-    src/tciserver.cpp \
     src/tcpserver.cpp \
     src/usbcontroller.cpp \
     src/waterfallitem.cpp
@@ -362,8 +359,6 @@ HEADERS  += \
     include/audiohandlerqtoutput.h \
     include/audiohandlerrtinput.h \
     include/audiohandlerrtoutput.h \
-    include/audiohandlertciinput.h \
-    include/audiohandlertcioutput.h \
     include/audiorouting.h \
     include/audiotaper.h \
     include/bytering.h \
@@ -400,7 +395,6 @@ HEADERS  += \
     include/rtpaudio.h \
     include/rxaudioprocessor.h \
     include/sidebandchooser.h \
-    include/tciserver.h \
     include/tcpserver.h \
     include/txaudioprocessor.h \
     include/usbcontroller.h \

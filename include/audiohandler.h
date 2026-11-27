@@ -44,8 +44,6 @@
 #include "audiohandlerrtoutput.h"
 #include "audiohandlerpainput.h"
 #include "audiohandlerpaoutput.h"
-#include "audiohandlertciinput.h"
-#include "audiohandlertcioutput.h"
 
 /* Audio converter class*/
 #include "audioconverter.h"
