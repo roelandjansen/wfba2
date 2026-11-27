@@ -247,7 +247,6 @@ SOURCES += \
     src/LogModel.cpp \
     src/LoggingController.cpp \
     src/MainController.cpp \
-    src/McpController.cpp \
     src/MemoriesModel.cpp \
     src/MeterItem.cpp \
     src/AnalogMeterItem.cpp \
@@ -343,7 +342,6 @@ HEADERS  += \
     include/LogModel.h \
     include/LoggingController.h \
     include/MainController.h \
-    include/McpController.h \
     include/MemoriesModel.h \
     include/MeterItem.h \
     include/AnalogMeterItem.h \
@@ -401,7 +399,6 @@ HEADERS  += \
     include/kenwoodserver.h \
     include/keyboard.h \
     include/logcategories.h \
-    include/mcphooks.h \
     include/packettypes.h \
     include/prefs.h \
     include/printhex.h \
@@ -439,26 +436,6 @@ HEADERS  += \
     src/audio/plugins/noisegate.h \
     src/audio/plugins/triple_para.h
 
-# Optional MCP (Model Context Protocol) diagnostics server. Off unless qmake is
-# run with CONFIG+=mcp, for example: qmake "CONFIG+=mcp" ../wfview.pro
-# It also has to be turned on at run time with --use-mcp. See docs/MCP.md.
-contains(CONFIG, mcp) {
-    DEFINES += WFVIEW_MCP
-    SOURCES += \
-        src/mcpaudiodiag.cpp \
-        src/mcphost.cpp \
-        src/mcphostwfview.cpp \
-        src/mcpprobe.cpp \
-        src/mcpserver.cpp \
-        src/mcptools.cpp
-    HEADERS += \
-        include/mcpaudiodiag.h \
-        include/mcphost.h \
-        include/mcphostwfview.h \
-        include/mcpprobe.h \
-        include/mcpserver.h \
-        include/mcptools.h
-}
 
 
 DISTFILES += \

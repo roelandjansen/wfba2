@@ -82,7 +82,7 @@ struct cacheItem {
     */
 };
 
-// Health counters for the command queue (shown by MCP get_queue).
+// Health counters for the command queue.
 struct queueStats {
     quint64 sent = 0;                // commands handed to the radio code
     quint64 immediateSent = 0;       // ... of which immediate priority

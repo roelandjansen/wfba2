@@ -1,6 +1,5 @@
 #include "rtpaudio.h"
 #include "logcategories.h"
-#include "mcphooks.h"
 
 // Audio stream
 rtpAudio::rtpAudio(QString ip, quint16 port, audioSetup outSetup, audioSetup inSetup,
@@ -165,16 +164,6 @@ void rtpAudio::dataReceived()
         tempAudio.data = d.mid(12);
         if (const int bpf = txAudioPacer::bytesPerFrame(outSetup.codec))
             rxClock.packet(int(tempAudio.data.size()) / bpf, outSetup.sampleRate);
-        MCP_AUDIO_DIAG({
-            McpAudioDiag::event(McpAudioDiag::RadioRxPacket, tempAudio.data.size());
-            McpAudioDiag::sequence16(McpAudioDiag::RadioRxPacket, quint16(tempAudio.seq));
-            if (const int ch = McpAudioDiag::pcm16Channels(outSetup.codec)) {
-                McpAudioDiag::continuityInt16(McpAudioDiag::RadioRxPacket, tempAudio.data.constData(),
-                                              int(tempAudio.data.size()), ch);
-                McpAudioDiag::recordPcm16(McpAudioDiag::RecordRadioRx, tempAudio.data.constData(),
-                                          int(tempAudio.data.size()), ch, int(outSetup.sampleRate));
-            }
-        });
         emit haveAudioData(tempAudio);
         packetCount++;
         size = size + tempAudio.data.size();
@@ -211,12 +200,6 @@ void rtpAudio::receiveAudioData(audioPacket audio)
         const auto rms = quint16(qBound(0, qRound(audio.amplitudeRMS * 255.0f), 255));
         emit haveInLevels(peak, rms, inSetup.latency, 0, false, false);
 
-        MCP_AUDIO_DIAG({
-            McpAudioDiag::gaugeAgeMs(McpAudioDiag::RadioTxAgeMs, audio.time);
-            if (const int ch = McpAudioDiag::pcm16Channels(inSetup.codec))
-                McpAudioDiag::continuityInt16(McpAudioDiag::RadioTxPacket, audio.data.constData(),
-                                              int(audio.data.size()), ch);
-        });
 
         if (txPacer != nullptr) {
             txPacer->push(audio.data);
@@ -246,10 +229,4 @@ void rtpAudio::sendTxPacket(const QByteArray &partial)
     in.append(partial);
     //qInfo(logUdp()) << "Audio In: " << in.length() << "to" << ip.toString() << "port" << port << "ver" << p.version << "type" << p.payloadType << "seq" << p.seq << "ssrc" << QString::number(p.ssrc,16);
     udp->writeDatagram(in, ip, port);
-    MCP_AUDIO_DIAG({
-        McpAudioDiag::event(McpAudioDiag::RadioTxPacket, partial.size());
-        if (const int ch = McpAudioDiag::pcm16Channels(inSetup.codec))
-            McpAudioDiag::recordPcm16(McpAudioDiag::RecordRadioTx, partial.constData(),
-                                      int(partial.size()), ch, int(inSetup.sampleRate));
-    });
 }

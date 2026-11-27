@@ -4,7 +4,6 @@
 #include "rigidentities.h"
 #include "logcategories.h"
 #include "printhex.h"
-#include "mcphooks.h"
 #include "commhandler.h"
 #include "yaesuvalues.h"
 
@@ -858,7 +857,6 @@ void yaesuCommander::dataForRig(QByteArray d)
 {
     if (portConnected) {
         QMutexLocker locker(&serialMutex);
-        MCP_RADIO_TX(this, d);
         if (port->write(d) != d.size())
         {
             qInfo(logSerial()) << "Error writing to port";

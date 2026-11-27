@@ -1,5 +1,4 @@
 #include "MainController.h"
-#include "mcphooks.h"
 
 #include "audiohandlertciinput.h"
 #include "audiohandlertcioutput.h"
@@ -3139,8 +3138,6 @@ void MainController::forwardLocalTxAudio(const audioPacket &packet)
         emit sendTxAudioToUsb(packet);
     if (toRig)
         emit sendTxAudioToRig(packet);
-    if (toUsb || toRig)
-        MCP_AUDIO_DIAG(McpAudioDiag::event(McpAudioDiag::MicTxForwarded, packet.data.size()));
 }
 
 void MainController::updateLocalTxForwarding()

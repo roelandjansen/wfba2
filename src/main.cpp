@@ -53,11 +53,7 @@
 #include "rigctld.h"
 #include "audiodevices.h"
 #include "cachingqueue.h"
-#include "mcphooks.h"
 
-#ifdef WFVIEW_MCP
-#include "mcpprobe.h"
-#endif
 
 #include "cluster.h"
 #include "colorprefs.h"
@@ -83,82 +79,9 @@
 
 #include "logcategories.h"
 #include "LoggingController.h"
-#include "McpController.h"
 
 bool debugMode=false;
 
-// MCP options are parsed in every build, so a build without MCP support can
-// say so instead of rejecting the flags.
-struct McpCommandLine
-{
-    bool use = false;
-    quint16 port = 8765;
-    QString bind = QStringLiteral("127.0.0.1");
-    QString token;
-    bool allowWrite = false;
-    QString error;
-};
-static McpCommandLine mcpArgs;
-
-// Returns true if argv[*i] is an MCP option, consuming its value if it has one.
-static bool parseMcpArg(int argc, char* argv[], int* i)
-{
-    const QString arg = QString::fromLocal8Bit(argv[*i]);
-    if (arg == QStringLiteral("--use-mcp")) {
-        mcpArgs.use = true;
-        return true;
-    }
-    if (arg == QStringLiteral("--mcp-allow-write")) {
-        mcpArgs.allowWrite = true;
-        return true;
-    }
-
-    auto value = [&](const QString& name, QString* out) {
-        if (arg == name) {
-            if (*i + 1 < argc)
-                *out = QString::fromLocal8Bit(argv[++*i]);
-            else
-                mcpArgs.error = name + QStringLiteral(" needs a value");
-            return true;
-        }
-        if (arg.startsWith(name + QLatin1Char('='))) {
-            *out = arg.mid(name.size() + 1);
-            return true;
-        }
-        return false;
-    };
-
-    QString port;
-    if (value(QStringLiteral("--mcp-port"), &port)) {
-        bool ok = false;
-        const uint number = port.toUInt(&ok);
-        if (!ok || number == 0 || number > 65535)
-            mcpArgs.error = QStringLiteral("Invalid --mcp-port: ") + port;
-        else
-            mcpArgs.port = quint16(number);
-        return true;
-    }
-    return value(QStringLiteral("--mcp-bind"), &mcpArgs.bind) || value(QStringLiteral("--mcp-token"), &mcpArgs.token);
-}
-
-// Call after parsing. Returns false if the MCP options are unusable.
-static bool finishMcpArgs()
-{
-    if (!mcpArgs.error.isEmpty()) {
-        std::cerr << mcpArgs.error.toStdString() << "\n";
-        return false;
-    }
-    if (mcpArgs.token.isEmpty())
-        mcpArgs.token = qEnvironmentVariable("WFVIEW_MCP_TOKEN");
-#ifndef WFVIEW_MCP
-    if (mcpArgs.use)
-        std::cerr << "This build has no MCP support (build with qmake CONFIG+=mcp); ignoring --use-mcp.\n";
-    mcpArgs.use = false;
-#endif
-    return true;
-}
-
-// wfview's GUI starts MCP through McpController instead.
 
 struct QtMsgHandlerGuard {
     LoggingController* log = nullptr;
@@ -265,7 +188,6 @@ int main(int argc, char *argv[])
 
 
     const QString helpText = QString("\nUsage:\n-l --logfile filename.log,\n-s --settings filename.ini,\n-c --clearconfig CONFIRM,\n-b --background (not Windows),\n-d --debug,\n-v --version"
-                                     ",\n--use-mcp, --mcp-port PORT, --mcp-bind ADDRESS, --mcp-token TOKEN, --mcp-allow-write"
                                      ",\n--no-autoconnect, --no-auto (do not connect to the radio at startup; open Settings instead)"
                                      "\n") // TODO...
                                      ;
@@ -394,9 +316,6 @@ int main(int argc, char *argv[])
         {
             showVersion = true;
 	}
-        else if (parseMcpArg(argc, argv, &c))
-        {
-        }
         else {
             std::cout << "Unrecognized option: " << currentArg.toStdString();
             std::cout << helpText.toStdString();
@@ -405,10 +324,6 @@ int main(int argc, char *argv[])
 
     }
 
-    if (!finishMcpArgs()) {
-        std::cout << helpText.toStdString();
-        return -1;
-    }
 
 
     if (showVersion) {
@@ -428,11 +343,6 @@ int main(int argc, char *argv[])
     g_log->installQtMessageHandler();
     std::cout << "DEBUG: Logging initialized successfully" << std::endl;
 
-#ifdef WFVIEW_MCP
-    // Before MainController creates the radio and audio, so their hooks attach.
-    if (mcpArgs.use)
-        McpProbe::setEnabled(true);
-#endif
 
     // Log initial program information
     qInfo(logSystem()).noquote() << QString("wfview version: %1 (Git:%2 on %3 at %4 by %5@%6)")
@@ -495,24 +405,12 @@ int main(int argc, char *argv[])
     auto g_mwc = std::make_unique<MainController>(settingsFile, logFilename, debugMode, noAutoConnect, &a);
     std::cout << "DEBUG: MainController created successfully" << std::endl;
 
-    // The MCP server can also be started, stopped and reconfigured from the
-    // Experimental settings page; the command line only sets where it starts.
-    McpController::Options mcpOptions;
-    mcpOptions.enabled = mcpArgs.use;
-    mcpOptions.allowWrite = mcpArgs.allowWrite;
-    mcpOptions.port = mcpArgs.port;
-    mcpOptions.bindAddress = mcpArgs.bind;
-    mcpOptions.token = mcpArgs.token;
-    auto g_mcp = std::make_unique<McpController>(g_mwc.get(), mcpOptions);
-    // Connected before MainController::shutdown below, so MCP stops first.
-    QObject::connect(&a, &QCoreApplication::aboutToQuit, g_mcp.get(), &McpController::shutdown);
 
     QObject::connect(&a, &QCoreApplication::aboutToQuit, g_mwc.get(), &MainController::shutdown);
 
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)   
     qmlRegisterSingletonInstance("WFVIEW", 1, 0, "MainController", g_mwc.get());
     qmlRegisterSingletonInstance("WFVIEW", 1, 0, "Logging", g_log.get());
-    qmlRegisterSingletonInstance("WFVIEW", 1, 0, "Mcp", g_mcp.get());
 #else
     qmlRegisterSingletonType<MainController>("WFVIEW", 1, 0, "MainController",
                                              [](QQmlEngine*, QJSEngine*) -> QObject* { return g_mwc.get(); });
@@ -520,8 +418,6 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonType<LoggingController>("WFVIEW", 1, 0, "Logging",
                                                 [](QQmlEngine*, QJSEngine*) -> QObject* { return g_log.get(); });
 
-    qmlRegisterSingletonType<McpController>("WFVIEW", 1, 0, "Mcp",
-                                            [](QQmlEngine*, QJSEngine*) -> QObject* { return g_mcp.get(); });
 #endif
 
     // Guard ensures handler removed before engine/app destructors run

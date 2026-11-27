@@ -4,7 +4,6 @@
 #include "rigidentities.h"
 #include "logcategories.h"
 #include "printhex.h"
-#include "mcphooks.h"
 
 #include <utility>
 
@@ -51,7 +50,6 @@ rigCommander::rigCommander(QObject* parent) : QObject(parent)
 {
     qInfo(logRig()) << "creating instance of rigCommander()";
     queue = cachingQueue::getInstance();
-    MCP_ATTACH_RIG(this);
 
 }
 
@@ -62,7 +60,6 @@ rigCommander::rigCommander(quint8 guid[GUIDLEN], QObject* parent) : QObject(pare
     memcpy(this->guid, guid, GUIDLEN);
     // Add some commands that is a minimum for rig detection
     queue = cachingQueue::getInstance();
-    MCP_ATTACH_RIG(this);
 }
 
 rigCommander::~rigCommander()

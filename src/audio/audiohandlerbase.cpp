@@ -2,7 +2,6 @@
 // audiohandler_base.cpp (fixed names)
 // =============================
 #include "audiohandlerbase.h"
-#include "mcphooks.h"
 
 audioHandlerBase::audioHandlerBase(QObject* parent)
     : QObject(parent)
@@ -45,7 +44,6 @@ void audioHandlerBase::dispose()
     QMutexLocker lock(&devMutex);
     qDebug(logAudio()) << "[SHUTDOWN] dispose() calling closeDevice(), role=" << role();
     closeDevice();
-    MCP_DETACH_AUDIO(this);
     qDebug(logAudio()) << "[SHUTDOWN] dispose() closeDevice() done, role=" << role();
 
     if (underTimer) {
@@ -271,7 +269,6 @@ bool audioHandlerBase::init(const audioSetup& setup)
     }
 
     initialized = true;
-    MCP_ATTACH_AUDIO(this, setup, nativeFormat, radioFormat);
     qDebug(logAudio()) << role() << "thread id" << QThread::currentThreadId();
     return true;
 }
@@ -283,7 +280,6 @@ void audioHandlerBase::start() {
 void audioHandlerBase::stop()  {
     QMutexLocker lock(&devMutex);
     closeDevice();
-    MCP_DETACH_AUDIO(this);
 }
 
 void audioHandlerBase::setVolume(quint8 volumeIdx) {
