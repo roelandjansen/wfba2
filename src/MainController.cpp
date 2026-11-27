@@ -1,9 +1,7 @@
 #include "MainController.h"
 
 #include "icomserver.h"
-#include "kenwoodserver.h"
 #include "lancodecs.h"
-#include "yaesuserver.h"
 #include "logcategories.h"
 #include <QCoreApplication>
 #include <QDateTime>
@@ -3552,12 +3550,6 @@ void MainController::setupRadioServer()
     case manufIcom:
         server = new icomServer(cfg);
         break;
-    case manufKenwood:
-        server = new kenwoodServer(cfg);
-        break;
-    case manufYaesu:
-        server = new yaesuServer(cfg);
-        break;
     default:
         qWarning(logRigServer()) << "No radio server for manufacturer" << prefs->manufacturer;
         publishServerStatus();
@@ -4335,12 +4327,6 @@ void MainController::startRigConnection()
         switch (prefs->manufacturer){
         case manufIcom:
             rig = guid ? new icomCommander(guid) : new icomCommander();
-            break;
-        case manufKenwood:
-            rig = guid ? new kenwoodCommander(guid) : new kenwoodCommander();
-            break;
-        case manufYaesu:
-            rig = guid ? new yaesuCommander(guid) : new yaesuCommander();
             break;
         default:
             qCritical() << "Unknown Manufacturer, aborting...";
@@ -6479,7 +6465,8 @@ void MainController::loadSettings(QString settingsFile)
 
     // Radio and Comms: C-IV addr, port to use
     settings->beginGroup("Radio");
-    prefs->manufacturer = static_cast<manufacturersType_t>(settings->value("Manufacturer", defprefs->manufacturer).toInt());
+    // Only Icom radios are supported; older settings may name another manufacturer.
+    prefs->manufacturer = manufIcom;
     prefs->radioCIVAddr = (quint16)settings->value("RigCIVuInt", defprefs->radioCIVAddr).toInt();
     prefs->CIVisRadioModel = (bool)settings->value("CIVisRadioModel", defprefs->CIVisRadioModel).toBool();
     prefs->pttType = (pttType_t)settings->value("PTTType", defprefs->pttType).toInt();

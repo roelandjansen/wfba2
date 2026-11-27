@@ -182,7 +182,6 @@ private:
     void run();
     funcs checkCommandAvailable(funcs cmd, bool set=false);
     rigStateType rigState;
-    QByteArray yaesuData;
     bool vfoFreqSwappedLocked() const;
 
 protected:
@@ -195,8 +194,6 @@ public:
 
     static cachingQueue *getInstance(QObject* parent = nullptr);
     void message(QString msg);
-    void putYaesuData(QByteArray data) { yaesuData = data;}
-    QByteArray getYaesuData() { return yaesuData; }
 
     void add(queuePriority prio ,funcs func, bool recurring=false, uchar receiver=0);
     void add(queuePriority prio,queueItem item, bool unique=false);

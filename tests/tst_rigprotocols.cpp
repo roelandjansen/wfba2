@@ -7,11 +7,6 @@ class RigProtocolTest : public QObject
 private slots:
     void icomEncodesFrequencySetFrame();
     void icomEncodesPttSetFrame();
-    void kenwoodEncodesFrequencySet();
-    void kenwoodEncodesTunerCycle();
-    void yaesuEncodesFrequencySet();
-    void yaesuEncodesSubReceiverFrequencyGet();
-    void yaesuEncodesTunerCycle();
 };
 
 namespace
@@ -34,10 +29,6 @@ QByteArray icomFrame(const QByteArray &command, const QByteArray &payload = QByt
     return QByteArray::fromHex("FEFE94E1") + command + payload + QByteArray::fromHex("FD");
 }
 
-QByteArray asciiFrequencyCommand(const QByteArray &command, quint64 hz)
-{
-    return command + QString::number(hz).rightJustified(11, QLatin1Char('0')).toLatin1() + ";";
-}
 }
 
 void RigProtocolTest::icomEncodesFrequencySetFrame()
@@ -50,31 +41,6 @@ void RigProtocolTest::icomEncodesPttSetFrame()
 {
     QCOMPARE(icomFrame(QByteArray::fromHex("1C00"), QByteArray::fromHex("01")),
              QByteArray::fromHex("FEFE94E11C0001FD"));
-}
-
-void RigProtocolTest::kenwoodEncodesFrequencySet()
-{
-    QCOMPARE(asciiFrequencyCommand("FA", 14074000), QByteArray("FA00014074000;"));
-}
-
-void RigProtocolTest::kenwoodEncodesTunerCycle()
-{
-    QCOMPARE(QByteArray("AC") + QByteArray("111") + QByteArray(";"), QByteArray("AC111;"));
-}
-
-void RigProtocolTest::yaesuEncodesFrequencySet()
-{
-    QCOMPARE(asciiFrequencyCommand("FA", 14074000), QByteArray("FA00014074000;"));
-}
-
-void RigProtocolTest::yaesuEncodesSubReceiverFrequencyGet()
-{
-    QCOMPARE(QByteArray("FB;"), QByteArray("FB;"));
-}
-
-void RigProtocolTest::yaesuEncodesTunerCycle()
-{
-    QCOMPARE(QByteArray("AC") + QByteArray("003") + QByteArray(";"), QByteArray("AC003;"));
 }
 
 int runRigProtocolTests(int argc, char **argv)

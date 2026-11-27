@@ -907,9 +907,7 @@ ApplicationWindow {
 
                                         onActivated: if (controller) controller.setOption("Radio.Manufacturer", currentValue)
                                         model: [
-                                            { text: qsTr("Icom"), value: 0 },
-                                            { text: qsTr("Kenwood"), value: 1 },
-                                            { text: qsTr("Yaesu"), value: 2 }
+                                            { text: qsTr("Icom"), value: 0 }
                                         ]
                                     }
 

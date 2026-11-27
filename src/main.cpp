@@ -39,8 +39,6 @@
 #include "commhandler.h"
 #include "rigcommander.h"
 #include "icomcommander.h"
-#include "kenwoodcommander.h"
-#include "yaesucommander.h"
 #include "freqmemory.h"
 #include "rigidentities.h"
 #include "repeaterattributes.h"
@@ -48,8 +46,6 @@
 #include "packettypes.h"
 #include "rigserver.h"
 #include "icomserver.h"
-#include "kenwoodserver.h"
-#include "yaesuserver.h"
 #include "rigctld.h"
 #include "audiodevices.h"
 #include "cachingqueue.h"
@@ -158,7 +154,6 @@ int main(int argc, char *argv[])
     qRegisterMetaType<centerSpanData>();
     qRegisterMetaType<bandStackType>();
     qRegisterMetaType<widthsType>();
-    qRegisterMetaType<yaesu_scope_data>();
     qRegisterMetaType<lpfhpf>();
     qRegisterMetaType<colorPrefsType>();
     qRegisterMetaType<scopeData>();

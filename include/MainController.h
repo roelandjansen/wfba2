@@ -28,8 +28,6 @@
 
 #include "rigcommander.h"
 #include "icomcommander.h"
-#include "kenwoodcommander.h"
-#include "yaesucommander.h"
 #include "themebridge.h"
 
 #include "SettingsController.h"

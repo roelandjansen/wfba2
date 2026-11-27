@@ -46,8 +46,6 @@ public:
     void setCacheIntervalMs(int ms);
     void setQueueIntervalMs(int ms);
 
-    Q_INVOKABLE QString yaesuHexAt(int idx) const;
-    Q_INVOKABLE bool yaesuChangedAt(int idx) const;
 
 signals:
     void cacheModelChanged();
@@ -69,7 +67,6 @@ signals:
 private slots:
     void refreshCache();
     void refreshQueue();
-    void refreshYaesu();
 
 private:
     QString getValue(const QVariant& val) const;
@@ -78,7 +75,6 @@ private:
 
     QTimer m_cacheTimer;
     QTimer m_queueTimer;
-    QTimer m_yaesuTimer;
 
     QString m_cacheTitle;
     QString m_queueTitle;
@@ -92,8 +88,6 @@ private:
     int m_cacheIntervalMs = 500;
     int m_queueIntervalMs = 1000;
 
-    QByteArray m_yaesuData;
-    QByteArray m_yaesuPrev;
 };
 
 #endif // DEBUGCONTROLLER_H

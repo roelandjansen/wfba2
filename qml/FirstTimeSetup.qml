@@ -50,11 +50,11 @@ ApplicationWindow {
     readonly property int lastStep: stepInfo
 
     property int setupState: stepManufacturer
-    property int manufacturer: 0   // manufacturersType_t: 0 Icom, 1 Kenwood, 2 Yaesu
+    property int manufacturer: 0   // manufacturersType_t: only 0 (Icom) is supported
     property bool isNetwork: true
     property int ituRegion: 1      // ITU region 1, 2 or 3
 
-    readonly property var manufacturerNames: [qsTr("Icom"), qsTr("Kenwood"), qsTr("Yaesu")]
+    readonly property var manufacturerNames: [qsTr("Icom")]
 
     readonly property var neededDetails: {
         if (!isNetwork) {
@@ -65,14 +65,6 @@ ApplicationWindow {
             return serial
         }
         switch (manufacturer) {
-        case 1:
-            return [qsTr("Radio IP address"),
-                    qsTr("KNS administrator username and password"),
-                    qsTr("Mic and speaker on THIS PC")]
-        case 2:
-            return [qsTr("Radio IP address"),
-                    qsTr("CAT, audio and scope port numbers"),
-                    qsTr("Mic and speaker on THIS PC")]
         default:
             return [qsTr("Radio IP address and UDP port numbers"),
                     qsTr("Radio network username and password"),
@@ -83,8 +75,7 @@ ApplicationWindow {
     // Reset to the first step, preselect the current settings, and show.
     function begin() {
         const s = MainController.settings
-        const m = s ? Number(s.option("Radio.Manufacturer")) : 0
-        manufacturer = (m >= 0 && m <= 2) ? m : 0
+        manufacturer = 0
         const r = s ? Number(s.option("Interface.Region")) : 1
         ituRegion = (r >= 1 && r <= 3) ? r : 1
         setupState = stepManufacturer

@@ -11,21 +11,17 @@ DebugController::DebugController(QObject* parent)
 
     m_cacheTimer.setInterval(m_cacheIntervalMs);
     m_queueTimer.setInterval(m_queueIntervalMs);
-    m_yaesuTimer.setInterval(m_queueIntervalMs);
 
     connect(&m_cacheTimer, &QTimer::timeout, this, &DebugController::refreshCache);
     connect(&m_queueTimer, &QTimer::timeout, this, &DebugController::refreshQueue);
-    connect(&m_yaesuTimer, &QTimer::timeout, this, &DebugController::refreshYaesu);
 
     m_cacheTimer.start();
     m_queueTimer.start();
-    m_yaesuTimer.start();
 
     qWarning() << "******** Creating instance of DebugController";
     // prime once
     refreshCache();
     refreshQueue();
-    refreshYaesu();
 }
 
 void DebugController::setCachePaused(bool v)
@@ -59,7 +55,6 @@ void DebugController::setQueueIntervalMs(int ms)
     if (m_queueIntervalMs == ms) return;
     m_queueIntervalMs = ms;
     m_queueTimer.setInterval(m_queueIntervalMs);
-    m_yaesuTimer.setInterval(m_queueIntervalMs);
     emit queueIntervalMsChanged();
 }
 
@@ -137,28 +132,6 @@ void DebugController::refreshQueue()
 }
 
 
-
-void DebugController::refreshYaesu()
-{
-    if (!m_queue) return;
-    m_yaesuPrev = m_yaesuData;
-    m_yaesuData = m_queue->getYaesuData();
-    // no dedicated signal; QML asks via invokables each frame/timer update.
-    // If you want, you can emit a signal and bind a dummy property.
-}
-
-QString DebugController::yaesuHexAt(int idx) const
-{
-    if (idx < 0 || idx >= m_yaesuData.size()) return "";
-    return m_yaesuData.mid(idx, 1).toHex();
-}
-
-bool DebugController::yaesuChangedAt(int idx) const
-{
-    if (idx < 0 || idx >= m_yaesuData.size()) return false;
-    if (idx < 0 || idx >= m_yaesuPrev.size()) return true; // new data
-    return m_yaesuData.at(idx) != m_yaesuPrev.at(idx);
-}
 
 // Keep your existing getValue() logic; paste yours here.
 // I’m calling your original formatting approach.

@@ -302,17 +302,7 @@ SOURCES += \
     src/radio/icomudpbase.cpp \
     src/radio/icomudpcivdata.cpp \
     src/radio/icomudphandler.cpp \
-    src/radio/kenwoodcommander.cpp \
     src/radio/lancodecs.cpp \
-    src/radio/kenwoodserver.cpp \
-    src/radio/yaesucommander.cpp \
-    src/radio/yaesuvalues.cpp \
-    src/radio/yaesuserver.cpp \
-    src/radio/yaesuudpaudio.cpp \
-    src/radio/yaesuudpbase.cpp \
-    src/radio/yaesuudpcat.cpp \
-    src/radio/yaesuudpcontrol.cpp \
-    src/radio/yaesuudpscope.cpp \
     src/rigcommander.cpp \
     src/rigctlcompat.cpp \
     src/rigctld.cpp \
@@ -376,9 +366,7 @@ HEADERS  += \
     include/pingdelaytracker.h \
     include/icomudpcivdata.h \
     include/icomudphandler.h \
-    include/kenwoodcommander.h \
     include/lancodecs.h \
-    include/kenwoodserver.h \
     include/keyboard.h \
     include/logcategories.h \
     include/packettypes.h \
@@ -399,14 +387,6 @@ HEADERS  += \
     include/txaudioprocessor.h \
     include/usbcontroller.h \
     include/wfviewtypes.h \
-    include/yaesucommander.h \
-    include/yaesuvalues.h \
-    include/yaesuserver.h \
-    include/yaesuudpaudio.h \
-    include/yaesuudpbase.h \
-    include/yaesuudpcat.h \
-    include/yaesuudpcontrol.h \
-    include/yaesuudpscope.h \
     src/audio/speexnrprocessor.h \
     src/audio/anrnrprocessor.h \
     src/audio/spacnrprocessor.h \
