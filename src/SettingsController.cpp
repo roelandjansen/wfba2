@@ -68,14 +68,7 @@ static const QStringList radioProfileKeys = {
     QStringLiteral("UDP.TxLatency"),
     QStringLiteral("UDP.TxCodec"),
     QStringLiteral("UDP.TxAudio"),
-    QStringLiteral("UDP.RxAudio"),
-    QStringLiteral("Experimental.WfShareEnabled"),
-    QStringLiteral("Experimental.WfShareDirectMode"),
-    QStringLiteral("Experimental.WfShareHost"),
-    QStringLiteral("Experimental.WfSharePort"),
-    QStringLiteral("Experimental.WfShareUsername"),
-    QStringLiteral("Experimental.WfSharePassword"),
-    QStringLiteral("Experimental.WfShareCalledNumber")
+    QStringLiteral("UDP.RxAudio")
 };
 
 static QVariantMap shortcutToMap(const shortcutPreference& shortcut)
@@ -521,8 +514,6 @@ QString SettingsController::defaultRadioProfileDescription() const
         break;
     }
 
-    if (prefs.wfShareEnabled && !prefs.wfShareCalledNumber.isEmpty())
-        return QStringLiteral("%1 wfshare %2").arg(manufacturer, prefs.wfShareCalledNumber);
     if (prefs.enableLAN && !udpPrefs.ipAddress.isEmpty())
         return QStringLiteral("%1 %2").arg(manufacturer, udpPrefs.ipAddress);
     if (!prefs.serialPortRadio.isEmpty())
@@ -1511,21 +1502,6 @@ void SettingsController::load()
 
     settings->endGroup();
 
-    settings->beginGroup("Experimental");
-    prefs.wfShareEnabled = settings->value("WfShareEnabled",
-                                           settings->value("IaxEnabled", defPrefs.wfShareEnabled)).toBool();
-    prefs.wfShareDirectMode = settings->value("WfShareDirectMode", defPrefs.wfShareDirectMode).toBool();
-    prefs.wfShareHost = settings->value("WfShareHost",
-                                        settings->value("IaxHost", defPrefs.wfShareHost)).toString();
-    prefs.wfSharePort = settings->value("WfSharePort",
-                                        settings->value("IaxPort", defPrefs.wfSharePort)).toUInt();
-    prefs.wfShareUsername = settings->value("WfShareUsername",
-                                            settings->value("IaxUsername", defPrefs.wfShareUsername)).toString();
-    prefs.wfSharePassword = settings->value("WfSharePassword",
-                                            settings->value("IaxPassword", defPrefs.wfSharePassword)).toString();
-    prefs.wfShareCalledNumber = settings->value("WfShareCalledNumber",
-                                                settings->value("IaxCalledNumber", defPrefs.wfShareCalledNumber)).toString();
-    settings->endGroup();
 
     settings->beginGroup("Server");
     //setupui->acceptServerConfig(&serverConfig);
@@ -2117,15 +2093,6 @@ void SettingsController::save()
 
     settings->endGroup();
 
-    settings->beginGroup("Experimental");
-    settings->setValue("WfShareEnabled", prefs.wfShareEnabled);
-    settings->setValue("WfShareDirectMode", prefs.wfShareDirectMode);
-    settings->setValue("WfShareHost", prefs.wfShareHost);
-    settings->setValue("WfSharePort", prefs.wfSharePort);
-    settings->setValue("WfShareUsername", prefs.wfShareUsername);
-    settings->setValue("WfSharePassword", prefs.wfSharePassword);
-    settings->setValue("WfShareCalledNumber", prefs.wfShareCalledNumber);
-    settings->endGroup();
 
     // Memory channels
     /*
@@ -2539,13 +2506,6 @@ void SettingsController::setDefPrefs()
 
     defPrefs.tcpPort = 0;
     defPrefs.tciPort = 40001;
-    defPrefs.wfShareEnabled = false;
-    defPrefs.wfShareDirectMode = false;
-    defPrefs.wfShareHost = QStringLiteral("pbx.wfshare.org");
-    defPrefs.wfSharePort = 4569;
-    defPrefs.wfShareUsername.clear();
-    defPrefs.wfSharePassword.clear();
-    defPrefs.wfShareCalledNumber.clear();
     defPrefs.enableUsbAudio = false;
     defPrefs.clusterUdpEnable = false;
     defPrefs.clusterTcpEnable = false;
@@ -3687,13 +3647,6 @@ void SettingsController::buildBindings()
     // -------------------------
     // Experimental group
     // -------------------------
-    WF_BOOL("Experimental.WfShareEnabled", prefs.wfShareEnabled, [](){});
-    WF_BOOL("Experimental.WfShareDirectMode", prefs.wfShareDirectMode, [](){});
-    WF_STR("Experimental.WfShareHost", prefs.wfShareHost, [](){});
-    WF_U16("Experimental.WfSharePort", prefs.wfSharePort, [](){});
-    WF_STR("Experimental.WfShareUsername", prefs.wfShareUsername, [](){});
-    WF_STR("Experimental.WfSharePassword", prefs.wfSharePassword, [](){});
-    WF_STR("Experimental.WfShareCalledNumber", prefs.wfShareCalledNumber, [](){});
 
     // -------------------------
     // Radio Access group (RA)

@@ -37,7 +37,7 @@
 #include "rxaudioprocessor.h"
 
 // Process-wide relay for audio device failures. Audio handlers are created in
-// many places (network, USB bridge, wfshare), so they all report here and the
+// many places (network, USB bridge), so they all report here and the
 // GUI listens in one place. Emitted from audio threads; connect queued.
 class audioDeviceNotifier : public QObject
 {

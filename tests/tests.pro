@@ -39,11 +39,9 @@ SOURCES += \
     $$PWD/tst_icomscopeframeassembler.cpp \
     $$PWD/tst_icomudpbase.cpp \
     $$PWD/tst_lancodecs.cpp \
-    $$PWD/tst_iaxclientsession.cpp \
     $$PWD/tst_modsource.cpp \
     $$PWD/tst_periodicmode.cpp \
     $$PWD/tst_pingdelaytracker.cpp \
-    $$PWD/tst_radiotransportframe.cpp \
     $$PWD/tst_rigctlcompat.cpp \
     $$PWD/tst_rigctld.cpp \
     $$PWD/tst_rigprotocols.cpp \
@@ -53,12 +51,10 @@ SOURCES += \
     $$PWD/../src/cluster.cpp \
     $$PWD/../src/ControllerController.cpp \
     $$PWD/../src/audiorouting.cpp \
-    $$PWD/../src/iaxclientsession.cpp \
     $$PWD/../src/radio/icomscopeframeassembler.cpp \
     $$PWD/../src/radio/icomudpbase.cpp \
     $$PWD/../src/radio/lancodecs.cpp \
     $$PWD/../src/logcategories.cpp \
-    $$PWD/../src/radiotransportframe.cpp \
     $$PWD/../src/rigctlcompat.cpp \
     $$PWD/../src/cachingqueue.cpp \
     $$PWD/../src/rigctld.cpp \
@@ -68,14 +64,11 @@ HEADERS += \
     $$PWD/../include/cluster.h \
     $$PWD/../include/ControllerController.h \
     $$PWD/../include/audiorouting.h \
-    $$PWD/../include/iaxclientsession.h \
     $$PWD/../include/icomscopeframeassembler.h \
     $$PWD/../include/icomudpbase.h \
     $$PWD/../include/lancodecs.h \
     $$PWD/../include/logcategories.h \
     $$PWD/../include/pingdelaytracker.h \
-    $$PWD/../include/radiotransport.h \
-    $$PWD/../include/radiotransportframe.h \
     $$PWD/../include/rigctlcompat.h \
     $$PWD/../include/rigctld.h \
     $$PWD/../include/cachingqueue.h \

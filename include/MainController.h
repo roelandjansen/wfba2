@@ -363,7 +363,6 @@ public:
     Q_INVOKABLE void connectCluster();
     Q_INVOKABLE void disconnectCluster();
     Q_INVOKABLE void clearClusterOutput();
-    Q_INVOKABLE void testWfShareConnection();
     Q_INVOKABLE void resetUsbControllers();
     Q_INVOKABLE void revertSettingsToDefault();
     Q_INVOKABLE QVariantMap restoredMainWindowGeometry() const;
@@ -409,9 +408,6 @@ signals:
 
     void sendSerialCommSetup(rigTypedef rigList, quint16 rigCivAddr, QString rigSerialPort, quint32 rigBaudRate,QString vsp, bool vspUseQueue, quint16 tcp, quint8 wf);
     void sendNetworkCommSetup(rigTypedef rigList, quint16 rigCivAddr, udpPreferences prefs, audioSetup rxSetup, audioSetup txSetup, QString vsp, bool vspUseQueue, quint16 tcp);
-    void sendWfShareCommSetup(rigTypedef rigList, quint16 rigCivAddr, QString host, quint16 port,
-                              QString username, QString password, QString calledNumber,
-                              audioSetup rxSetup, audioSetup txSetup);
     void sendCloseComm();
     void sendLocalAudioVolume(quint8 level);
     // Audio relays. These are emitted from audio threads (see the
@@ -837,7 +833,6 @@ private:
     int cmdInterval_ms = 100;
     qint64 m_rxPollInterval_ms = 0; // queue interval while receiving; 0 when not connected
     int cmdStartupInterval_ms = 250;
-    int wfShareCmdInterval_ms = 25;
 
     std::unique_ptr<SettingsController> m_settings;
     std::unique_ptr<SelectRadioController> m_selRad;

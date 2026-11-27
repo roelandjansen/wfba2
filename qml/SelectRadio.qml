@@ -331,8 +331,6 @@ ApplicationWindow {
             return qsTr("External CI-V")
         if (value === "wfview")
             return qsTr("wfview")
-        if (value === "wfshare")
-            return qsTr("wfshare")
         if (value === "rigctl")
             return qsTr("rigctl")
         if (value === "tci")

@@ -7,16 +7,13 @@
 
 enum class RigTransport {
     Serial,
-    Network,
-    WfSharePbx,
-    WfShareDirect
+    Network
 };
 
 enum class RadioRxAudioSource {
     None,
     NativeNetwork,
-    LocalUsb,
-    WfShare
+    LocalUsb
 };
 
 enum class LocalAudioBackend {
@@ -29,7 +26,6 @@ enum class LocalAudioBackend {
 enum class TxAudioInput {
     None,
     LocalInput,
-    WfShare,
     Tci
 };
 
@@ -56,8 +52,6 @@ struct AudioRouteInputs {
     bool connected = false;
     bool rigCanTransmit = false;
     bool enableNetwork = false;
-    bool enableWfShare = false;
-    bool wfShareDirectMode = false;
     bool enableUsbAudio = false;
     bool hasLocalRxOutput = false;
     bool hasLocalTxInput = false;

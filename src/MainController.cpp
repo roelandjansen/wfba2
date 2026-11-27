@@ -2,7 +2,6 @@
 
 #include "audiohandlertciinput.h"
 #include "audiohandlertcioutput.h"
-#include "iaxclientsession.h"
 #include "icomserver.h"
 #include "kenwoodserver.h"
 #include "lancodecs.h"
@@ -42,8 +41,6 @@ static QString txAudioInputName(TxAudioInput input)
         return QStringLiteral("none");
     case TxAudioInput::LocalInput:
         return QStringLiteral("local-input");
-    case TxAudioInput::WfShare:
-        return QStringLiteral("wfshare");
     case TxAudioInput::Tci:
         return QStringLiteral("tci");
     }
@@ -330,7 +327,7 @@ MainController::MainController(QString settingsFile, QString logFileName, bool d
     connect(m_settings.get(), &SettingsController::clusterChanged, this, &MainController::clusterChanged);
     connect(m_settings.get(), &SettingsController::serverChanged, this, &MainController::serverChanged);
     connect(m_settings.get(), &SettingsController::audioProcChanged, this, &MainController::applyAudioProcessingSettings);
-    queue->interval(prefs->wfShareEnabled ? wfShareCmdInterval_ms : cmdStartupInterval_ms);
+    queue->interval(cmdStartupInterval_ms);
 
 #if defined(USB_CONTROLLER)
     if (prefs->enableUSBControllers)
@@ -345,11 +342,7 @@ MainController::MainController(QString settingsFile, QString logFileName, bool d
     if (m_noAutoConnect) {
         qInfo(logSystem()) << "Automatic radio connection disabled (--no-autoconnect)";
     } else if (prefs->hasRunSetup && !m_settings->upgradedFromLegacyVersion()) {
-        if (prefs->wfShareEnabled) {
-            QTimer::singleShot(3000, this, &MainController::openRigConnection);
-        } else {
-            openRigConnection();
-        }
+        openRigConnection();
     }
 
 }
@@ -1901,7 +1894,7 @@ void MainController::applyTransmitPolling(bool transmitting)
     // Only while connected: m_rxPollInterval_ms is 0 once the queue is stopped.
     if (queue == nullptr || rigCaps == nullptr || m_rxPollInterval_ms <= 0)
         return;
-    const bool network = prefs && (prefs->enableLAN || prefs->wfShareEnabled);
+    const bool network = prefs && prefs->enableLAN;
     const qint64 wanted = transmitPollInterval(m_rxPollInterval_ms, transmitting, network,
                                                rigCaps->slowPollOnTx, rigCaps->slowPollOnTxFactor);
     if (queue->interval() != wanted) {
@@ -2224,9 +2217,7 @@ void MainController::setTransmit(bool enabled, bool waitForTxAudio)
         if (source == TxAudioInput::LocalInput)
             setTxAudioSource(TxAudioInput::LocalInput);
     } else {
-        if (releaseTxAudioOwnership(PttOrigin::Wfview) &&
-            currentAudioRoute().rxSource == RadioRxAudioSource::WfShare)
-            setTxAudioSource(TxAudioInput::None);
+        releaseTxAudioOwnership(PttOrigin::Wfview);
     }
 
     if (rigCaps && rigCaps->commands.contains(funcTransceiverStatus)) {
@@ -2280,9 +2271,7 @@ void MainController::handlePttTimeout()
         queue->add(priorityImmediate, queueItem(funcTransceiverStatus, QVariant::fromValue<bool>(false), false, uchar(0)));
 
     handleRigCtlTransmitRequested(false);
-    if (releaseTxAudioOwnership(PttOrigin::Wfview) &&
-        currentAudioRoute().rxSource == RadioRxAudioSource::WfShare)
-        setTxAudioSource(TxAudioInput::None);
+    releaseTxAudioOwnership(PttOrigin::Wfview);
 
     emit pttTimeoutExpired(seconds);
 }
@@ -2973,8 +2962,6 @@ AudioRouteState MainController::currentAudioRoute() const
     inputs.connected = connStatus == connectionStatus_t::connConnected;
     inputs.rigCanTransmit = rigCaps && rigCaps->hasTransmit;
     inputs.enableNetwork = prefs->enableLAN;
-    inputs.enableWfShare = prefs->wfShareEnabled;
-    inputs.wfShareDirectMode = prefs->wfShareDirectMode;
     inputs.enableUsbAudio = prefs->enableUsbAudio;
     inputs.hasLocalRxOutput = audioSetupHasDevice(prefs->rxSetup);
     inputs.hasLocalTxInput = audioSetupHasDevice(prefs->txSetup);
@@ -3146,8 +3133,7 @@ void MainController::updateLocalTxForwarding()
     // USB output whenever no other source owns TX audio; network audio only
     // while local PTT owns it.
     const AudioRouteState route = currentAudioRoute();
-    const bool network = route.rxSource == RadioRxAudioSource::WfShare ||
-                         route.rxSource == RadioRxAudioSource::NativeNetwork;
+    const bool network = route.rxSource == RadioRxAudioSource::NativeNetwork;
     const bool micBridge = usbTxInputAudio != nullptr;
     const bool toUsb = micBridge && usbRadioTxAudio != nullptr &&
                        m_txAudioArbiter.accepts(TxAudioInput::LocalInput);
@@ -3223,9 +3209,7 @@ void MainController::handleRigCtlTransmitRequested(bool transmit)
     }
 
     m_pttTimeoutTimer.stop();
-    if (releaseTxAudioOwnership(PttOrigin::RigCtl) &&
-        currentAudioRoute().rxSource == RadioRxAudioSource::WfShare)
-        setTxAudioSource(TxAudioInput::None);
+    releaseTxAudioOwnership(PttOrigin::RigCtl);
 }
 
 void MainController::handleExternalTransmitRequested(bool transmit)
@@ -3248,9 +3232,7 @@ void MainController::handleExternalTransmitRequested(bool transmit)
         return;
     }
 
-    if (releaseTxAudioOwnership(PttOrigin::ExternalCiv) &&
-        currentAudioRoute().rxSource == RadioRxAudioSource::WfShare)
-        setTxAudioSource(TxAudioInput::None);
+    releaseTxAudioOwnership(PttOrigin::ExternalCiv);
 }
 
 audioHandlerBase* MainController::createAudioHandler(const audioSetup& setup)
@@ -3374,10 +3356,8 @@ void MainController::setupLocalTxBridge()
     const bool haveUsbTxOutput = route.usbRadioTxOutputEnabled;
     const bool haveNativeNetworkTxOutput = route.rxSource == RadioRxAudioSource::NativeNetwork &&
                                            route.txInput == TxAudioInput::LocalInput;
-    const bool haveWfShareTxOutput = route.rxSource == RadioRxAudioSource::WfShare &&
-                                     route.txInput == TxAudioInput::LocalInput;
     if (!prefs || route.txInput != TxAudioInput::LocalInput ||
-        (!haveUsbTxOutput && !haveNativeNetworkTxOutput && !haveWfShareTxOutput))
+        (!haveUsbTxOutput && !haveNativeNetworkTxOutput))
         return;
 
     audioSetup localTx = prefs->txSetup;
@@ -3438,10 +3418,8 @@ void MainController::setupLocalTxBridge()
     updateLocalTxForwarding();
     if (haveUsbTxOutput)
         qDebug(logAudio()) << "USB radio TX audio bridge enabled:" << localTx.name << "->" << radioTx.name;
-    else if (haveNativeNetworkTxOutput)
-        qDebug(logAudio()) << "native network TX audio bridge enabled:" << localTx.name << "-> radio";
     else
-        qDebug(logAudio()) << "wfshare TX audio bridge enabled:" << localTx.name << "-> wfshare";
+        qDebug(logAudio()) << "native network TX audio bridge enabled:" << localTx.name << "-> radio";
 }
 
 void MainController::stopLocalTxBridge()
@@ -3469,8 +3447,7 @@ void MainController::setupTciUsbTxBridge()
                                  audioSetupHasDevice(prefs->usbTxSetup);
     const bool haveNetworkTxOutput = connStatus == connectionStatus_t::connConnected &&
                                      rigCaps && rigCaps->hasTransmit &&
-                                     (route.rxSource == RadioRxAudioSource::NativeNetwork ||
-                                      route.rxSource == RadioRxAudioSource::WfShare);
+                                     route.rxSource == RadioRxAudioSource::NativeNetwork;
     if (!haveUsbTxOutput && !haveNetworkTxOutput)
         return;
 
@@ -4390,76 +4367,6 @@ void MainController::clearClusterOutput()
     emit clusterOutputTextChanged();
 }
 
-void MainController::testWfShareConnection()
-{
-    if (!prefs) {
-        qWarning(logSystem()) << "wfshare test failed: settings are not loaded";
-        return;
-    }
-
-    const QString host = prefs->wfShareHost.trimmed().isEmpty()
-        ? (prefs->wfShareDirectMode ? QStringLiteral("127.0.0.1") : QStringLiteral("pbx.wfshare.org"))
-        : prefs->wfShareHost.trimmed();
-    const quint16 port = prefs->wfSharePort == 0 ? quint16(4569) : prefs->wfSharePort;
-    const QString username = prefs->wfShareUsername.trimmed();
-    const QString password = prefs->wfSharePassword;
-    const QString calledNumber = prefs->wfShareDirectMode ? QString() : prefs->wfShareCalledNumber.trimmed();
-
-    qInfo(logSystem()).noquote()
-        << QStringLiteral("wfshare test: connecting %1 to %2:%3 as %4%5")
-                .arg(prefs->wfShareDirectMode ? QStringLiteral("direct") : QStringLiteral("via relay"))
-                .arg(host)
-                .arg(port)
-                .arg(username.isEmpty() ? QStringLiteral("<empty>") : username)
-                .arg(calledNumber.isEmpty()
-                         ? QString()
-                         : QStringLiteral(" for station %1").arg(calledNumber));
-
-    auto *session = new IaxClientSession(this);
-    QPointer<IaxClientSession> guard(session);
-    auto finished = std::make_shared<bool>(false);
-    auto finishSession = [guard, finished]() {
-        if (*finished || !guard)
-            return;
-
-        *finished = true;
-        QTimer::singleShot(0, guard, [guard]() {
-            if (!guard)
-                return;
-
-            guard->disconnectFromServer();
-            guard->deleteLater();
-        });
-    };
-
-    connect(session, &IaxClientSession::debugMessage, this, [](const QString &message) {
-        qDebug(logSystem()).noquote() << QStringLiteral("wfshare test: %1").arg(message);
-    });
-    connect(session, &IaxClientSession::errorOccurred, this, [finishSession](const QString &message) {
-        qWarning(logSystem()).noquote() << QStringLiteral("wfshare test failed: %1").arg(message);
-        finishSession();
-    });
-    connect(session, &IaxClientSession::connectedChanged, this, [finishSession](bool connected) {
-        if (!connected)
-            return;
-
-        qInfo(logSystem()) << "wfshare test: authentication accepted; holding call briefly for routing test";
-        QTimer::singleShot(5000, qApp, [finishSession]() {
-            qInfo(logSystem()) << "wfshare test: ending routing test call";
-            finishSession();
-        });
-    });
-
-    QTimer::singleShot(15000, this, [guard, finished, finishSession]() {
-        if (*finished || !guard)
-            return;
-
-        qWarning(logSystem()) << "wfshare test failed: timed out waiting for accept/reject";
-        finishSession();
-    });
-
-    session->connectToServer(host, port, username, password, calledNumber);
-}
 
 void MainController::resetUsbControllers()
 {
@@ -4846,25 +4753,12 @@ void MainController::openRigConnection()
         return;
 
     // Set a suitable queue interval to ensure polling happens quickly enough.
-    queue->interval(prefs->wfShareEnabled ? wfShareCmdInterval_ms : cmdStartupInterval_ms);
+    queue->interval(cmdStartupInterval_ms);
 
     // rxSetup is fixed for this connection from here on.
     refreshTciRxBridge();
 
-    if (prefs->wfShareEnabled)
-    {
-        const QString host = prefs->wfShareHost.trimmed().isEmpty()
-            ? (prefs->wfShareDirectMode ? QStringLiteral("127.0.0.1") : QStringLiteral("pbx.wfshare.org"))
-            : prefs->wfShareHost.trimmed();
-        const quint16 port = prefs->wfSharePort == 0 ? quint16(4569) : prefs->wfSharePort;
-        emit sendWfShareCommSetup(rigList, prefs->radioCIVAddr, host, port,
-                                  prefs->wfShareUsername.trimmed(),
-                                  prefs->wfSharePassword,
-                                  prefs->wfShareDirectMode ? QString() : prefs->wfShareCalledNumber.trimmed(),
-                                  prefs->rxSetup,
-                                  prefs->txSetup);
-    }
-    else if (prefs->enableLAN)
+    if (prefs->enableLAN)
     {
         udpPrefs->waterfallFormat = prefs->waterfallFormat;
         emit sendNetworkCommSetup(rigList, prefs->radioCIVAddr, *udpPrefs, prefs->rxSetup, prefs->txSetup,
@@ -4951,7 +4845,6 @@ void MainController::startRigConnection()
         // Renamed commSetup to network/serial to make it easier to differentiate.
         connect(this, &MainController::sendNetworkCommSetup,rig,&rigCommander::networkCommSetup);
         connect(this, &MainController::sendSerialCommSetup,rig,&rigCommander::serialCommSetup);
-        connect(this, &MainController::sendWfShareCommSetup, rig, &rigCommander::wfShareCommSetup);
         connect(this, &MainController::sendLocalAudioVolume, rig, &rigCommander::setLocalAudioVolume);
         connect(this, &MainController::sendTxAudioToRig, rig, &rigCommander::receiveTxAudioData);
 
@@ -5017,11 +4910,6 @@ void MainController::receiveStatusUpdate(networkStatus status)
     m_selRad->audioInputLevel(status.txAudioLevel);
     m_selRad->addTimeDifference(status.timeDifference);
 
-    if (status.message.startsWith(QStringLiteral("IAX "))) {
-        setRadioStatusText(status.message);
-        return;
-    }
-
     const QString txPrefix = status.message.contains(QStringLiteral("(no tx)")) ? QStringLiteral("(no tx) ") : QString();
     setRadioStatusText(QStringLiteral("%1rx latency: %2 ms / rtt: %3 ms / loss: %4/%5")
                            .arg(txPrefix)
@@ -5085,7 +4973,6 @@ void MainController::checkAudioDeviceConfiguration()
 
     switch (route.rxSource) {
     case RadioRxAudioSource::NativeNetwork:
-    case RadioRxAudioSource::WfShare:
         check(prefs->rxSetup);
         if (canTransmit)
             check(prefs->txSetup);
@@ -5166,7 +5053,7 @@ void MainController::handleAudioDeviceProblem(int role, bool isInput, int proble
 
 bool MainController::usingSerialConnection() const
 {
-    return prefs && !prefs->wfShareEnabled && !prefs->enableLAN;
+    return prefs && !prefs->enableLAN;
 }
 
 void MainController::reportSerialPortProblem(const QString& port, const QString& reason)
@@ -5244,65 +5131,6 @@ void MainController::receivePortError(errorType err)
         setFooterMessageText(m_footerErrorText);
         m_footerErrorTimer.start(20000);
     }
-
-    if (!prefs || !prefs->wfShareEnabled)
-        return;
-
-    if (shuttingDown || connStatus == connectionStatus_t::connDisconnected)
-        return;
-
-    queue->clear();
-    queue->clearCache();
-    resetTxAudioOwnership();
-    stopRadioServer();
-
-    if (rig) {
-        QMetaObject::invokeMethod(rig, &rigCommander::closeComm,
-                                  rig->thread() == QThread::currentThread()
-                                      ? Qt::DirectConnection
-                                      : Qt::BlockingQueuedConnection);
-    }
-    if (rigThread) {
-        rigThread->quit();
-        rigThread->wait();
-    }
-    rig = nullptr;
-    rigThread = nullptr;
-    // rigCaps lives inside the rig, which the thread deleted on exit. The
-    // rig's own setRigCaps(nullptr) reaches us only as a queued signal, so
-    // drop the pointer now; code below (updateAudioRouteState) reads it.
-    rigCaps = nullptr;
-    if (m_cwSender) {
-        m_cwSender->receiveRigCaps(nullptr);
-        m_cwSender->receiveEnabled(false);
-    }
-
-    for (auto *r : std::as_const(receivers)) {
-        if (!r)
-            continue;
-        // The rig and its rigCaps are gone; queued slot calls must not run.
-        QCoreApplication::removePostedEvents(r, QEvent::MetaCall);
-        r->deleteLater();
-    }
-    receivers.clear();
-    updateSplitTxFrequency();
-    detached.clear();
-    currentReceiver = 0;
-    emit currentReceiverChanged();
-    emit receiverCountChanged();
-    emit detachedChanged();
-
-    if (m_memoriesModel) {
-        m_memoriesModel->deleteLater();
-        m_memoriesModel = nullptr;
-        emit memoriesModelChanged();
-    }
-
-    queue->interval(-1);
-    m_rxPollInterval_ms = 0;
-    setRigModelName(QString());
-    connStatus = connectionStatus_t::connDisconnected;
-    emit connStatusChanged();
 }
 
 void MainController::receiveModInput(const rigInput& input, int dataMode)
@@ -5423,7 +5251,7 @@ void MainController::handleDataModeChanged(int receiver)
 void MainController::receiveCommReady()
 {
     qInfo(logSystem()) << "Received CommReady() signal from rigCommander()";
-    if(!prefs->enableLAN && !prefs->wfShareEnabled)
+    if(!prefs->enableLAN)
     {
         // If we're not using the LAN, then we're on serial, and
         // we already know the baud rate and can calculate the timing parameters.
@@ -5616,8 +5444,6 @@ void MainController::receiveRigCaps(rigCapabilities* caps)
         if(prefs->polling_ms != 0)
         {
             queue->interval(prefs->polling_ms); // Set sensible frequency to poll the radio
-        } else if (prefs->wfShareEnabled) {
-            queue->interval(wfShareCmdInterval_ms);
         } else {
             if (prefs->serialPortBaud == 0)
             {
@@ -5976,7 +5802,7 @@ void MainController::receiveRigCaps(rigCapabilities* caps)
         // Keep rigctld listening according to current LAN settings.
         setupRigCtlServer();
 
-        if(prefs->enableLAN || prefs->wfShareEnabled)
+        if(prefs->enableLAN)
         {
             setLocalAfGain(prefs->localAFgain);
         } else {

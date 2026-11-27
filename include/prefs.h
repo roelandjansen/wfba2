@@ -415,14 +415,6 @@ struct preferences {
     quint8 tciDataMode = 1;
     quint8 waterfallFormat;
 
-    // Experimental wfshare remote transport:
-    bool wfShareEnabled = false;
-    bool wfShareDirectMode = false;
-    QString wfShareHost;
-    quint16 wfSharePort = 4569;
-    QString wfShareUsername;
-    QString wfSharePassword;
-    QString wfShareCalledNumber;
 
     // Cluster:
     QList<clusterSettings> clusters;

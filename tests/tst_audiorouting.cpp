@@ -10,7 +10,6 @@ private slots:
     void serialWithoutUsbHasNoLocalAudio();
     void serialUsbAudioEnablesLocalOutputAndTxWhenConfigured();
     void networkUsesNativeRxAndLocalTxDevices();
-    void wfShareDirectUsesWfShareTransport();
     void tciServerIsAdditionalRxSink();
     void tciServerDoesNotRequireLocalOutput();
     void txAudioArbiterAllowsOnlyOneActiveSource();
@@ -77,19 +76,6 @@ void AudioRoutingTest::networkUsesNativeRxAndLocalTxDevices()
     QVERIFY(!route.usbRadioRxInputEnabled);
 }
 
-void AudioRoutingTest::wfShareDirectUsesWfShareTransport()
-{
-    AudioRouteInputs inputs = baseInputs();
-    inputs.enableWfShare = true;
-    inputs.wfShareDirectMode = true;
-
-    const AudioRouteState route = computeAudioRoute(inputs);
-
-    QCOMPARE(route.transport, RigTransport::WfShareDirect);
-    QCOMPARE(route.rxSource, RadioRxAudioSource::WfShare);
-    QVERIFY(route.localOutputEnabled);
-    QCOMPARE(route.txInput, TxAudioInput::LocalInput);
-}
 
 void AudioRoutingTest::tciServerIsAdditionalRxSink()
 {

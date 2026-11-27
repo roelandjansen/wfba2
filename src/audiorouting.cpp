@@ -23,10 +23,6 @@ QString transportName(RigTransport transport)
         return QStringLiteral("serial");
     case RigTransport::Network:
         return QStringLiteral("network");
-    case RigTransport::WfSharePbx:
-        return QStringLiteral("wfshare-pbx");
-    case RigTransport::WfShareDirect:
-        return QStringLiteral("wfshare-direct");
     }
     return QStringLiteral("unknown");
 }
@@ -40,8 +36,6 @@ QString rxSourceName(RadioRxAudioSource source)
         return QStringLiteral("native-network");
     case RadioRxAudioSource::LocalUsb:
         return QStringLiteral("local-usb");
-    case RadioRxAudioSource::WfShare:
-        return QStringLiteral("wfshare");
     }
     return QStringLiteral("unknown");
 }
@@ -68,8 +62,6 @@ QString txInputName(TxAudioInput input)
         return QStringLiteral("none");
     case TxAudioInput::LocalInput:
         return QStringLiteral("local-input");
-    case TxAudioInput::WfShare:
-        return QStringLiteral("wfshare");
     case TxAudioInput::Tci:
         return QStringLiteral("tci");
     }
@@ -81,9 +73,7 @@ AudioRouteState computeAudioRoute(const AudioRouteInputs &inputs)
 {
     AudioRouteState route;
 
-    if (inputs.enableWfShare)
-        route.transport = inputs.wfShareDirectMode ? RigTransport::WfShareDirect : RigTransport::WfSharePbx;
-    else if (inputs.enableNetwork)
+    if (inputs.enableNetwork)
         route.transport = RigTransport::Network;
     else
         route.transport = RigTransport::Serial;
@@ -91,9 +81,7 @@ AudioRouteState computeAudioRoute(const AudioRouteInputs &inputs)
     route.localBackend = backendFromAudioType(inputs.audioSystem);
     route.validLocalBackend = route.localBackend != LocalAudioBackend::Unsupported;
 
-    if (inputs.enableWfShare)
-        route.rxSource = RadioRxAudioSource::WfShare;
-    else if (inputs.enableNetwork)
+    if (inputs.enableNetwork)
         route.rxSource = RadioRxAudioSource::NativeNetwork;
     else if (inputs.enableUsbAudio)
         route.rxSource = RadioRxAudioSource::LocalUsb;

@@ -292,19 +292,14 @@ SOURCES += \
     src/commhandler.cpp \
     src/audio/cwsidetonegenerator.cpp \
     src/database.cpp \
-    src/directradiotransport.cpp \
     src/freqctrlquick.cpp \
     src/freqmemory.cpp \
     src/ft4222handler.cpp \
-    src/iaxclientsession.cpp \
-    src/iaxradiotransport.cpp \
     src/keyboard.cpp \
     src/logcategories.cpp \
     src/main.cpp \
     src/vsphandler.cpp \
-    src/radiotransportframe.cpp \
     src/radio/icomcommander.cpp \
-    src/radio/icomcivradiotransport.cpp \
     src/radio/icomscopeframeassembler.cpp \
     src/radio/icomserver.cpp \
     src/radio/icomudpaudio.cpp \
@@ -380,11 +375,9 @@ HEADERS  += \
     include/commhandler.h \
     include/cwsidetonegenerator.h \
     include/database.h \
-    include/directradiotransport.h \
     include/freqmemory.h \
     include/ft4222handler.h \
     include/icomcommander.h \
-    include/icomcivradiotransport.h \
     include/icomscopeframeassembler.h \
     include/icomserver.h \
     include/icomudpaudio.h \
@@ -392,8 +385,6 @@ HEADERS  += \
     include/pingdelaytracker.h \
     include/icomudpcivdata.h \
     include/icomudphandler.h \
-    include/iaxclientsession.h \
-    include/iaxradiotransport.h \
     include/kenwoodcommander.h \
     include/lancodecs.h \
     include/kenwoodserver.h \
@@ -404,8 +395,6 @@ HEADERS  += \
     include/printhex.h \
     include/vsphandler.h \
     include/repeaterattributes.h \
-    include/radiotransport.h \
-    include/radiotransportframe.h \
     include/rigcommander.h \
     include/rigctlcompat.h \
     include/rigctld.h \
