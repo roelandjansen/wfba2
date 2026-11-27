@@ -14,8 +14,7 @@ If you wish to make a source-code change to wfview:
 6. Create an [Issue](https://github.com/wf-group/wfview/issues), so that we may expect your PR. This is also a chance for the wfview team to see if it might be an issue we have already addressed. Write your issue (and PR) to be read by a human.
 7. Please limit the rate of issue and PR creation. Combine similar issues and PRs together by theme or section of code. We human-audit all submitted code, so be aware of the limitations of our time. 
 8. If your Issue includes changes to the appearance of the application, show some screenshots to demonstrate what you're considering.
-9. Update the language translations if possible. wfview includes [a tool](tools/wfview_translate.py) for this which uses a google translate API to run. The Google Translate API is basically free of charge for small works (ie, under 500,000 words). The tool can be run to only update the untranslated words, in bulk, for each language. 
-10. After creating the Issue, and optionally after a day of delay for contemplation, [open the PR](https://github.com/wf-group/wfview/pulls). 
+9. After creating the Issue, and optionally after a day of delay for contemplation, [open the PR](https://github.com/wf-group/wfview/pulls). 
 
 ## Coding Philosophy 
 

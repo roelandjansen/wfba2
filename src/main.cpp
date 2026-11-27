@@ -14,7 +14,6 @@
 #include <QQuickStyle>
 #include <QGuiApplication>
 #include <QStyleHints>
-#include <QTranslator>
 #include <QDir>
 #include <QFile>
 #include <QLocale>
@@ -202,21 +201,6 @@ struct QtMsgHandlerGuard {
 };
 #endif
 
-#ifndef BUILD_WFSERVER
-// Lists the translations compiled into the :/translations resource,
-// e.g. "cs, cs_CZ, de, en, ...", for the --help text.
-static QString availableTranslations()
-{
-    const QString prefix = QStringLiteral("wfview_");
-    const QString suffix = QStringLiteral(".qm");
-    QStringList codes;
-    const QStringList files = QDir(QStringLiteral(":/translations"))
-                                  .entryList(QStringList() << prefix + "*" + suffix, QDir::Files, QDir::Name);
-    for (const QString& file : files)
-        codes << file.mid(prefix.size(), file.size() - prefix.size() - suffix.size());
-    return codes.isEmpty() ? QStringLiteral("(none compiled in)") : codes.join(QStringLiteral(", "));
-}
-#endif
 
 #ifdef BUILD_WFSERVER
 // Smart pointer to log file
@@ -997,9 +981,6 @@ int main(int argc, char *argv[])
                                      ",\n--use-mcp, --mcp-port PORT, --mcp-bind ADDRESS, --mcp-token TOKEN, --mcp-allow-write"
 #ifndef BUILD_WFSERVER
                                      ",\n--no-autoconnect, --no-auto (do not connect to the radio at startup; open Settings instead)"
-                                     ",\n--language, --locale CODE (interface language, e.g. de or es_MX; overrides WFVIEW_LANGUAGE"
-                                     " and the system language)"
-                                     "\n    Available languages: %1"
 #endif
 #ifdef BUILD_WFSERVER
                                      ",\n--setup (interactive config wizard; modify or replace settings)"
@@ -1008,9 +989,6 @@ int main(int argc, char *argv[])
 #endif
 #endif
                                      "\n") // TODO...
-#ifndef BUILD_WFSERVER
-                                     .arg(availableTranslations())
-#endif
                                      ;
 #ifdef BUILD_WFSERVER
     const QString version = QString("wfserver version: %1 (Git:%2 on %3 at %4 by %5@%6)\nOperating System: %7 (%8)\nBuild Qt Version %9. Current Qt Version: %10\n")
@@ -1029,7 +1007,6 @@ int main(int argc, char *argv[])
     bool showVersion = false;
 #ifndef BUILD_WFSERVER
     bool noAutoConnect = false;
-    QString languageOverride = qEnvironmentVariable("WFVIEW_LANGUAGE");
 #endif
 
     for(int c=1; c<argc; c++)
@@ -1057,24 +1034,6 @@ int main(int argc, char *argv[])
                 c += 1;
             }
         }
-#ifndef BUILD_WFSERVER
-        else if ((currentArg == "--language") || (currentArg == "--locale"))
-        {
-            if (c + 1 < argc)
-            {
-                languageOverride = QString::fromLocal8Bit(argv[c + 1]);
-                c += 1;
-            }
-        }
-        else if (currentArg.startsWith(QLatin1String("--language=")))
-        {
-            languageOverride = currentArg.mid(QStringLiteral("--language=").size());
-        }
-        else if (currentArg.startsWith(QLatin1String("--locale=")))
-        {
-            languageOverride = currentArg.mid(QStringLiteral("--locale=").size());
-        }
-#endif
         else if ((currentArg == "-c") || (currentArg == "--clearconfig"))
         {
             if (argc > c)
@@ -1226,24 +1185,6 @@ int main(int argc, char *argv[])
         return -1;
     }
 
-#ifndef BUILD_WFSERVER
-    // Translator doesn't really make sense for wfserver right now.
-    QTranslator myappTranslator;
-    qDebug() << "Current translation language: " << myappTranslator.language();
-
-    const QLocale requestedLocale = languageOverride.isEmpty() ? QLocale() : QLocale(languageOverride);
-    qDebug() << "Requested translation locale:" << requestedLocale.name();
-
-    bool trResult = myappTranslator.load(requestedLocale, QLatin1String("wfview"), QLatin1String("_"), QLatin1String(":/translations"));
-    if(trResult) {
-        qDebug() << "Recognized requested language and loaded the translations (or at least found the /translations resource folder). Installing translator.";
-        a.installTranslator(&myappTranslator);
-    } else {
-        qDebug() << "Could not load translation.";
-    }
-
-    qDebug() << "Changed to translation language: " << myappTranslator.language();
-#endif
 
     if (showVersion) {
         std::cout << version.toStdString();

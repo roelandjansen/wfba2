@@ -7,8 +7,6 @@ website - [WFVIEW](https://wfview.org/) wfview.org
 
 source code: [gitlab](https://github.com/wf-group/wfview/)
 
-![wfview screenshot](screenshots/wfview-main.png)
-
 **For screenshots, documentation, User FAQ, Programmer FAQ, and more, please [see the project's website, wfview.org](https://wfview.org/).**
 
 Links for Users: 

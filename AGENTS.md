@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-wfview is a Qt/qmake C++17 application. Main sources live in `src/`, with matching headers in `include/`. Radio protocol implementations are under `src/radio/`; audio handlers, processors, resamplers, and bundled DSP code are under `src/audio/`. Qt Designer UI files sit beside implementations in `src/*.ui`. Static assets and install metadata are in `resources/`, rig definitions in `rigs/`, translations in `translations/`, and Linux service files in `systemd/`. The primary qmake projects are `wfview.pro` for the GUI and `wfserver.pro` for the server.
+wfview is a Qt/qmake C++17 application. Main sources live in `src/`, with matching headers in `include/`. Radio protocol implementations are under `src/radio/`; audio handlers, processors, resamplers, and bundled DSP code are under `src/audio/`. Qt Designer UI files sit beside implementations in `src/*.ui`. Static assets and install metadata are in `resources/`, rig definitions in `rigs/`, and Linux service files in `systemd/`. The primary qmake projects are `wfview.pro` for the GUI and `wfserver.pro` for the server.
 
 ## Build, Test, and Development Commands
 
@@ -39,4 +39,4 @@ Recent history uses short, descriptive commit subjects, for example `Fix for MSV
 
 ## Security & Configuration Tips
 
-Do not commit local build products, generated Makefiles, radio credentials, logs, or machine-specific Qt Creator settings. Keep generated translation/resource updates intentional and reviewable. When touching network, radio control, or audio paths, prefer conservative defaults and document any user-visible configuration changes.
+Do not commit local build products, generated Makefiles, radio credentials, logs, or machine-specific Qt Creator settings. Keep generated resource updates intentional and reviewable. When touching network, radio control, or audio paths, prefer conservative defaults and document any user-visible configuration changes.
