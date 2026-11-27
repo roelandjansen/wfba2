@@ -9,7 +9,7 @@
 // wfview also uses for Kenwood and Yaesu.
 //
 // Each manufacturer's list starts with the codecs their own radios support
-// (oem == true), then the codecs only a wfview or wfserver server adds.
+// (oem == true), then the codecs only a wfview server adds.
 
 constexpr quint8 lanCodecULaw1ch = 0x01;
 constexpr quint8 lanCodecPcm8Bit1ch = 0x02;

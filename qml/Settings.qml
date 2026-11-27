@@ -235,7 +235,7 @@ ApplicationWindow {
         }
 
         ToolTip.visible: hovered && !popup.visible
-        ToolTip.text: qsTr("Select the codec for the TX/RX audio here. If you're running your own server with wfview or wfserver, there are some additional selections below.")
+        ToolTip.text: qsTr("Select the codec for the TX/RX audio here. If you're running your own server with wfview, there are some additional selections below.")
     }
 
     // Model for the serial port ComboBox, built like audioDeviceModel(). A

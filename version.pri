@@ -1,4 +1,4 @@
-# Single source of truth for the wfview / wfserver version.
+# Single source of truth for the wfview version.
 #
 # If HEAD has a release tag (for example "v3.0-beta1"), the tag is used.
 # Otherwise WFVIEW_BASE_VERSION below is used. Bump it once per release.
