@@ -18,7 +18,6 @@
 
 #include "wfviewtypes.h"
 #include "colorprefs.h"
-#include "cluster.h"
 #include "rigidentities.h"
 
 class ReceiverController; // forward declare
@@ -43,12 +42,9 @@ public:
     QSGSimpleTextureNode *gridLabels = nullptr;
     QSGTexture *gridLabelTexture = nullptr;
     QString gridLabelKey;   // inputs used to build gridLabelTexture
-    QSGTexture *spotTexture = nullptr;
-    QString spotKey;        // inputs used to build spotTexture
-    int spotOverlayHeight = 0;
     QSGGeometryNode *bandShapes = nullptr;
 
-    QSGNode *dynamicRoot = nullptr;   // everything else (axis, bands, spots, overlays)
+    QSGNode *dynamicRoot = nullptr;   // everything else (axis, bands, overlays)
 
     ~SpectrumRootNode() override
     {
@@ -56,8 +52,6 @@ public:
         axisTexture = nullptr;
         delete gridLabelTexture;
         gridLabelTexture = nullptr;
-        delete spotTexture;
-        spotTexture = nullptr;
     }
 };
 
@@ -89,8 +83,6 @@ class SpectrumItem : public QQuickItem
     Q_PROPERTY(int underlayMode READ getUnderlayMode WRITE setUnderlayMode NOTIFY underlayModeChanged)
     Q_PROPERTY(int underlayBufferSize READ getUnderlayBufferSize WRITE setUnderlayBufferSize NOTIFY underlayBufferSizeChanged)
 
-    Q_PROPERTY(int maxSpotRows READ getMaxSpotRows WRITE setMaxSpotRows NOTIFY spotsChanged)
-    Q_PROPERTY(int spotFadePercent READ getSpotFadePercent WRITE setSpotFadePercent NOTIFY spotsChanged)
     Q_PROPERTY(bool passbandAdjustable READ getPassbandAdjustable WRITE setPassbandAdjustable NOTIFY passbandAdjustableChanged)
     Q_PROPERTY(colorPrefsType colors READ getColors WRITE setColors NOTIFY colorsChanged)
     Q_PROPERTY(const QVector<bandType> bands READ getBands WRITE setBands NOTIFY bandsChanged)
@@ -130,14 +122,8 @@ public:
     float getPeakDecay() const { return decay; }
     int getUnderlayMode() const { return static_cast<int>(m_underlayMode); }
     int getUnderlayBufferSize() const { return m_underlayBufferSize; }
-    int getMaxSpotRows() const { return maxSpotRows; }
-    int getSpotFadePercent() const { return spotFadePercent; }
     bool getPassbandAdjustable() const { return passbandAdjustable; }
 
-    struct SpotLayout {
-        QRectF   rect;   // label rect in item coordinates
-        spotData spot;
-    };
 
     QVector<bandType> getBands() { return bands;}
     void setBands(const QVector<bandType> &newBands);
@@ -157,12 +143,8 @@ public slots:
     void setPeakDecay(int d);
     void setUnderlayMode(int mode);
     void setUnderlayBufferSize(int size);
-    void setMaxSpotRows(int rows);
-    void setSpotFadePercent(int percent);
     void setPassbandAdjustable(bool enable);
     void updateScope(const scopeData &data);
-    void setSpots(const QVector<spotData> &newSpots);
-    void clearSpots();
     void clearPeaks();
 
 signals:
@@ -177,11 +159,8 @@ signals:
     void underlayModeChanged();
     void underlayBufferSizeChanged();
     void tuneRequested(double freqMHz);
-    void spotTuneRequested(double freqMHz);
-    void spotsChanged();
     void overflowChanged();
     void outOfRangeChanged();
-    void hoverSpotChanged(const spotData &spot, QPointF itemPos, bool active);
     void wheelTuneRequested(int steps, Qt::KeyboardModifiers modifiers);
     void passbandResizeRequested(double lowFreq, double highFreq);
     void passbandAdjustableChanged();
@@ -213,19 +192,11 @@ private:
 
     QVector<quint8> mags;
     QVector<quint16> peaks;
-    QVector<spotData> spots;
-    QVector<SpotLayout> spotLayouts;
-    quint64 spotsVersion = 0; // changes whenever the spot overlay must be redrawn
     QVector<bandType> bands;
 
-    int maxSpotRows = 6;
     bool passbandAdjustable = false; // gates left-drag resizing of passband edges
-    int spotFadePercent = 50; // percent of spot lifetime before fading starts
 
-    bool hoverActive = false;
     int hoverIndex = -1;
-    spotData currentHoverSpot;
-    QPointF  currentHoverPos;
 
     double startFreq = 0.0;
     double endFreq   = 0.0;

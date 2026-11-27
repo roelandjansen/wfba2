@@ -321,7 +321,6 @@ SettingsController::SettingsController(QString file, QObject *p) :
     }
 
     m_options = new QQmlPropertyMap(this);
-    m_clusterModel = std::make_unique<ClusterSettingsModel>();
     m_serverUsersModel = std::make_unique<ServerUsersModel>();
     m_shortcutsModel = std::make_unique<ShortcutSettingsModel>();
     m_shortcutAppCommandModel = std::make_unique<ShortcutOptionModel>();
@@ -358,20 +357,7 @@ SettingsController::SettingsController(QString file, QObject *p) :
         m_currentRadioProfileIndex = 0;
     }
 
-    m_clusterModel->setFromList(prefs.clusters);
-    prefs.clusters = m_clusterModel->toList();
-    updateDefaultClusterPrefs();
     m_serverUsersModel->setFromList(serverConfig.users);
-    connect(m_clusterModel.get(), &ClusterSettingsModel::modified, this, [this]() {
-        prefs.clusters = m_clusterModel->toList();
-        updateDefaultClusterPrefs();
-        markDirty();
-        emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterTcpServerName) |
-                            prefClusterItems(prefClusterItem::cl_clusterTcpUserName) |
-                            prefClusterItems(prefClusterItem::cl_clusterTcpPassword) |
-                            prefClusterItems(prefClusterItem::cl_clusterTcpPort) |
-                            prefClusterItems(prefClusterItem::cl_clusterTimeout));
-    });
     connect(m_serverUsersModel.get(), &ServerUsersModel::modified, this, [this]() {
         // Applied at once, so a running server sees added, changed and
         // disabled users without waiting for the settings to be saved.
@@ -1226,8 +1212,6 @@ void SettingsController::load()
             p->meterPeakScale = colorFromString(settings->value("meterPeakScale", p->meterPeakScale.name(QColor::HexArgb)).toString());
             p->meterLowerLine = colorFromString(settings->value("meterLowerLine", p->meterLowerLine.name(QColor::HexArgb)).toString());
             p->meterLowText = colorFromString(settings->value("meterLowText", p->meterLowText.name(QColor::HexArgb)).toString());
-            p->clusterSpots = colorFromString(settings->value("clusterSpots", p->clusterSpots.name(QColor::HexArgb)).toString());
-            p->clusterSpotLine = colorFromString(settings->value("clusterSpotLine", p->clusterSpotLine.name(QColor::HexArgb)).toString());
             p->buttonOff = colorFromString(settings->value("buttonOff", p->buttonOff.name(QColor::HexArgb)).toString());
             p->buttonOn = colorFromString(settings->value("buttonOn", p->buttonOn.name(QColor::HexArgb)).toString());
             p->freqBackground = colorFromString(settings->value("freqBackground", p->freqBackground.name(QColor::HexArgb)).toString());
@@ -1618,42 +1602,6 @@ void SettingsController::load()
     settings->endGroup();
     */
 
-    settings->beginGroup("Cluster");
-
-    prefs.clusterUdpEnable = settings->value("UdpEnabled", defPrefs.clusterUdpEnable).toBool();
-    prefs.clusterTcpEnable = settings->value("TcpEnabled", defPrefs.clusterTcpEnable).toBool();
-    prefs.clusterUdpPort = settings->value("UdpPort", defPrefs.clusterUdpPort).toInt();
-    prefs.clusterUdpLifetimeEnable = settings->value("UdpLifetimeEnabled", defPrefs.clusterUdpLifetimeEnable).toBool();
-    prefs.clusterUdpLifetime = qBound(dxClusterClient::spotLifetimeMin,
-                                      settings->value("UdpLifetime", defPrefs.clusterUdpLifetime).toInt(),
-                                      dxClusterClient::spotLifetimeMax);
-    prefs.clusterSpotFadePercent = qBound(0, settings->value("SpotFadePercent", defPrefs.clusterSpotFadePercent).toInt(), 100);
-
-    int numClusters = settings->beginReadArray("Servers");
-    prefs.clusters.clear();
-    if (numClusters > 0) {
-        {
-            for (int f = 0; f < numClusters; f++)
-            {
-                settings->setArrayIndex(f);
-                clusterSettings c;
-                c.server = settings->value("ServerName", "").toString();
-                c.port = settings->value("Port", 7300).toInt();
-                c.userName = settings->value("UserName", "").toString();
-                c.password = settings->value("Password", "").toString();
-                // Stored under a new key: the old "Timeout" value was in minutes.
-                c.timeout = qBound(dxClusterClient::spotLifetimeMin,
-                                   settings->value("SpotLifetime", defPrefs.clusterTimeout).toInt(),
-                                   dxClusterClient::spotLifetimeMax);
-                c.isdefault = settings->value("Default", false).toBool();
-                if (!c.server.isEmpty()) {
-                    prefs.clusters.append(c);
-                }
-            }
-        }
-    }
-    settings->endArray();
-    settings->endGroup();
 
     // CW Memory Load:
     settings->beginGroup("Keyer");
@@ -1813,8 +1761,6 @@ void SettingsController::save()
     qInfo(logSystem()) << "Saving settings to " << settings->fileName();
     // Basic things to load:
 
-    prefs.clusters = m_clusterModel->toList();
-    updateDefaultClusterPrefs();
     serverConfig.users = m_serverUsersModel->toList();
     if (m_currentRadioProfileIndex >= 0 && m_currentRadioProfileIndex < m_radioProfiles.size())
         updateRadioProfile(m_currentRadioProfileIndex);
@@ -2174,8 +2120,6 @@ void SettingsController::save()
         settings->setValue("meterPeakLevel", p->meterPeakLevel.name(QColor::HexArgb));
         settings->setValue("meterLowerLine", p->meterLowerLine.name(QColor::HexArgb));
         settings->setValue("meterLowText", p->meterLowText.name(QColor::HexArgb));
-        settings->setValue("clusterSpots", p->clusterSpots.name(QColor::HexArgb));
-        settings->setValue("clusterSpotLine", p->clusterSpotLine.name(QColor::HexArgb));
         settings->setValue("buttonOff", p->buttonOff.name(QColor::HexArgb));
         settings->setValue("buttonOn", p->buttonOn.name(QColor::HexArgb));
         settings->setValue("freqBackground", p->freqBackground.name(QColor::HexArgb));
@@ -2227,38 +2171,6 @@ void SettingsController::save()
     settings->endArray();
     settings->endGroup();
 
-    settings->beginGroup("Cluster");
-    settings->setValue("UdpEnabled", prefs.clusterUdpEnable);
-    settings->setValue("TcpEnabled", prefs.clusterTcpEnable);
-    settings->setValue("UdpPort", prefs.clusterUdpPort);
-    settings->setValue("UdpLifetimeEnabled", prefs.clusterUdpLifetimeEnable);
-    settings->setValue("UdpLifetime", prefs.clusterUdpLifetime);
-    settings->setValue("SpotFadePercent", prefs.clusterSpotFadePercent);
-
-    settings->beginWriteArray("Servers");
-
-    for (int f = 0; f < prefs.clusters.count(); f++)
-    {
-        settings->setArrayIndex(f);
-        settings->setValue("ServerName", prefs.clusters[f].server);
-        settings->setValue("UserName", prefs.clusters[f].userName);
-        settings->setValue("Port", prefs.clusters[f].port);
-        settings->setValue("Password", prefs.clusters[f].password);
-        settings->setValue("SpotLifetime", prefs.clusters[f].timeout);
-        settings->setValue("Default", prefs.clusters[f].isdefault);
-        /*
-        if (prefs.clusters[f].isdefault  == true) {
-            prefs.clusterTcpServerName = prefs.clusters[f].server;
-            prefs.clusterTcpUserName = prefs.clusters[f].userName;
-            prefs.clusterTcpPassword = prefs.clusters[f].password;
-            prefs.clusterTcpPort = prefs.clusters[f].port;
-            prefs.clusterTimeout = prefs.clusters[f].timeout;
-        }
-        */
-    }
-
-    settings->endArray();
-    settings->endGroup();
 
     settings->beginGroup("Keyer");
     /*
@@ -2403,11 +2315,6 @@ void SettingsController::resetToDefaults()
     serverConfig.listenAddress.clear();
     serverConfig.users.clear();
 
-    if (m_clusterModel) {
-        m_clusterModel->setFromList(prefs.clusters);
-        prefs.clusters = m_clusterModel->toList();
-        updateDefaultClusterPrefs();
-    }
 
     if (m_serverUsersModel)
         m_serverUsersModel->setFromList(serverConfig.users);
@@ -2507,8 +2414,6 @@ void SettingsController::setDefPrefs()
     defPrefs.tcpPort = 0;
     defPrefs.tciPort = 40001;
     defPrefs.enableUsbAudio = false;
-    defPrefs.clusterUdpEnable = false;
-    defPrefs.clusterTcpEnable = false;
     defPrefs.waterfallFormat = 0;
     defPrefs.audioSystem = qtAudio;
     defPrefs.enableUSBControllers = false;
@@ -2594,15 +2499,6 @@ void SettingsController::setDefPrefs()
     defPrefs.usbTxSetup = defPrefs.rxSetup;
     defPrefs.usbTxSetup.isinput = false;
     defPrefs.usbTxSetup.role = audioDeviceRole::RadioUsbOutput;
-
-    // Cluster
-    defPrefs.clusterUdpEnable = false;
-    defPrefs.clusterTcpEnable = false;
-    defPrefs.clusterUdpPort = 12060;
-    defPrefs.clusterTimeout = 60;
-    defPrefs.clusterUdpLifetimeEnable = false;
-    defPrefs.clusterUdpLifetime = 300;
-    defPrefs.clusterSpotFadePercent = 50;
 
     // CW
     defPrefs.cwCutNumbers=false;
@@ -2691,8 +2587,6 @@ void SettingsController::setDefPrefs()
             p->wfAxis = QColor(Qt::white);
             p->wfGrid = QColor("transparent");
             p->wfText = QColor(Qt::white);
-            p->clusterSpots = QColor(Qt::red);
-            p->clusterSpotLine = QColor(Qt::yellow);
             p->buttonOff = QColor("transparent");
             p->buttonOn = QColor(0x50,0x50,0x50);
 
@@ -2749,8 +2643,6 @@ void SettingsController::setDefPrefs()
             p->wfAxis = QColor(200,200,200,255);
             p->wfGrid = QColor("transparent");
             p->wfText = QColor(Qt::black);
-            p->clusterSpots = QColor(Qt::red);
-            p->clusterSpotLine = QColor(Qt::darkBlue);
             p->buttonOff = QColor("transparent");
             p->buttonOn = QColor(0x50,0x50,0x50);
 
@@ -2807,8 +2699,6 @@ void SettingsController::setDefPrefs()
             p->wfGrid = QColor(Qt::white);
             p->wfText = QColor(Qt::white);
 
-            p->clusterSpots = QColor(Qt::red);
-            p->clusterSpotLine = QColor(Qt::yellow);
 
             p->buttonOff = QColor("transparent");
             p->buttonOn = QColor(0x50,0x50,0x50);
@@ -3082,26 +2972,6 @@ void SettingsController::setMacroShowButton(int id, bool show)
     prefs.macros[index].showButton = show;
     markDirty();
     emit macrosChanged();
-}
-
-void SettingsController::updateDefaultClusterPrefs()
-{
-    for (const auto &cluster : std::as_const(prefs.clusters)) {
-        if (!cluster.isdefault)
-            continue;
-
-        prefs.clusterTcpServerName = cluster.server;
-        prefs.clusterTcpUserName = cluster.userName;
-        prefs.clusterTcpPassword = cluster.password;
-        prefs.clusterTcpPort = cluster.port;
-        prefs.clusterTimeout = cluster.timeout;
-        updateOptionInMap("Cluster.TcpServerName", prefs.clusterTcpServerName);
-        updateOptionInMap("Cluster.TcpUserName", prefs.clusterTcpUserName);
-        updateOptionInMap("Cluster.TcpPassword", prefs.clusterTcpPassword);
-        updateOptionInMap("Cluster.TcpPort", prefs.clusterTcpPort);
-        updateOptionInMap("Cluster.Timeout", prefs.clusterTimeout);
-        return;
-    }
 }
 
 void SettingsController::emitGroupChange(const Binding& b)
@@ -3455,23 +3325,6 @@ QVariant SettingsController::option(const QString& key) const
     return v;
 }
 
-bool SettingsController::selectClusterRow(int row)
-{
-    if (!m_clusterModel || row < 0 || row >= m_clusterModel->count())
-        return false;
-
-    m_clusterModel->setDefaultRow(row, true);
-    prefs.clusters = m_clusterModel->toList();
-    updateDefaultClusterPrefs();
-    markDirty();
-    emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterTcpServerName) |
-                        prefClusterItems(prefClusterItem::cl_clusterTcpUserName) |
-                        prefClusterItems(prefClusterItem::cl_clusterTcpPassword) |
-                        prefClusterItems(prefClusterItem::cl_clusterTcpPort) |
-                        prefClusterItems(prefClusterItem::cl_clusterTimeout));
-    return true;
-}
-
 void SettingsController::seedOptionsFromBindings()
 {
     if (!m_options) return;
@@ -3643,10 +3496,6 @@ void SettingsController::buildBindings()
 
     WF_U8("LAN.WaterfallFormat", prefs.waterfallFormat,
           [this](){ emit lanChanged(prefLanItems(prefLanItem::l_waterfallFormat)); });
-
-    // -------------------------
-    // Experimental group
-    // -------------------------
 
     // -------------------------
     // Radio Access group (RA)
@@ -3886,45 +3735,6 @@ void SettingsController::buildBindings()
 
     WF_BOOL("Controls.EnableUSBControllers", prefs.enableUSBControllers,
             [this](){ emit ctChanged(prefCtItems(prefCtItem::ct_enableUSBControllers)); });
-
-    // -------------------------
-    // Cluster group (basic)
-    // -------------------------
-    WF_BOOL("Cluster.UdpEnabled", prefs.clusterUdpEnable,
-            [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterUdpEnable)); });
-
-    WF_BOOL("Cluster.TcpEnabled", prefs.clusterTcpEnable,
-            [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterTcpEnable)); });
-
-    WF_I32("Cluster.UdpPort", prefs.clusterUdpPort,
-           [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterUdpPort)); });
-
-    WF_I32("Cluster.TcpPort", prefs.clusterTcpPort,
-           [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterTcpPort)); });
-
-    WF_I32("Cluster.Timeout", prefs.clusterTimeout,
-           [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterTimeout)); });
-
-    WF_BOOL("Cluster.UdpLifetimeEnabled", prefs.clusterUdpLifetimeEnable,
-            [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterUdpLifetimeEnable)); });
-
-    WF_I32("Cluster.UdpLifetime", prefs.clusterUdpLifetime,
-           [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterUdpLifetime)); });
-
-    // Read by the spectrum through the options map, the cluster client doesn't need it.
-    WF_I32("Cluster.SpotFadePercent", prefs.clusterSpotFadePercent, [](){});
-
-    WF_BOOL("Cluster.SkimmerSpotsEnable", prefs.clusterSkimmerSpotsEnable,
-            [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterSkimmerSpotsEnable)); });
-
-    WF_STR("Cluster.TcpServerName", prefs.clusterTcpServerName,
-           [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterTcpServerName)); });
-
-    WF_STR("Cluster.TcpUserName", prefs.clusterTcpUserName,
-           [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterTcpUserName)); });
-
-    WF_STR("Cluster.TcpPassword", prefs.clusterTcpPassword,
-           [this](){ emit clusterChanged(prefClusterItems(prefClusterItem::cl_clusterTcpPassword)); });
 
     // -------------------------
     // UDP group (u_*)
@@ -4309,10 +4119,6 @@ void SettingsController::buildBindings()
              [this](){ emit colChanged(prefColItems(prefColItem::col_meterText)); });
 
     // Assorted
-    WF_COLOR("Color.ClusterSpots",      curColor().clusterSpots,
-             [this](){ emit colChanged(prefColItems(prefColItem::col_clusterSpots)); });
-    WF_COLOR("Color.ClusterSpotLine",   curColor().clusterSpotLine,
-             [this](){ emit colChanged(prefColItems(prefColItem::col_clusterSpotLine)); });
     WF_COLOR("Color.ButtonOff",         curColor().buttonOff,
              [this](){ emit colChanged(prefColItems(prefColItem::col_buttonOff)); });
     WF_COLOR("Color.ButtonOn",          curColor().buttonOn,
@@ -4401,8 +4207,6 @@ void SettingsController::refreshCurrentColorPresetOptions(bool loading)
     push("Color.MeterLowerLine");
     push("Color.MeterLowText");
 
-    push("Color.ClusterSpots");
-    push("Color.ClusterSpotLine");
     push("Color.ButtonOff");
     push("Color.ButtonOn");
 

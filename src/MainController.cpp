@@ -306,9 +306,6 @@ MainController::MainController(QString settingsFile, QString logFileName, bool d
     connect(&m_pttTimeoutTimer, &QTimer::timeout, this, &MainController::handlePttTimeout);
     m_unkeyWaiter = new txUnkeyWaiter(this);
     connect(m_unkeyWaiter, &txUnkeyWaiter::ready, this, &MainController::sendUnkey);
-    m_clusterOutputTimer.setSingleShot(true);
-    m_clusterOutputTimer.setInterval(500);
-    connect(&m_clusterOutputTimer, &QTimer::timeout, this, &MainController::clusterOutputTextChanged);
     m_footerErrorTimer.setSingleShot(true);
     connect(&m_footerErrorTimer, &QTimer::timeout, this, [this]() {
         // Only clear the error if nothing newer has replaced it.
@@ -324,7 +321,6 @@ MainController::MainController(QString settingsFile, QString logFileName, bool d
     connect(m_settings.get(), &SettingsController::ctChanged, this, &MainController::ctChanged);
     connect(m_settings.get(), &SettingsController::raChanged, this, &MainController::raChanged);
     connect(m_settings.get(), &SettingsController::lanChanged, this, &MainController::lanChanged);
-    connect(m_settings.get(), &SettingsController::clusterChanged, this, &MainController::clusterChanged);
     connect(m_settings.get(), &SettingsController::serverChanged, this, &MainController::serverChanged);
     connect(m_settings.get(), &SettingsController::audioProcChanged, this, &MainController::applyAudioProcessingSettings);
     queue->interval(cmdStartupInterval_ms);
@@ -337,7 +333,6 @@ MainController::MainController(QString settingsFile, QString logFileName, bool d
     ensureAudioProcessors();
     setupRigCtlServer();
     setupTciServer();
-    setupClusterClient();
     m_noAutoConnect = noAutoConnect;
     if (m_noAutoConnect) {
         qInfo(logSystem()) << "Automatic radio connection disabled (--no-autoconnect)";
@@ -3550,7 +3545,6 @@ void MainController::shutdown()
 #if defined(USB_CONTROLLER)
     stopUsbControllerDevice();
 #endif
-    stopClusterClient();
     stopRadioServer();
 
     if (connStatus != connectionStatus_t::connDisconnected)
@@ -4235,138 +4229,6 @@ void MainController::stopRigCtlServer()
     rigCtl = nullptr;
 }
 
-void MainController::setupClusterClient()
-{
-    if (cluster || clusterThread)
-        return;
-
-    cluster = new dxClusterClient();
-    clusterThread = new QThread(this);
-    clusterThread->setObjectName("dxClusterClient()");
-    cluster->moveToThread(clusterThread);
-    connect(clusterThread, &QThread::finished, cluster, &QObject::deleteLater);
-    connect(cluster, &dxClusterClient::sendOutput, this, &MainController::appendClusterOutput);
-    connect(cluster, &dxClusterClient::sendSpots, this, &MainController::receiveClusterSpots);
-    connect(cluster, &dxClusterClient::tcpStatusChanged, this, &MainController::receiveClusterStatus);
-    clusterThread->start();
-
-    if (clusterReconnectTimer == nullptr) {
-        clusterReconnectTimer = new QTimer(this);
-        clusterReconnectTimer->setSingleShot(true);
-        clusterReconnectTimer->setInterval(1500);
-        connect(clusterReconnectTimer, &QTimer::timeout, this, [this]() {
-            if (cluster)
-                QMetaObject::invokeMethod(cluster, "reconnectTcpIfChanged", Qt::QueuedConnection);
-        });
-    }
-
-    applyClusterSettingsToClient(true);
-}
-
-void MainController::stopClusterClient()
-{
-    if (!clusterThread)
-        return;
-
-    if (clusterReconnectTimer)
-        clusterReconnectTimer->stop();
-
-    if (cluster) {
-        QMetaObject::invokeMethod(cluster, "shutdown", Qt::BlockingQueuedConnection);
-    }
-
-    clusterThread->quit();
-    clusterThread->wait();
-    cluster = nullptr;
-    clusterThread = nullptr;
-}
-
-void MainController::applyClusterSettingsToClient(bool includeTcpEnable)
-{
-    if (!cluster)
-        return;
-
-    QMetaObject::invokeMethod(cluster, "setUdpPort", Qt::QueuedConnection, Q_ARG(int, prefs->clusterUdpPort));
-    QMetaObject::invokeMethod(cluster, "enableUdp", Qt::QueuedConnection, Q_ARG(bool, prefs->clusterUdpEnable));
-    QMetaObject::invokeMethod(cluster, "setTcpServerName", Qt::QueuedConnection, Q_ARG(QString, prefs->clusterTcpServerName));
-    QMetaObject::invokeMethod(cluster, "setTcpUserName", Qt::QueuedConnection, Q_ARG(QString, prefs->clusterTcpUserName));
-    QMetaObject::invokeMethod(cluster, "setTcpPassword", Qt::QueuedConnection, Q_ARG(QString, prefs->clusterTcpPassword));
-    QMetaObject::invokeMethod(cluster, "setTcpPort", Qt::QueuedConnection, Q_ARG(int, prefs->clusterTcpPort));
-    QMetaObject::invokeMethod(cluster, "setTcpTimeout", Qt::QueuedConnection, Q_ARG(int, prefs->clusterTimeout));
-    QMetaObject::invokeMethod(cluster, "enableSkimmerSpots", Qt::QueuedConnection, Q_ARG(bool, prefs->clusterSkimmerSpotsEnable));
-    QMetaObject::invokeMethod(cluster, "setUdpLifetime", Qt::QueuedConnection,
-                              Q_ARG(int, prefs->clusterUdpLifetimeEnable ? prefs->clusterUdpLifetime : 0));
-    if (includeTcpEnable)
-        QMetaObject::invokeMethod(cluster, "enableTcp", Qt::QueuedConnection, Q_ARG(bool, prefs->clusterTcpEnable));
-}
-
-void MainController::clusterChanged(SettingsController::prefClusterItems items)
-{
-    if (!cluster)
-        return;
-
-    if (items.testFlag(prefClusterItem::cl_clusterUdpPort))
-        QMetaObject::invokeMethod(cluster, "setUdpPort", Qt::QueuedConnection, Q_ARG(int, prefs->clusterUdpPort));
-    if (items.testFlag(prefClusterItem::cl_clusterUdpEnable))
-        QMetaObject::invokeMethod(cluster, "enableUdp", Qt::QueuedConnection, Q_ARG(bool, prefs->clusterUdpEnable));
-    if (items.testFlag(prefClusterItem::cl_clusterTcpServerName))
-        QMetaObject::invokeMethod(cluster, "setTcpServerName", Qt::QueuedConnection, Q_ARG(QString, prefs->clusterTcpServerName));
-    if (items.testFlag(prefClusterItem::cl_clusterTcpUserName))
-        QMetaObject::invokeMethod(cluster, "setTcpUserName", Qt::QueuedConnection, Q_ARG(QString, prefs->clusterTcpUserName));
-    if (items.testFlag(prefClusterItem::cl_clusterTcpPassword))
-        QMetaObject::invokeMethod(cluster, "setTcpPassword", Qt::QueuedConnection, Q_ARG(QString, prefs->clusterTcpPassword));
-    if (items.testFlag(prefClusterItem::cl_clusterTcpPort))
-        QMetaObject::invokeMethod(cluster, "setTcpPort", Qt::QueuedConnection, Q_ARG(int, prefs->clusterTcpPort));
-    if (items.testFlag(prefClusterItem::cl_clusterTimeout))
-        QMetaObject::invokeMethod(cluster, "setTcpTimeout", Qt::QueuedConnection, Q_ARG(int, prefs->clusterTimeout));
-    if (items.testFlag(prefClusterItem::cl_clusterSkimmerSpotsEnable))
-        QMetaObject::invokeMethod(cluster, "enableSkimmerSpots", Qt::QueuedConnection, Q_ARG(bool, prefs->clusterSkimmerSpotsEnable));
-    if (items.testFlag(prefClusterItem::cl_clusterUdpLifetimeEnable) || items.testFlag(prefClusterItem::cl_clusterUdpLifetime))
-        QMetaObject::invokeMethod(cluster, "setUdpLifetime", Qt::QueuedConnection,
-                                  Q_ARG(int, prefs->clusterUdpLifetimeEnable ? prefs->clusterUdpLifetime : 0));
-    if (prefs->clusterTcpEnable && clusterReconnectTimer &&
-        (items.testFlag(prefClusterItem::cl_clusterTcpServerName) || items.testFlag(prefClusterItem::cl_clusterTcpPort) ||
-         items.testFlag(prefClusterItem::cl_clusterTcpUserName) || items.testFlag(prefClusterItem::cl_clusterTcpPassword)))
-        clusterReconnectTimer->start();
-    if (items.testFlag(prefClusterItem::cl_clusterTcpEnable)) {
-        if (prefs->clusterTcpEnable)
-            applyClusterSettingsToClient(false);
-        QMetaObject::invokeMethod(cluster, "enableTcp", Qt::QueuedConnection, Q_ARG(bool, prefs->clusterTcpEnable));
-    }
-}
-
-void MainController::connectCluster()
-{
-    if (!cluster)
-        setupClusterClient();
-
-    if (prefs->clusterTcpServerName.trimmed().isEmpty()) {
-        appendClusterOutput(tr("\nNo TCP cluster server is selected.\n"));
-        return;
-    }
-
-    applyClusterSettingsToClient(false);
-    QMetaObject::invokeMethod(cluster, "enableTcp", Qt::QueuedConnection, Q_ARG(bool, false));
-    QMetaObject::invokeMethod(cluster, "enableTcp", Qt::QueuedConnection, Q_ARG(bool, true));
-}
-
-void MainController::disconnectCluster()
-{
-    if (cluster)
-        QMetaObject::invokeMethod(cluster, "enableTcp", Qt::QueuedConnection, Q_ARG(bool, false));
-}
-
-void MainController::clearClusterOutput()
-{
-    if (m_clusterOutputText.isEmpty())
-        return;
-
-    m_clusterOutputText.clear();
-    m_clusterOutputLines = 0;
-    m_clusterOutputTimer.stop();
-    emit clusterOutputTextChanged();
-}
-
 
 void MainController::resetUsbControllers()
 {
@@ -4402,54 +4264,6 @@ void MainController::revertSettingsToDefault()
     m_settings->resetToDefaults();
     qInfo(logSystem()) << "Closing wfview for full preference reset.";
     quitApplication();
-}
-
-void MainController::appendClusterOutput(const QString& text)
-{
-    if (text.isEmpty())
-        return;
-
-    m_clusterOutputText.append(text);
-    m_clusterOutputLines += text.count(QLatin1Char('\n'));
-
-    constexpr qsizetype maxLines = 300;
-    if (m_clusterOutputLines > maxLines) {
-        // Drop the oldest lines so maxLines remain.
-        qsizetype cut = -1;
-        for (qsizetype excess = m_clusterOutputLines - maxLines; excess > 0; --excess)
-            cut = m_clusterOutputText.indexOf(QLatin1Char('\n'), cut + 1);
-        m_clusterOutputText.remove(0, cut + 1);
-        m_clusterOutputLines = maxLines;
-    }
-    if (!m_clusterOutputTimer.isActive())
-        m_clusterOutputTimer.start();
-}
-
-void MainController::receiveClusterStatus(int status)
-{
-    if (m_clusterStatus == status)
-        return;
-    m_clusterStatus = status;
-    emit clusterStatusChanged();
-}
-
-QString MainController::clusterStatusText() const
-{
-    switch (m_clusterStatus) {
-    case dxClusterClient::tcpConnecting:         return tr("Connecting...");
-    case dxClusterClient::tcpConnectedNoTraffic: return tr("Connected, no traffic");
-    case dxClusterClient::tcpConnectedTraffic:   return tr("Connected, traffic received");
-    case dxClusterClient::tcpError:              return tr("NC, Error");
-    default:                                     return tr("Not connected");
-    }
-}
-
-void MainController::receiveClusterSpots(quint8 receiver, const QList<spotData> &spots)
-{
-    if (receiver >= receivers.size() || receivers[receiver] == nullptr)
-        return;
-
-    receivers[receiver]->setClusterSpots(spots);
 }
 
 #if defined(USB_CONTROLLER)
@@ -5489,19 +5303,6 @@ void MainController::receiveRigCaps(rigCapabilities* caps)
             });
             connect(rc, &ReceiverController::frequencyAChanged, this, &MainController::updateSplitTxFrequency);
             connect(rc, &ReceiverController::frequencyBChanged, this, &MainController::updateSplitTxFrequency);
-            // The cluster only sends spots when they change, so a new receiver
-            // asks for the current ones.
-            if (cluster)
-                QMetaObject::invokeMethod(cluster, "resendSpots", Qt::QueuedConnection);
-            connect(rc, &ReceiverController::scopeUpdated, this, [this, i](const scopeData &scope) {
-                if (!cluster || !scope.valid || scope.endFreq <= scope.startFreq)
-                    return;
-
-                QMetaObject::invokeMethod(cluster, "freqRange", Qt::QueuedConnection,
-                                          Q_ARG(quint8, quint8(i)),
-                                          Q_ARG(double, scope.startFreq),
-                                          Q_ARG(double, scope.endFreq));
-            });
 
             if (i == 0) {
                 // Report scope redraw time to Select Radio window (only scope 0)
@@ -6627,8 +6428,6 @@ void MainController::setDefPrefs()
 
     defprefs->tcpPort = 0;
     defprefs->tciPort = 40001;
-    defprefs->clusterUdpEnable = false;
-    defprefs->clusterTcpEnable = false;
     defprefs->waterfallFormat = 0;
     defprefs->audioSystem = qtAudio;
     defprefs->enableUSBControllers = false;
@@ -6651,11 +6450,6 @@ void MainController::setDefPrefs()
     defprefs->rxSetup.resampleQuality = 4;
     defprefs->rxSetup.type = qtAudio;
     defprefs->txSetup.type = qtAudio;
-
-    // Cluster
-    defprefs->clusterUdpEnable = false;
-    defprefs->clusterTcpEnable = false;
-    defprefs->clusterUdpPort = 12060;
 
     // CW
     defprefs->cwCutNumbers=false;
@@ -6710,8 +6504,6 @@ void MainController::setDefPrefs()
         p->wfGrid = QColor(Qt::white);
         p->wfText = QColor(Qt::white);
 
-        p->clusterSpots = QColor(Qt::red);
-
         p->buttonOff = QColor("transparent");
         p->buttonOn = QColor(0x50,0x50,0x50);
 
@@ -6745,7 +6537,6 @@ void MainController::setDefPrefs()
             p->wfAxis = QColor(Qt::white);
             p->wfGrid = QColor("transparent");
             p->wfText = QColor(Qt::white);
-            p->clusterSpots = QColor(Qt::red);
             p->buttonOff = QColor("transparent");
             p->buttonOn = QColor(0x50,0x50,0x50);
             break;
@@ -6776,7 +6567,6 @@ void MainController::setDefPrefs()
             p->wfAxis = QColor(200,200,200,255);
             p->wfGrid = QColor("transparent");
             p->wfText = QColor(Qt::black);
-            p->clusterSpots = QColor(Qt::red);
             p->buttonOff = QColor("transparent");
             p->buttonOn = QColor(0x50,0x50,0x50);
             break;
@@ -6980,7 +6770,6 @@ void MainController::loadSettings(QString settingsFile)
             p->meterPeakScale = colorFromString(settings->value("meterPeakScale", p->meterPeakScale.name(QColor::HexArgb)).toString());
             p->meterLowerLine = colorFromString(settings->value("meterLowerLine", p->meterLowerLine.name(QColor::HexArgb)).toString());
             p->meterLowText = colorFromString(settings->value("meterLowText", p->meterLowText.name(QColor::HexArgb)).toString());
-            p->clusterSpots = colorFromString(settings->value("clusterSpots", p->clusterSpots.name(QColor::HexArgb)).toString());
             p->buttonOff = colorFromString(settings->value("buttonOff", p->buttonOff.name(QColor::HexArgb)).toString());
             p->buttonOn = colorFromString(settings->value("buttonOn", p->buttonOn.name(QColor::HexArgb)).toString());
         }
@@ -7226,35 +7015,6 @@ void MainController::loadSettings(QString settingsFile)
     settings->endArray();
     settings->endGroup();
 
-
-    settings->beginGroup("Cluster");
-
-    prefs->clusterUdpEnable = settings->value("UdpEnabled", defprefs->clusterUdpEnable).toBool();
-    prefs->clusterTcpEnable = settings->value("TcpEnabled", defprefs->clusterTcpEnable).toBool();
-    prefs->clusterUdpPort = settings->value("UdpPort", defprefs->clusterUdpPort).toInt();
-
-    int numClusters = settings->beginReadArray("Servers");
-    prefs->clusters.clear();
-    if (numClusters > 0) {
-        {
-            for (int f = 0; f < numClusters; f++)
-            {
-                settings->setArrayIndex(f);
-                clusterSettings c;
-                c.server = settings->value("ServerName", "").toString();
-                c.port = settings->value("Port", 7300).toInt();
-                c.userName = settings->value("UserName", "").toString();
-                c.password = settings->value("Password", "").toString();
-                c.timeout = qBound(dxClusterClient::spotLifetimeMin, settings->value("SpotLifetime", 60).toInt(), dxClusterClient::spotLifetimeMax);
-                c.isdefault = settings->value("Default", false).toBool();
-                if (!c.server.isEmpty()) {
-                    prefs->clusters.append(c);
-                }
-            }
-        }
-    }
-    settings->endArray();
-    settings->endGroup();
 
     // CW Memory Load:
     settings->beginGroup("Keyer");

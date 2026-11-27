@@ -74,9 +74,6 @@ public:
     Q_PROPERTY(QString footerMessageText READ footerMessageText NOTIFY footerMessageTextChanged)
     Q_PROPERTY(QString radioStatusText READ radioStatusText NOTIFY radioStatusTextChanged)
     Q_PROPERTY(QString rigModelName READ rigModelName NOTIFY rigModelNameChanged)
-    Q_PROPERTY(QString clusterOutputText READ clusterOutputText NOTIFY clusterOutputTextChanged)
-    Q_PROPERTY(int clusterStatus READ clusterStatus NOTIFY clusterStatusChanged)
-    Q_PROPERTY(QString clusterStatusText READ clusterStatusText NOTIFY clusterStatusChanged)
     Q_PROPERTY(int receiverCount READ receiverCount NOTIFY receiverCountChanged)
     Q_PROPERTY(int currentReceiver READ getCurrentReceiver NOTIFY currentReceiverChanged)
     Q_PROPERTY(SettingsController* settings READ getSettings CONSTANT)
@@ -139,7 +136,6 @@ public:
     Q_DECLARE_FLAGS(prefRaItems ,prefRaItem)
     Q_DECLARE_FLAGS(prefCtItems, prefCtItem)
     Q_DECLARE_FLAGS(prefLanItems, prefLanItem)
-    Q_DECLARE_FLAGS(prefClusterItems, prefClusterItem)
     Q_DECLARE_FLAGS(prefUDPItems, prefUDPItem)
     Q_DECLARE_FLAGS(prefServerItems, prefServerItem)
     Q_FLAGS(prefIfItems)
@@ -147,7 +143,6 @@ public:
     Q_FLAGS(prefRaItems)
     Q_FLAGS(prefCtItems)
     Q_FLAGS(prefLanItems)
-    Q_FLAGS(prefClusterItems)
     Q_FLAGS(prefUDPItems)
     Q_FLAGS(prefServerItems)
 
@@ -165,9 +160,6 @@ public:
     int serverUsersLoggedIn() const;
     int serverTotalLogins() const { return m_serverTotalLogins; }
     QString rigModelName() const { return m_rigModelName; }
-    QString clusterOutputText() const { return m_clusterOutputText; }
-    int clusterStatus() const { return m_clusterStatus; }
-    QString clusterStatusText() const;
 
     int receiverCount() const { return receivers.size(); }
     int getCurrentReceiver() const { return currentReceiver; }
@@ -360,9 +352,6 @@ public:
     Q_INVOKABLE void setRepeaterQuickSplit(bool enabled);
     Q_INVOKABLE QString platformName() const;
     Q_INVOKABLE void syncRadioClock();
-    Q_INVOKABLE void connectCluster();
-    Q_INVOKABLE void disconnectCluster();
-    Q_INVOKABLE void clearClusterOutput();
     Q_INVOKABLE void resetUsbControllers();
     Q_INVOKABLE void revertSettingsToDefault();
     Q_INVOKABLE QVariantMap restoredMainWindowGeometry() const;
@@ -464,8 +453,6 @@ signals:
     void voxEnabledChanged();
     void optionalMetersChanged();
     void meterLevelsChanged();
-    void clusterOutputTextChanged();
-    void clusterStatusChanged();
     void repeaterStateChanged();
     void repeaterModelsChanged();
 
@@ -500,7 +487,6 @@ private slots:
     void handleRigConnectionLost();
     void handleAudioDeviceProblem(int role, bool isInput, int problem, QString deviceName, QString detail);
     void ctChanged(SettingsController::prefCtItems items);
-    void clusterChanged(SettingsController::prefClusterItems items);
 #if defined(USB_CONTROLLER)
     void changeFrequency(int value);
     void doShuttle(bool up, int steps);
@@ -513,7 +499,6 @@ private slots:
     //void rsChanged(prefRsItems items);
     void raChanged(prefRaItems items);
     //void ctChanged(prefCtItems items);
-    //void clusterChanged(prefClusterItems items);
     //void udpChanged(prefUDPItems items);
     void serverChanged(SettingsController::prefServerItems items);
 
@@ -568,12 +553,6 @@ private:
     void applyRxAudioProcPrefs(const rxAudioProcessingPrefs& p);
     void prepareRadioClockSync();
     void sendRadioClockSync();
-    void setupClusterClient();
-    void stopClusterClient();
-    void applyClusterSettingsToClient(bool includeTcpEnable);
-    void appendClusterOutput(const QString& text);
-    void receiveClusterSpots(quint8 receiver, const QList<spotData> &spots);
-    void receiveClusterStatus(int status);
     void setupRigCtlServer();
     void stopRigCtlServer();
     void setupTciServer();
@@ -648,11 +627,6 @@ private:
     QString m_rigFilesProblem;
     QString m_radioStatusText;
     QString m_rigModelName;
-    QString m_clusterOutputText;
-    qsizetype m_clusterOutputLines = 0;
-    // Batches cluster output so a busy cluster does not re-lay out the text view for every read.
-    QTimer m_clusterOutputTimer;
-    int m_clusterStatus = dxClusterClient::tcpNotConnected;
     QVector<ReceiverController*> receivers;
     QVector<bool> detached;
 
@@ -684,10 +658,7 @@ private:
     rigCtlD* rigCtl = nullptr;
     tciServer* tci = nullptr;
     QThread* tciThread = nullptr;
-    dxClusterClient* cluster = nullptr;
-    QThread* clusterThread = nullptr;
     // Server fields are edited a keystroke at a time; wait for typing to settle before reconnecting.
-    QTimer* clusterReconnectTimer = nullptr;
 
     rigCommander * rig = nullptr;
     QThread* rigThread = nullptr;

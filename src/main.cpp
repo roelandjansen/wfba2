@@ -55,7 +55,6 @@
 #include "cachingqueue.h"
 
 
-#include "cluster.h"
 #include "colorprefs.h"
 #include "tciserver.h"
 
@@ -162,9 +161,6 @@ int main(int argc, char *argv[])
     qRegisterMetaType<widthsType>();
     qRegisterMetaType<yaesu_scope_data>();
     qRegisterMetaType<lpfhpf>();
-    qRegisterMetaType<QVector<spotData>>();
-    qRegisterMetaType<QList<spotData>>();
-    qRegisterMetaType<clusterSettings>();
     qRegisterMetaType<colorPrefsType>();
     qRegisterMetaType<scopeData>();
     qRegisterMetaType<QVector<double>>("QVector<double>");

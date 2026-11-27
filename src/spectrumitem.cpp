@@ -324,17 +324,6 @@ void SpectrumItem::mousePressEvent(QMouseEvent *event)
 #endif
 
 
-    const SpotLayout *hit = nullptr;
-
-    for (const SpotLayout &layout : std::as_const(spotLayouts)) {
-        if (layout.rect.contains(pos)) {
-            hit = &layout;
-            emit spotTuneRequested(hit->spot.frequency);
-            event->accept();
-            return;
-        }
-    }
-
     passbandDrag = passbandDragHit(pos.x());
     if (passbandDrag != PassbandDrag::None) {
         dragActive = false;
@@ -454,33 +443,6 @@ void SpectrumItem::hoverMoveEvent(QHoverEvent *event)
 #else
     QPointF pos = event->position();
 #endif
-    const SpotLayout *hit = nullptr;
-
-    if (!spotLayouts.isEmpty()) {
-        for (const auto &layout : std::as_const(spotLayouts)) {
-            if (layout.rect.contains(pos)) {
-                hit = &layout;
-                break;
-            }
-        }
-
-        if (hit) {
-            if (!hoverActive ||
-                hit->spot.dxcall != currentHoverSpot.dxcall ||
-                hit->spot.frequency != currentHoverSpot.frequency) {
-
-                hoverActive      = true;
-                currentHoverSpot = hit->spot;
-                currentHoverPos  = hit->rect.center();
-
-                emit hoverSpotChanged(currentHoverSpot, currentHoverPos, true);
-            }
-        } else if (hoverActive) {
-            hoverActive = false;
-            emit hoverSpotChanged(currentHoverSpot, currentHoverPos, false);
-        }
-    }
-
     const bool edgeHover = passbandDragHit(pos.x()) != PassbandDrag::None;
     const PassbandDrag pbtHover = pbtDragHit(pos.x());
     if (edgeHover || pbtHover == PassbandDrag::PbtLowEdge || pbtHover == PassbandDrag::PbtHighEdge)
@@ -496,10 +458,6 @@ void SpectrumItem::hoverMoveEvent(QHoverEvent *event)
 void SpectrumItem::hoverLeaveEvent(QHoverEvent *event)
 {
     Q_UNUSED(event);
-    if (hoverActive) {
-        hoverActive = false;
-        emit hoverSpotChanged(currentHoverSpot, currentHoverPos, false);
-    }
     unsetCursor();
 }
 
@@ -524,55 +482,12 @@ void SpectrumItem::wheelEvent(QWheelEvent *event)
 }
 */
 
-void SpectrumItem::setMaxSpotRows(int rows)
-{
-    if (rows < 1) rows = 1;
-    if (maxSpotRows == rows)
-        return;
-
-    maxSpotRows = rows;
-    ++spotsVersion;
-    emit spotsChanged();
-    update();
-}
-
 void SpectrumItem::setPassbandAdjustable(bool enable)
 {
     if (passbandAdjustable == enable)
         return;
     passbandAdjustable = enable;
     emit passbandAdjustableChanged();
-}
-
-void SpectrumItem::setSpotFadePercent(int percent)
-{
-    percent = qBound(0, percent, 100);
-    if (spotFadePercent == percent)
-        return;
-
-    spotFadePercent = percent;
-    ++spotsVersion;
-    emit spotsChanged();
-    update();
-}
-
-void SpectrumItem::setSpots(const QVector<spotData> &newSpots)
-{
-    spots = newSpots;
-    ++spotsVersion;
-    emit spotsChanged();
-    update();
-}
-
-void SpectrumItem::clearSpots()
-{
-    if (spots.isEmpty())
-        return;
-
-    spots.clear();
-    ++spotsVersion;
-    emit spotsChanged();
-    update();
 }
 
 void SpectrumItem::setBands(const QVector<bandType> &newBands)
@@ -1801,243 +1716,6 @@ QSGNode *SpectrumItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         root->bandShapes->markDirty(QSGNode::DirtyGeometry);
     }
 
-    // --- CLUSTER SPOTS (DX spots at top of spectrum) ---
-
-    // The overlay is only redrawn when its inputs change, not for every sweep.
-    if (spots.isEmpty() || endFreq <= startFreq || width() <= 0 || height() <= 0 || !window()) {
-        spotLayouts.clear();
-        delete root->spotTexture;
-        root->spotTexture = nullptr;
-        root->spotKey.clear();
-    } else {
-
-        const float itemWidth  = float(width());
-        const float itemHeight = float(height());
-
-        const float axisHeight = float(axis);  // or 0.0f if you don't use axis
-        const float plotHeight = itemHeight - axisHeight;
-
-        int fontPx = int(qBound(9.0, plotHeight * 0.075, 15.0));
-        int rows   = qMax(1, maxSpotRows);
-
-        QFont font;
-        font.setPointSize(fontPx);
-        font.setBold(true);
-
-        QFontMetricsF fm(font);
-        const int textHeight   = int(std::ceil(fm.height()));
-        const int marginTop    = 4;
-        const int labelPadX    = 5;
-        const int labelPadY    = 2;
-        const int rowHeight    = textHeight + labelPadY * 2 + 3;
-        const int leaderHeight = 9;
-        const int overlayHeight = marginTop + rows * rowHeight + leaderHeight;
-
-        // Fading spots change once a second, so the overlay is redrawn each
-        // second while any spot can fade.
-        bool canFade = false;
-        for (const spotData &s : std::as_const(spots)) {
-            if (!s.current && s.timeout > 0) {
-                canFade = true;
-                break;
-            }
-        }
-        const qint64 fadeSecond = canFade ? QDateTime::currentSecsSinceEpoch() : 0;
-        const QString key = QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8|%9|%10")
-                                .arg(spotsVersion)
-                                .arg(startFreq, 0, 'g', 17).arg(endFreq, 0, 'g', 17)
-                                .arg(double(itemWidth)).arg(double(plotHeight)).arg(rows)
-                                .arg(colors.clusterSpots.name(QColor::HexArgb))
-                                .arg(colors.plotBackground.name(QColor::HexArgb))
-                                .arg(colors.clusterSpotLine.name(QColor::HexArgb))
-                                .arg(fadeSecond);
-
-        if (overlayHeight > 0 && key != root->spotKey) {
-            spotLayouts.clear();
-
-            QImage overlay(int(itemWidth), overlayHeight,
-                           QImage::Format_ARGB32_Premultiplied);
-            overlay.fill(Qt::transparent);
-
-            QPainter painter(&overlay);
-            painter.setRenderHint(QPainter::Antialiasing, true);
-            painter.setRenderHint(QPainter::TextAntialiasing, true);
-            painter.setFont(font);
-
-            QColor baseTextColor = colors.clusterSpots.isValid() ? colors.clusterSpots : QColor(Qt::red);
-            QColor baseOutlineColor = colors.plotBackground.isValid() ? colors.plotBackground : QColor(Qt::black);
-            QColor baseBackColor = baseOutlineColor;
-            QColor baseLineColor = colors.clusterSpotLine.isValid() ? colors.clusterSpotLine : QColor(Qt::yellow);
-            if (baseTextColor.alpha() <= 0)
-                baseTextColor = QColor(Qt::red);
-            baseOutlineColor.setAlpha(220);
-            baseBackColor.setAlpha(150);
-
-            QVector<QVector<QPair<float, float>>> rowRanges(rows);
-            spotLayouts.reserve(spots.size());
-
-            const QDateTime now = QDateTime::currentDateTimeUtc();
-
-            auto placeSpot = [&](const spotData &s) {
-                double alphaFactor = 1.0;
-                // A timeout of 0 means the spot never expires, so it never fades.
-                if (!s.current && s.timeout > 0) {
-                    QDateTime ts = s.timestamp;
-                    if (ts.timeSpec() != Qt::UTC)
-                        ts = ts.toUTC();
-
-                    qint64 ageSec = ts.secsTo(now); // positive if now >= ts
-
-                    // Full strength until spotFadePercent of the lifetime has passed,
-                    // then fade linearly to nothing at expiry.
-                    const double fadeStart = double(s.timeout) * spotFadePercent / 100.0;
-                    if (ageSec >= s.timeout) {
-                        alphaFactor = 0.0;
-                    } else if (ageSec > fadeStart) {
-                        alphaFactor = double(s.timeout - ageSec) / (double(s.timeout) - fadeStart);
-                    }
-                }
-
-                if (alphaFactor <= 0.0)
-                    return;
-
-                double span = endFreq - startFreq;
-                if (span <= 0.0)
-                    return;
-
-                double freqMHz = s.frequency;
-
-                if (freqMHz < startFreq || freqMHz > endFreq)
-                    return;
-
-                double t = (freqMHz - startFreq) / span;
-                float x = float(t * itemWidth);
-
-                QString label = s.dxcall;
-                if (label.isEmpty())
-                    return;
-
-                float textWidth = float(fm.horizontalAdvance(label));
-                if (textWidth <= 0.0f)
-                    return;
-
-                const float labelWidth = textWidth + labelPadX * 2;
-                float halfWidth = labelWidth * 0.5f;
-                float left  = x - halfWidth;
-                float right = x + halfWidth;
-
-                if (left < 0.0f) {
-                    right -= left;
-                    left = 0.0f;
-                }
-                if (right > itemWidth) {
-                    float excess = right - itemWidth;
-                    left  -= excess;
-                    right -= excess;
-                    if (left < 0.0f) left = 0.0f;
-                }
-                left = qMax(0.0f, left);
-                left = qMin(left, qMax(0.0f, itemWidth - labelWidth));
-                right = qMin(itemWidth, left + labelWidth);
-
-                int chosenRow = -1;
-                const float collisionGap = 3.0f;
-                for (int r = 0; r < rows && chosenRow < 0; ++r) {
-                    bool overlaps = false;
-                    for (const auto &range : rowRanges[r]) {
-                        if (!(right + collisionGap < range.first || left - collisionGap > range.second)) {
-                            overlaps = true;
-                            break;
-                        }
-                    }
-                    if (!overlaps)
-                        chosenRow = r;
-                }
-
-                if (chosenRow < 0)
-                    return;
-
-                rowRanges[chosenRow].append(qMakePair(left, right));
-
-                float y = float(marginTop + chosenRow * rowHeight);
-                QRectF labelRect(left, y, right - left, rowHeight - 2);
-                QRectF textRect = labelRect.adjusted(labelPadX, labelPadY, -labelPadX, -labelPadY);
-
-                SpotLayout layout;
-                layout.rect = labelRect;
-                layout.spot = s;
-                spotLayouts.push_back(layout);
-
-
-                QColor textColor   = baseTextColor;
-                QColor outlineColor = baseOutlineColor;
-
-                int textAlpha   = int(textColor.alpha()   * alphaFactor + 0.5);
-                int outlineAlpha = int(outlineColor.alpha() * alphaFactor + 0.5);
-
-                textColor.setAlpha(textAlpha);
-                outlineColor.setAlpha(outlineAlpha);
-                QColor backColor = baseBackColor;
-                backColor.setAlpha(int(baseBackColor.alpha() * alphaFactor + 0.5));
-                QColor lineColor = baseLineColor;
-                lineColor.setAlpha(int(baseLineColor.alpha() * alphaFactor + 0.5));
-
-                if (textAlpha <= 0 && outlineAlpha <= 0)
-                    return;
-
-                painter.setPen(Qt::NoPen);
-                painter.setBrush(backColor);
-                painter.drawRoundedRect(labelRect, 3.0, 3.0);
-
-                painter.setPen(QPen(lineColor, 1.0));
-                painter.drawLine(QPointF(x, labelRect.bottom()),
-                                 QPointF(x, float(overlayHeight)));
-
-                painter.setPen(outlineColor);
-                for (int dx = -1; dx <= 1; ++dx) {
-                    for (int dy = -1; dy <= 1; ++dy) {
-                        if (!dx && !dy) continue;
-                        painter.drawText(textRect.translated(dx, dy),
-                                         Qt::AlignCenter,
-                                         label);
-                    }
-                }
-
-                painter.setPen(textColor);
-                painter.drawText(textRect, Qt::AlignCenter, label);
-            };
-
-            QVector<spotData> sorted = spots;
-            std::sort(sorted.begin(), sorted.end(),
-                      [](const spotData &a, const spotData &b) {
-                          if (!qFuzzyCompare(a.frequency, b.frequency))
-                              return a.frequency < b.frequency;
-                          return a.timestamp > b.timestamp;
-                      });
-
-            for (const spotData &s : sorted)
-                placeSpot(s);
-
-            painter.end();
-
-            // The previous frame's node using the old texture has already been deleted.
-            QSGTexture *tex = window()->createTextureFromImage(overlay);
-            delete root->spotTexture;
-            root->spotTexture = tex;
-            root->spotKey = key;
-            root->spotOverlayHeight = overlayHeight;
-        }
-
-        if (root->spotTexture != nullptr) {
-            auto *spotNode = new QSGSimpleTextureNode;
-            spotNode->setTexture(root->spotTexture);
-            spotNode->setOwnsTexture(false);
-            spotNode->setRect(0, 0, itemWidth, root->spotOverlayHeight);
-            dyn->appendChildNode(spotNode);
-        }
-    }
-
-
     // --- OVF label (top-left) ---
     if (overflow && window()) {
         const int wPx = 40;
@@ -2156,9 +1834,6 @@ void SpectrumItem::setController(QObject *c)
         connect(rx, &ReceiverController::scopeUpdated,
                 this, &SpectrumItem::updateScope,
                 Qt::DirectConnection);          // same thread (GUI)
-        connect(rx, &ReceiverController::clusterSpotsUpdated,
-                this, &SpectrumItem::setSpots,
-                Qt::DirectConnection);
     }
 
     emit controllerChanged();

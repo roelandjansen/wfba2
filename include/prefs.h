@@ -6,7 +6,6 @@
 #include <QMap>
 #include <QVector>
 #include "audioconverter.h"
-#include "cluster.h"
 #include "rigidentities.h"
 #include "wfviewtypes.h"
 
@@ -104,7 +103,6 @@ enum prefColItem : qint64 {
     col_waterfallGrid = 1LL << 24,
     col_waterfallAxis = 1LL << 25,
     col_waterfallText = 1LL << 26,
-    col_clusterSpots = 1LL << 27,
     col_buttonOff = 1LL << 28,
     col_buttonOn = 1LL << 29,
     col_window = 1LL << 30,
@@ -132,7 +130,6 @@ enum prefColItem : qint64 {
     col_freqUnits = 1LL << 51,
     col_freqInactive = 1LL << 52,
     col_freqHighlight = 1LL << 53,
-    col_clusterSpotLine = 1LL << 54,
     col_all = ~0LL
 };
 using prefColItems = qint64;
@@ -200,22 +197,6 @@ enum prefLanItem {
     l_all = ~0
 };
 
-enum prefClusterItem {
-    cl_clusterUdpEnable = 1 << 0,
-    cl_clusterTcpEnable = 1 << 1,
-    cl_clusterUdpPort = 1 << 2,
-    cl_clusterTcpServerName = 1 << 3,
-    cl_clusterTcpUserName = 1 << 4,
-    cl_clusterTcpPassword = 1 << 5,
-    cl_clusterTcpPort = 1 << 6,
-    cl_clusterTimeout = 1 << 7,
-    cl_clusterSkimmerSpotsEnable = 1 << 8,
-    cl_clusterTcpConnect = 1 << 9,
-    cl_clusterTcpDisconnect = 1 << 10,
-    cl_clusterUdpLifetimeEnable = 1 << 11,
-    cl_clusterUdpLifetime = 1 << 12,
-    cl_all = ~0
-};
 
 enum prefUDPItem {
     u_enabled = 1 << 0,
@@ -416,20 +397,6 @@ struct preferences {
     quint8 waterfallFormat;
 
 
-    // Cluster:
-    QList<clusterSettings> clusters;
-    bool clusterUdpEnable;
-    bool clusterTcpEnable;
-    int clusterUdpPort;
-    int clusterTcpPort = 7300;
-    int clusterTimeout; // spot lifetime in seconds for the active TCP server
-    bool clusterUdpLifetimeEnable = false;
-    int clusterUdpLifetime = 300; // seconds
-    int clusterSpotFadePercent = 50; // percent of spot lifetime before fading starts
-    bool clusterSkimmerSpotsEnable; // where is this used?
-    QString clusterTcpServerName;
-    QString clusterTcpUserName;
-    QString clusterTcpPassword;
 
     // CW Sender settings
     bool cwCutNumbers=false;

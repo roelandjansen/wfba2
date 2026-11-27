@@ -302,7 +302,7 @@ ApplicationWindow {
     }
 
     function showAudioProcessing() {
-        settingsStack.currentIndex = 11
+        settingsStack.currentIndex = 10
         showOnScreen()
     }
 
@@ -727,7 +727,7 @@ ApplicationWindow {
                 clip: true
 
                 Accessible.name: "Setting Category"
-                Accessible.description: "Select the settings category you wish to edit. Selection may also be performed with keyboard shortcuts: Shift F1 is Radio Access, Shift F2 is User Interface, Shift F3 is Radio Settings, Shift F4 is Radio Server, Shift F5 is External Control, Shift F6 is Controllers, Shift F7 is DX Cluster, Shift F8 is Shortcuts, Shift F9 is Experimental"
+                Accessible.description: "Select the settings category you wish to edit. Selection may also be performed with keyboard shortcuts: Shift F1 is Radio Access, Shift F2 is User Interface, Shift F3 is Radio Settings, Shift F4 is Radio Server, Shift F5 is External Control, Shift F6 is Controllers, Shift F8 is Shortcuts, Shift F9 is Experimental"
 
                 model: [
                     { title: qsTr("Radio Access") },
@@ -737,7 +737,6 @@ ApplicationWindow {
                     { title: qsTr("Radio Server") },
                     { title: qsTr("External Control") },
                     { title: qsTr("Controllers") },
-                    { title: qsTr("DX Cluster") },
                     { title: qsTr("Shortcuts") },
                     { title: qsTr("Macros") },
                     { title: qsTr("Experimental") }
@@ -2331,8 +2330,6 @@ ApplicationWindow {
                                     ColorRow { key: "Color.UnderlayFill"; label: qsTr("Underlay Fill") }
                                     ColorRow { key: "Color.UnderlayFillBot"; label: qsTr("Underlay Fill Bot") }
 
-                                    ColorRow { key: "Color.ClusterSpots"; label: qsTr("Cluster Spots") }
-                                    ColorRow { key: "Color.ClusterSpotLine"; label: qsTr("Cluster Spot Line"); tooltip: qsTr("Line from a cluster spot label down to its frequency") }
                                     ColorRow { key: "Color.ButtonOff"; label: qsTr("Button Off") }
                                     ColorRow { key: "Color.ButtonOn"; label: qsTr("Button On") }
                                     Item {}
@@ -3256,437 +3253,13 @@ ApplicationWindow {
                     }
                 }
                 // =========================
-                // Page 7: DX Cluster
-                // =========================
-                Item {
-                    id: clusterPage
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 10
-
-                        Label {
-                            text: qsTr("This page contains configuration for DX Cluster, either UDP style broadcast (from N1MM+/DXlog) or TCP connection to your favourite cluster")
-                            wrapMode: Text.WordWrap
-                        }
-
-                        GroupBox {
-                            id: clusterTcpGroup
-                            title: qsTr("Enable Cluster Connections (TCP)")
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            // Don't let the UDP section below squash the server table.
-                            Layout.minimumHeight: implicitHeight - root.rowH
-
-                            label: CheckBox {
-                                id: clusterTcpEnable
-                                text: qsTr("Enable Cluster Connections (TCP)")
-                                checked: optBool("Cluster.TcpEnabled", false)
-                                onClicked: {
-                                    if (!controller)
-                                        return
-                                    var row = root.currentRow >= 0 ? root.currentRow : root.clusterModel.defaultRow()
-                                    if (row >= 0)
-                                        controller.selectClusterRow(row)
-                                    controller.setOption("Cluster.TcpEnabled", checked)
-                                }
-                            }
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 12
-
-                                Item {
-                                    id: root
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    // The table is anchored inside this Item, so pass its size up.
-                                    implicitHeight: clusterTableColumn.implicitHeight
-                                    // Preferred shows 4 server rows; allow shrinking to 3.
-                                    Layout.minimumHeight: clusterTableColumn.implicitHeight - rowH
-                                    readonly property var clusterModel: controller ? controller.clusterModel : null
-                                    property int currentRow: -1
-
-                                    function selectRow(r) { root.currentRow = r }
-
-                                    // Column widths (easy to tweak)
-                                    readonly property int wServer: 220
-                                    readonly property int wPort: 90
-                                    readonly property int wUser: 130
-                                    readonly property int wPass: 130
-                                    readonly property int wTimeout: 140
-                                    readonly property int wDef: 70
-                                    readonly property int wStatus: 190
-                                    readonly property int rowH: 34
-                                    readonly property int pad: 6
-
-                                    ColumnLayout {
-                                        id: clusterTableColumn
-                                        anchors.fill: parent
-                                        spacing: 8
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-
-                                            Button {
-                                                text: qsTr("Add")
-                                                enabled: root.clusterModel !== null
-                                                onClicked: {
-                                                    root.clusterModel.addEntry("localhost", 7300, "", "", 60, false)
-                                                    root.currentRow = root.clusterModel.count() - 1
-                                                }
-                                            }
-                                            Button {
-                                                text: qsTr("Remove")
-                                                enabled: root.clusterModel !== null && root.currentRow >= 0
-                                                onClicked: {
-                                                    root.clusterModel.removeEntry(root.currentRow)
-                                                    root.currentRow = -1
-                                                }
-                                            }
-                                            Button {
-                                                text: qsTr("Connect")
-                                                enabled: root.clusterModel !== null && root.clusterModel.count() > 0
-                                                onClicked: {
-                                                    var row = root.currentRow >= 0 ? root.currentRow : root.clusterModel.defaultRow()
-                                                    if (row >= 0) {
-                                                        root.currentRow = row
-                                                        controller.selectClusterRow(row)
-                                                        MainController.connectCluster()
-                                                    }
-                                                }
-                                            }
-                                            Button {
-                                                text: qsTr("Disconnect")
-                                                onClicked: MainController.disconnectCluster()
-                                            }
-                                            Item { Layout.fillWidth: true }
-                                        }
-
-                                        // Header (DON'T use RowLayout here; use Row + fixed widths for predictability)
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            Layout.minimumHeight: root.rowH
-                                            height: root.rowH
-                                            color: "#111"
-                                            border.color: "#333"
-
-                                            Row {
-                                                anchors.fill: parent
-                                                anchors.leftMargin: root.pad
-                                                anchors.rightMargin: root.pad
-                                                spacing: root.pad
-
-                                                Label { width: root.wServer;  height: parent.height; verticalAlignment: Text.AlignVCenter; text: qsTr("Server");  font.bold: true; color: "white" }
-                                                Label { width: root.wPort;    height: parent.height; verticalAlignment: Text.AlignVCenter; text: qsTr("Port");    font.bold: true; color: "white" }
-                                                Label { width: root.wUser;    height: parent.height; verticalAlignment: Text.AlignVCenter; text: qsTr("User");    font.bold: true; color: "white" }
-                                                Label { width: root.wPass;    height: parent.height; verticalAlignment: Text.AlignVCenter; text: qsTr("Password");font.bold: true; color: "white" }
-                                                Label {
-                                                    width: root.wTimeout; height: parent.height; verticalAlignment: Text.AlignVCenter
-                                                    text: qsTr("Spot Lifetime (sec)"); font.bold: true; color: "white"
-                                                    HoverHandler { id: clusterLifetimeHeaderHover }
-                                                    FitToolTip {
-                                                        visible: clusterLifetimeHeaderHover.hovered
-                                                        text: qsTr("How many seconds a spot is displayed")
-                                                    }
-                                                }
-                                                Label {
-                                                    width: root.wDef; height: parent.height; verticalAlignment: Text.AlignVCenter
-                                                    text: qsTr("Activate"); font.bold: true; color: "white"
-                                                    HoverHandler { id: clusterActivateHeaderHover }
-                                                    FitToolTip {
-                                                        visible: clusterActivateHeaderHover.hovered
-                                                        text: qsTr("Check the one server you wish to connect to\nAll other servers listed are not connected to,\nbut are recorded here for your convenience")
-                                                    }
-                                                }
-                                                Label { width: root.wStatus;  height: parent.height; verticalAlignment: Text.AlignVCenter; text: qsTr("Status");  font.bold: true; color: "white" }
-                                            }
-                                        }
-
-                                        ScrollView {
-                                            Layout.fillWidth: true
-                                            Layout.fillHeight: true
-                                            // Always show a few servers; more scroll.
-                                            Layout.minimumHeight: root.rowH * 3
-                                            Layout.preferredHeight: root.rowH * 4
-                                            clip: true
-
-                                            // Critical for Qt5: give the content item a width
-                                            contentItem: ListView {
-                                                id: list
-                                                width: parent.width   // forces stable column layout
-                                                model: root.clusterModel
-                                                clip: true
-                                                boundsBehavior: Flickable.StopAtBounds
-
-                                                delegate: Rectangle {
-                                                    width: list.width
-                                                    height: root.rowH
-                                                    color: (index === root.currentRow) ? "#2a2a2a" : ((index % 2) ? "#1f1f1f" : "#171717")
-                                                    border.color: "#333"
-
-                                                    MouseArea {
-                                                        anchors.fill: parent
-                                                        onClicked: root.currentRow = index
-                                                    }
-
-                                                    Row {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: root.pad
-                                                        anchors.rightMargin: root.pad
-                                                        spacing: root.pad
-
-                                                        TextField {
-                                                            width: root.wServer
-                                                            height: parent.height - 6
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: model.server
-                                                            selectByMouse: true
-                                                            onPressed: root.currentRow = index
-                                                            onActiveFocusChanged: if (activeFocus) root.currentRow = index
-                                                            onTextEdited: root.clusterModel.setServer(index, text)
-                                                            onEditingFinished: root.clusterModel.setServer(index, text)
-                                                        }
-
-                                                        TextField {
-                                                            width: root.wPort
-                                                            height: parent.height - 6
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            inputMethodHints: Qt.ImhDigitsOnly
-                                                            validator: IntValidator { bottom: 1; top: 65535 }
-                                                            text: String(model.port)
-                                                            selectByMouse: true
-                                                            onPressed: root.currentRow = index
-                                                            onActiveFocusChanged: if (activeFocus) root.currentRow = index
-                                                            onTextEdited: if (acceptableInput) root.clusterModel.setPort(index, parseInt(text))
-                                                            onEditingFinished: root.clusterModel.setPort(index, parseInt(text))
-                                                        }
-
-                                                        TextField {
-                                                            width: root.wUser
-                                                            height: parent.height - 6
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: model.userName
-                                                            selectByMouse: true
-                                                            onPressed: root.currentRow = index
-                                                            onActiveFocusChanged: if (activeFocus) root.currentRow = index
-                                                            onTextEdited: root.clusterModel.setUserName(index, text)
-                                                            onEditingFinished: root.clusterModel.setUserName(index, text)
-                                                        }
-
-                                                        TextField {
-                                                            width: root.wPass
-                                                            height: parent.height - 6
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            echoMode: TextInput.Password
-                                                            text: model.password
-                                                            selectByMouse: true
-                                                            onPressed: root.currentRow = index
-                                                            onActiveFocusChanged: if (activeFocus) root.currentRow = index
-                                                            onTextEdited: root.clusterModel.setPassword(index, text)
-                                                            onEditingFinished: root.clusterModel.setPassword(index, text)
-                                                        }
-
-                                                        TextField {
-                                                            width: root.wTimeout
-                                                            height: parent.height - 6
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            inputMethodHints: Qt.ImhDigitsOnly
-                                                            validator: IntValidator { bottom: 10; top: 999 }
-                                                            text: String(model.timeout)
-                                                            selectByMouse: true
-                                                            onPressed: root.currentRow = index
-                                                            onActiveFocusChanged: if (activeFocus) root.currentRow = index
-                                                            onTextEdited: if (acceptableInput) root.clusterModel.setTimeout(index, parseInt(text))
-                                                            onEditingFinished: root.clusterModel.setTimeout(index, parseInt(text))
-                                                        }
-
-                                                        Item {
-                                                            width: root.wDef
-                                                            height: parent.height
-                                                            CheckBox {
-                                                                anchors.centerIn: parent
-                                                                checked: !!model.isdefault
-                                                                onToggled: root.clusterModel.setDefaultRow(index, checked)
-                                                                onPressed: root.currentRow = index
-                                                                onActiveFocusChanged: if (activeFocus) root.currentRow = index
-                                                            }
-                                                        }
-
-                                                        // Only the activated server is ever connected.
-                                                        Label {
-                                                            id: clusterStatusLabel
-                                                            width: root.wStatus
-                                                            height: parent.height
-                                                            verticalAlignment: Text.AlignVCenter
-                                                            elide: Text.ElideRight
-                                                            text: model.isdefault ? MainController.clusterStatusText : qsTr("Not connected")
-                                                            HoverHandler { id: clusterStatusHover }
-                                                            ToolTip.visible: clusterStatusHover.hovered && clusterStatusLabel.truncated
-                                                            ToolTip.text: text
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Item { Layout.fillWidth: true }
-                            }
-                        }
-
-                        GroupBox {
-                            id: clusterUdpGroup
-                            title: qsTr("Receive spots over UDP Broadcast")
-                            Layout.fillWidth: true
-
-                            label: CheckBox {
-                                    id: clusterUdpEnable
-                                    text: qsTr("Receive spots over UDP Broadcast")
-                                    checked: optBool("Cluster.UdpEnabled", false)
-                                    onClicked: if (controller) controller.setOption("Cluster.UdpEnabled", checked)
-                                    FitToolTip {
-                                        visible: clusterUdpEnable.hovered
-                                        text: qsTr("Receives spots over broadcasted UDP data\nFormat is XML using <spot>")
-                                    }
-                                }
-
-
-                            RowLayout {
-                                spacing: 8
-                                Label { text: qsTr("UDP Port") }
-                                TextField {
-                                    id: clusterUdpPortLineEdit
-                                    text: controller ? String(controller.options["Cluster.UdpPort"]) : ""
-                                    inputMethodHints: Qt.ImhDigitsOnly
-                                    validator: IntValidator { bottom: 1; top: 65535 }
-                                    Layout.preferredWidth: 120
-                                    onEditingFinished: commitIntegerOption("Cluster.UdpPort", clusterUdpPortLineEdit, 1, 65535)
-                                }
-                                CheckBox {
-                                    id: clusterUdpLifetimeEnable
-                                    Layout.leftMargin: 16
-                                    text: qsTr("UDP Spot Lifetime (sec)")
-                                    checked: optBool("Cluster.UdpLifetimeEnabled", false)
-                                    onClicked: if (controller) controller.setOption("Cluster.UdpLifetimeEnabled", checked)
-                                    FitToolTip {
-                                        id: clusterUdpLifetimeTip
-                                        visible: clusterUdpLifetimeEnable.hovered
-                                        text: qsTr("Expire spots received over UDP in this many seconds\nWhen unchecked, only the UDP packets may indicate a spot expiration")
-                                    }
-                                }
-                                SpinBox {
-                                    id: clusterUdpLifetimeSpin
-                                    from: 10
-                                    to: 999
-                                    value: controller ? (Number(controller.options["Cluster.UdpLifetime"]) || 300) : 300
-                                    editable: true
-                                    enabled: clusterUdpLifetimeEnable.checked
-                                    FitToolTip {
-                                        visible: clusterUdpLifetimeSpin.hovered
-                                        text: clusterUdpLifetimeTip.text
-                                    }
-                                    onValueModified: if (controller) controller.setOption("Cluster.UdpLifetime", value)
-                                }
-                                Item { Layout.fillWidth: true }
-                            }
-                        }
-
-                        ScrollView {
-                            id: clusterOutputScroll
-                            Layout.fillWidth: true
-                            // Don't size the layout from the wrapped text, or from
-                            // it to the text: either way loops on implicitWidth.
-                            Layout.preferredWidth: 200
-                            contentWidth: availableWidth
-                            Layout.preferredHeight: 160
-                            Layout.minimumHeight: 120
-                            Layout.maximumHeight: 180
-                            clip: true
-                            // Text wraps, so never scroll sideways. ScrollView sizes a
-                            // TextArea child itself.
-                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                            ScrollBar.vertical.policy: ScrollBar.AsNeeded
-
-                            TextArea {
-                                id: clusterOutputTextEdit
-                                text: MainController.clusterOutputText
-                                readOnly: true
-                                selectByMouse: true
-                                wrapMode: TextArea.Wrap
-                                persistentSelection: true
-                                font.family: "monospace"
-                                background: Rectangle {
-                                    color: palette.base
-                                    border.color: palette.mid
-                                }
-                            }
-                        }
-
-                        Connections {
-                            target: MainController
-                            function onClusterOutputTextChanged() {
-                                clusterOutputTextEdit.cursorPosition = clusterOutputTextEdit.text.length
-                            }
-                        }
-
-                        RowLayout {
-                            spacing: 8
-                            CheckBox {
-                                id: clusterSkimmerSpotsEnable
-                                text: qsTr("Show Skimmer Spots")
-                                checked: optBool("Cluster.SkimmerSpotsEnable", false)
-                                onClicked: if (controller) controller.setOption("Cluster.SkimmerSpotsEnable", checked)
-                                FitToolTip {
-                                    visible: clusterSkimmerSpotsEnable.hovered
-                                    text: qsTr("Ask the cluster server to also send CW Skimmer and Reverse Beacon Network spots\n(sends set/skimmer). Not every cluster server supports this.")
-                                }
-                            }
-                            Button {
-                                text: qsTr("Clear Output")
-                                onClicked: MainController.clearClusterOutput()
-                            }
-                            Label {
-                                Layout.leftMargin: 16
-                                text: qsTr("Spots begin to fade at this percent lifetime")
-                                HoverHandler { id: clusterFadeLabelHover }
-                                FitToolTip {
-                                    visible: clusterFadeLabelHover.hovered
-                                    text: clusterSpotFadeTip.text
-                                }
-                            }
-                            SpinBox {
-                                id: clusterSpotFadeSpin
-                                from: 0
-                                to: 100
-                                value: controller && controller.options["Cluster.SpotFadePercent"] !== undefined ? Number(controller.options["Cluster.SpotFadePercent"]) : 50
-                                editable: true
-                                textFromValue: function(value, locale) { return value + "%" }
-                                valueFromText: function(text, locale) { var v = parseInt(text); return isNaN(v) ? clusterSpotFadeSpin.value : v }
-                                validator: RegularExpressionValidator { regularExpression: /\s*\d{1,3}\s*%?\s*/ }
-                                FitToolTip {
-                                    id: clusterSpotFadeTip
-                                    visible: clusterSpotFadeSpin.hovered
-                                    text: qsTr("Spots begin to linearly fade out at this percent of total spot lifetime\nZero percent = begin to fade over entire lifetime\nFifty percent = begin to fade when half way to expiration\nNinety percent = begin to fade when just ten percent life left")
-                                }
-                                onValueModified: if (controller) controller.setOption("Cluster.SpotFadePercent", value)
-                            }
-                            Item { Layout.fillWidth: true }
-                        }
-                    }
-                }
-
-                // =========================
-                // Page 8: Shortcuts
+                // Page 7: Shortcuts
                 // =========================
                 Loader {
                     id: shortcutsPageLoader
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    active: settingsStack.currentIndex === 8
+                    active: settingsStack.currentIndex === 7
                     sourceComponent: shortcutsPageComponent
                 }
 
@@ -3890,13 +3463,13 @@ ApplicationWindow {
                 }
 
                 // =========================
-                // Page 9: Macros
+                // Page 8: Macros
                 // =========================
                 Loader {
                     id: macrosPageLoader
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    active: settingsStack.currentIndex === 9
+                    active: settingsStack.currentIndex === 8
                     sourceComponent: macrosPageComponent
                 }
 
@@ -4021,7 +3594,7 @@ ApplicationWindow {
                 }
 
                 // =========================
-                // Page 10: Experimental
+                // Page 9: Experimental
                 // =========================
                 ScrollView {
                     id: experimental
@@ -4063,7 +3636,7 @@ ApplicationWindow {
                 }
 
                 // =========================
-                // Page 11: Audio Processing
+                // Page 10: Audio Processing
                 // =========================
                 ScrollView {
                     id: audioProcessing
@@ -4426,7 +3999,6 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+F4"; onActivated: settingsStack.currentIndex = 4 }
     Shortcut { sequence: "Shift+F5"; onActivated: settingsStack.currentIndex = 5 }
     Shortcut { sequence: "Shift+F6"; onActivated: settingsStack.currentIndex = 6 }
-    Shortcut { sequence: "Shift+F7"; onActivated: settingsStack.currentIndex = 7 }
-    Shortcut { sequence: "Shift+F8"; onActivated: settingsStack.currentIndex = 8 }
-    Shortcut { sequence: "Shift+F9"; onActivated: settingsStack.currentIndex = 10 }
+    Shortcut { sequence: "Shift+F8"; onActivated: settingsStack.currentIndex = 7 }
+    Shortcut { sequence: "Shift+F9"; onActivated: settingsStack.currentIndex = 9 }
 }

@@ -99,8 +99,6 @@ struct colorPrefsType{
     QColor meterLowText;
 
     // Assorted
-    QColor clusterSpots;
-    QColor clusterSpotLine;
     QColor buttonOff;
     QColor buttonOn;
 

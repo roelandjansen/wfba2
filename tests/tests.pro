@@ -34,7 +34,6 @@ SOURCES += \
     $$PWD/tst_main.cpp \
     $$PWD/tst_audiorouting.cpp \
     $$PWD/tst_cachingqueue.cpp \
-    $$PWD/tst_cluster.cpp \
     $$PWD/tst_controllercontroller.cpp \
     $$PWD/tst_icomscopeframeassembler.cpp \
     $$PWD/tst_icomudpbase.cpp \
@@ -48,7 +47,6 @@ SOURCES += \
     $$PWD/tst_txaudiopacer.cpp \
     $$PWD/tst_yaesuvalues.cpp \
     $$PWD/../src/audio/txaudiopacer.cpp \
-    $$PWD/../src/cluster.cpp \
     $$PWD/../src/ControllerController.cpp \
     $$PWD/../src/audiorouting.cpp \
     $$PWD/../src/radio/icomscopeframeassembler.cpp \
@@ -61,7 +59,6 @@ SOURCES += \
     $$PWD/../src/radio/yaesuvalues.cpp
 
 HEADERS += \
-    $$PWD/../include/cluster.h \
     $$PWD/../include/ControllerController.h \
     $$PWD/../include/audiorouting.h \
     $$PWD/../include/icomscopeframeassembler.h \

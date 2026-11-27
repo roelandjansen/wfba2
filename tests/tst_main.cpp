@@ -4,7 +4,6 @@
 int runControllerControllerTests(int argc, char **argv);
 int runAudioRoutingTests(int argc, char **argv);
 int runCachingQueueTests(int argc, char **argv);
-int runClusterTests(int argc, char **argv);
 int runIcomScopeFrameAssemblerTests(int argc, char **argv);
 int runIcomUdpBaseTests(int argc, char **argv);
 int runLanCodecsTests(int argc, char **argv);
@@ -25,7 +24,6 @@ int main(int argc, char **argv)
     status |= runAudioRoutingTests(argc, argv);
     status |= runCachingQueueTests(argc, argv);
     status |= runControllerControllerTests(argc, argv);
-    status |= runClusterTests(argc, argv);
     status |= runIcomScopeFrameAssemblerTests(argc, argv);
     status |= runIcomUdpBaseTests(argc, argv);
     status |= runLanCodecsTests(argc, argv);

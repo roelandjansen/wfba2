@@ -288,10 +288,8 @@ SOURCES += \
     src/audio/speexdspmini/src/kiss_fftr.c \
     src/audiorouting.cpp \
     src/cachingqueue.cpp \
-    src/cluster.cpp \
     src/commhandler.cpp \
     src/audio/cwsidetonegenerator.cpp \
-    src/database.cpp \
     src/freqctrlquick.cpp \
     src/freqmemory.cpp \
     src/ft4222handler.cpp \
@@ -370,11 +368,9 @@ HEADERS  += \
     include/audiotaper.h \
     include/bytering.h \
     include/cachingqueue.h \
-    include/cluster.h \
     include/colorprefs.h \
     include/commhandler.h \
     include/cwsidetonegenerator.h \
-    include/database.h \
     include/freqmemory.h \
     include/ft4222handler.h \
     include/icomcommander.h \
