@@ -60,11 +60,18 @@ void LanCodecsTest::sanitizeReplacesUnsupported()
     QCOMPARE(rx, lanCodecDefault);
     QCOMPARE(tx, lanCodecDefault);
 
+    // Icom lists only its own codecs: wfview server codecs fall back to the default.
     rx = lanCodecOpus2ch;
     tx = lanCodecAdpcm1ch;
+    QVERIFY(lanSanitizeCodecs(manufIcom, &rx, &tx));
+    QCOMPARE(rx, lanCodecDefault);
+    QCOMPARE(tx, lanCodecDefault);
+
+    rx = lanCodecPcm8Bit2ch;
+    tx = lanCodecULaw1ch;
     QVERIFY(!lanSanitizeCodecs(manufIcom, &rx, &tx));
-    QCOMPARE(rx, lanCodecOpus2ch);
-    QCOMPARE(tx, lanCodecAdpcm1ch);
+    QCOMPARE(rx, lanCodecPcm8Bit2ch);
+    QCOMPARE(tx, lanCodecULaw1ch);
 }
 
 void LanCodecsTest::sanitizeKenwoodTxFollowsRx()

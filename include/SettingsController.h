@@ -22,7 +22,6 @@
 
 #include "audioconverter.h"
 #include "rigidentities.h"
-#include "rigserver.h"
 #include "wfviewtypes.h"
 #include "prefs.h" // So we can get all of the enums
 #include "colorprefs.h"
@@ -93,285 +92,6 @@ private:
 };
 
 
-class ServerUsersModel : public QAbstractTableModel
-{
-    Q_OBJECT
-
-public:
-    enum Column {
-        Username = 0,
-        Password,
-        UserType,
-        Status,
-        ColumnCount
-    };
-    Q_ENUM(Column)
-
-    enum Roles {
-        UsernameRole = Qt::UserRole + 1,
-        PasswordRole,
-        UserTypeRole,
-        UserTypeNameRole,
-        UserStatusRole,
-        UserStatusNameRole,
-        HasSavedPasswordRole
-    };
-    Q_ENUM(Roles)
-
-    // Since the radio server last started.
-    enum UserStatus {
-        NeverSeen = 0,
-        LoggedIn,
-        LoggedOut
-    };
-    Q_ENUM(UserStatus)
-
-    explicit ServerUsersModel(QObject *parent = nullptr)
-        : QAbstractTableModel(parent) {}
-
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override
-    {
-        return parent.isValid() ? 0 : items.count();
-    }
-
-    int columnCount(const QModelIndex &parent = QModelIndex()) const override
-    {
-        Q_UNUSED(parent)
-        return ColumnCount;
-    }
-
-    QHash<int, QByteArray> roleNames() const override
-    {
-        return {
-            { UsernameRole, "username" },
-            { PasswordRole, "password" },
-            { UserTypeRole, "userType" },
-            { UserTypeNameRole, "userTypeName" },
-            { UserStatusRole, "userStatus" },
-            { UserStatusNameRole, "userStatusName" },
-            { HasSavedPasswordRole, "hasSavedPassword" }
-        };
-    }
-
-    QVariant data(const QModelIndex &index, int role) const override
-    {
-        if (!index.isValid() || index.row() < 0 || index.row() >= items.count())
-            return {};
-
-        const SERVERUSER &user = items.at(index.row());
-        switch (role) {
-        case UsernameRole: return user.username;
-        case PasswordRole: return displayedPassword(index.row());
-        case UserTypeRole: return user.userType;
-        case UserTypeNameRole: return userTypeName(user.userType);
-        case UserStatusRole: return userStatus(user.username);
-        case UserStatusNameRole: return userStatusName(userStatus(user.username));
-        case HasSavedPasswordRole: return !plainPassword.at(index.row()) && !user.password.isEmpty();
-        default: break;
-        }
-
-        if (role == Qt::DisplayRole || role == Qt::EditRole) {
-            switch (index.column()) {
-            case Username: return user.username;
-            case Password: return displayedPassword(index.row());
-            case UserType: return user.userType;
-            case Status: return userStatusName(userStatus(user.username));
-            default: return {};
-            }
-        }
-
-        return {};
-    }
-
-    bool setData(const QModelIndex &index, const QVariant &value, int role) override
-    {
-        if (!index.isValid() || index.row() < 0 || index.row() >= items.count())
-            return false;
-
-        SERVERUSER &user = items[index.row()];
-        bool changed = false;
-        switch (role) {
-        case UsernameRole: {
-            const QString v = value.toString();
-            if (user.username != v) {
-                user.username = v;
-                changed = true;
-            }
-            break;
-        }
-        case PasswordRole: {
-            // Any new password replaces the stored (encoded) one.
-            const QString v = value.toString();
-            if (!plainPassword.at(index.row()) || user.password != v) {
-                user.password = v;
-                plainPassword[index.row()] = true;
-                changed = true;
-            }
-            break;
-        }
-        case UserTypeRole: {
-            const quint8 v = static_cast<quint8>(value.toUInt());
-            if (user.userType != v) {
-                user.userType = v;
-                changed = true;
-            }
-            break;
-        }
-        default:
-            return false;
-        }
-
-        if (changed) {
-            emit dataChanged(this->index(index.row(), 0),
-                             this->index(index.row(), ColumnCount - 1),
-                             { role, Qt::DisplayRole, Qt::EditRole, UserTypeNameRole,
-                               UserStatusRole, UserStatusNameRole, HasSavedPasswordRole });
-            emit modified();
-        }
-        return changed;
-    }
-
-    Qt::ItemFlags flags(const QModelIndex &index) const override
-    {
-        return index.isValid() ? Qt::ItemIsSelectable | Qt::ItemIsEnabled | Qt::ItemIsEditable
-                               : Qt::NoItemFlags;
-    }
-
-    Q_INVOKABLE bool setRoleValue(int row, int role, const QVariant &value)
-    {
-        if (row < 0 || row >= items.count())
-            return false;
-
-        int col = Username;
-        switch (role) {
-        case UsernameRole: col = Username; break;
-        case PasswordRole: col = Password; break;
-        case UserTypeRole: col = UserType; break;
-        default: return false;
-        }
-
-        return setData(index(row, col), value, role);
-    }
-
-    // QML cannot read this model's role enums through an instance, so the
-    // table edits through these named setters instead of setRoleValue().
-    Q_INVOKABLE bool setUsername(int row, const QString &value)
-    {
-        return setData(index(row, Username), value, UsernameRole);
-    }
-
-    Q_INVOKABLE bool setPassword(int row, const QString &value)
-    {
-        return setData(index(row, Password), value, PasswordRole);
-    }
-
-    Q_INVOKABLE bool setUserType(int row, int value)
-    {
-        return setData(index(row, UserType), value, UserTypeRole);
-    }
-
-    Q_INVOKABLE void addEntry(const QString &username = {}, const QString &password = {}, int userType = 1)
-    {
-        const int row = items.count();
-        beginInsertRows(QModelIndex(), row, row);
-        SERVERUSER user;
-        user.username = username;
-        user.password = password;
-        user.userType = static_cast<quint8>(userType);
-        items.append(user);
-        plainPassword.append(true);
-        endInsertRows();
-        emit modified();
-    }
-
-    Q_INVOKABLE void removeEntry(int row)
-    {
-        if (row < 0 || row >= items.count())
-            return;
-
-        beginRemoveRows(QModelIndex(), row, row);
-        items.removeAt(row);
-        plainPassword.removeAt(row);
-        endRemoveRows();
-        emit modified();
-    }
-
-    Q_INVOKABLE QString userTypeName(int userType) const
-    {
-        switch (userType) {
-        case serverUserAdmin: return tr("Admin User");
-        case serverUserNormal: return tr("Normal User");
-        case serverUserNoTx: return tr("Normal with no TX");
-        case serverUserDisabled: return tr("Disabled");
-        default: return tr("Unknown");
-        }
-    }
-
-    Q_INVOKABLE QString userStatusName(int status) const
-    {
-        switch (status) {
-        case LoggedIn: return tr("Logged in");
-        case LoggedOut: return tr("Logged out");
-        case NeverSeen:
-        default: return tr("Never seen");
-        }
-    }
-
-    UserStatus userStatus(const QString &username) const
-    {
-        return statuses.value(username, NeverSeen);
-    }
-
-    // Users missing from the map have not been seen since the server started.
-    void setUserStatuses(const QHash<QString, UserStatus> &map)
-    {
-        if (statuses == map)
-            return;
-        statuses = map;
-        if (!items.isEmpty())
-            emit dataChanged(index(0, 0), index(items.count() - 1, ColumnCount - 1),
-                             { Qt::DisplayRole, UserStatusRole, UserStatusNameRole });
-    }
-
-    // Passwords in the list are expected to be encoded already, as stored.
-    void setFromList(const QList<SERVERUSER> &list)
-    {
-        beginResetModel();
-        items = list;
-        plainPassword = QVector<bool>(items.count(), false);
-        endResetModel();
-    }
-
-    // Users with every password encoded, as the servers and settings file want.
-    QList<SERVERUSER> toList() const
-    {
-        QList<SERVERUSER> out = items;
-        for (int i = 0; i < out.count(); ++i) {
-            if (plainPassword.at(i) && !out[i].password.isEmpty()) {
-                QByteArray encoded;
-                passcode(out[i].password, encoded);
-                out[i].password = QString::fromLatin1(encoded);
-            }
-        }
-        return out;
-    }
-
-signals:
-    void modified();
-
-private:
-    // A stored password is never shown, since it is only the encoded form.
-    QString displayedPassword(int row) const
-    {
-        return plainPassword.at(row) ? items.at(row).password : QString();
-    }
-
-    QList<SERVERUSER> items;
-    // True where the password was typed this session and is not yet encoded.
-    QVector<bool> plainPassword;
-    QHash<QString, UserStatus> statuses;
-};
-
 
 
 // Result of checking the configured radio serial port before connecting.
@@ -409,7 +129,6 @@ class SettingsController : public QObject {
     Q_PROPERTY(int macroMaxSteps READ macroMaxStepCount CONSTANT)
     Q_PROPERTY(int macroMaxNameLength READ macroMaxNameChars CONSTANT)
 
-    Q_PROPERTY(ServerUsersModel* serverUsersModel READ serverUsersModel CONSTANT)
     Q_PROPERTY(ControllerController* controllerController READ controllerController CONSTANT)
 
 public:
@@ -443,11 +162,9 @@ public:
     udpPreferences* getUdpPrefs() { return &udpPrefs;}
     QString settingsFileName() const { return settings ? settings->fileName() : QString(); }
     QSettings::Format settingsFormat() const { return settings ? settings->format() : QSettings::IniFormat; }
-    SERVERCONFIG* getServerConfig() { return &serverConfig;}
     colorPrefsType getCurrentColorPreset() {return colorPreset[prefs.currentColorPresetNumber];}
     audioDevices* getAudioDevices() {return audioDev.get();}
 
-    ServerUsersModel* serverUsersModel() const { return m_serverUsersModel.get(); }
     ControllerController* controllerController() const { return m_controllerController; }
     QAbstractListModel* shortcutsModel() const { return m_shortcutsModel.get(); }
     QAbstractListModel* shortcutAppCommandModel() const { return m_shortcutAppCommandModel.get(); }
@@ -490,9 +207,8 @@ public:
     Q_INVOKABLE void updateMacro(int id, const QString& name, bool showButton, const QVariantList& steps);
     Q_INVOKABLE void setMacroShowButton(int id, bool show);
     Q_INVOKABLE QString sanitizeMacroName(const QString& name) const;
-    Q_INVOKABLE QVariantList serverListenAddressOptions() const;
     // LAN audio codec menu entries for a manufacturer: {text, value, separator}.
-    // The OEM codecs come first, then a separator and the wfview server codecs.
+    // The codecs the radio itself offers.
     Q_INVOKABLE QVariantList lanCodecOptions(int manufacturer, bool tx) const;
     Q_INVOKABLE void saveLocalAFGain(int gain);
     Q_INVOKABLE QVariantMap restoredMainWindowGeometry() const;
@@ -510,7 +226,6 @@ public:
     Q_DECLARE_FLAGS(prefCtItems, prefCtItem)
     Q_DECLARE_FLAGS(prefLanItems, prefLanItem)
     Q_DECLARE_FLAGS(prefUDPItems, prefUDPItem)
-    Q_DECLARE_FLAGS(prefServerItems, prefServerItem)
 
     Q_FLAGS(prefIfItems)
     Q_FLAGS(prefRsItems)
@@ -518,7 +233,6 @@ public:
     Q_FLAGS(prefCtItems)
     Q_FLAGS(prefLanItems)
     Q_FLAGS(prefUDPItems)
-    Q_FLAGS(prefServerItems)
 
 signals:
     void ifChanged(prefIfItems items);
@@ -528,7 +242,6 @@ signals:
     void ctChanged(prefCtItems items);
     void lanChanged(prefLanItems items);
     void udpChanged(prefUDPItems items);
-    void serverChanged(prefServerItems items);
     void audioProcChanged();
 
     void optionChanged(const QString& key, const QVariant& value);
@@ -582,11 +295,9 @@ private:
     preferences defPrefs;
     udpPreferences udpDefPrefs;
 
-    SERVERCONFIG serverConfig;
 
     std::unique_ptr<QSettings> settings;
     std::unique_ptr<audioDevices> audioDev;
-    std::unique_ptr<ServerUsersModel> m_serverUsersModel;
     std::unique_ptr<ShortcutSettingsModel> m_shortcutsModel;
     std::unique_ptr<ShortcutOptionModel> m_shortcutAppCommandModel;
     std::unique_ptr<ShortcutOptionModel> m_shortcutRadioCommandModel;
@@ -619,6 +330,5 @@ Q_DECLARE_OPERATORS_FOR_FLAGS(SettingsController::prefRaItems)
 Q_DECLARE_OPERATORS_FOR_FLAGS(SettingsController::prefCtItems)
 Q_DECLARE_OPERATORS_FOR_FLAGS(SettingsController::prefLanItems)
 Q_DECLARE_OPERATORS_FOR_FLAGS(SettingsController::prefUDPItems)
-Q_DECLARE_OPERATORS_FOR_FLAGS(SettingsController::prefServerItems)
 
 #endif // SETTINGSCONTROLLER_H

@@ -184,9 +184,7 @@ ApplicationWindow {
     }
 
     // LAN audio codec selector. SettingsController::lanCodecOptions() lists
-    // the manufacturer's own codecs, a separator, then the codecs only a
-    // wfview server offers. The separator cannot be chosen; stepping onto it
-    // with the keyboard moves on to the next codec.
+    // the codecs the radio itself offers.
     component CodecComboBox : ComboBox {
         id: codecCombo
 
@@ -206,36 +204,17 @@ ApplicationWindow {
         model: controller ? controller.lanCodecOptions(manufacturer, tx) : []
         currentIndex: boundIndex()
 
-        delegate: ItemDelegate {
-            required property var modelData
-            required property int index
-
-            width: ListView.view ? ListView.view.width : implicitWidth
-            text: modelData.text
-            enabled: !modelData.separator
-            font.italic: modelData.separator
-            highlighted: codecCombo.highlightedIndex === index
-        }
-
         onActivated: function(index) {
             if (!controller)
                 return
 
-            let target = index
-            const entry = model[index]
-            if (entry && entry.separator) {
-                const previous = boundIndex()
-                target = index + (index > previous ? 1 : -1)
-                if (target < 0 || target >= count)
-                    target = previous
-            }
-            if (target >= 0)
-                controller.setOption(optionKey, valueAt(target))
+            if (index >= 0)
+                controller.setOption(optionKey, valueAt(index))
             currentIndex = Qt.binding(boundIndex)
         }
 
         ToolTip.visible: hovered && !popup.visible
-        ToolTip.text: qsTr("Select the codec for the TX/RX audio here. If you're running your own server with wfview, there are some additional selections below.")
+        ToolTip.text: qsTr("Select the codec for the TX/RX audio here.")
     }
 
     // Model for the serial port ComboBox, built like audioDeviceModel(). A
@@ -302,7 +281,7 @@ ApplicationWindow {
     }
 
     function showAudioProcessing() {
-        settingsStack.currentIndex = 10
+        settingsStack.currentIndex = 9
         showOnScreen()
     }
 
@@ -727,14 +706,13 @@ ApplicationWindow {
                 clip: true
 
                 Accessible.name: "Setting Category"
-                Accessible.description: "Select the settings category you wish to edit. Selection may also be performed with keyboard shortcuts: Shift F1 is Radio Access, Shift F2 is User Interface, Shift F3 is Radio Settings, Shift F4 is Radio Server, Shift F5 is External Control, Shift F6 is Controllers, Shift F8 is Shortcuts, Shift F9 is Experimental"
+                Accessible.description: "Select the settings category you wish to edit. Selection may also be performed with keyboard shortcuts: Shift F1 is Radio Access, Shift F2 is User Interface, Shift F3 is Radio Settings, Shift F5 is External Control, Shift F6 is Controllers, Shift F8 is Shortcuts, Shift F9 is Experimental"
 
                 model: [
                     { title: qsTr("Radio Access") },
                     { title: qsTr("User Interface") },
                     { title: qsTr("UI Colors") },
                     { title: qsTr("Radio Settings") },
-                    { title: qsTr("Radio Server") },
                     { title: qsTr("External Control") },
                     { title: qsTr("Controllers") },
                     { title: qsTr("Shortcuts") },
@@ -1021,7 +999,6 @@ ApplicationWindow {
                                     width: parent.width
                                     horizontalAlignment: Text.AlignLeft
                                     text: qsTr("Local audio controls apply to network and USB audio paths. ") +
-                                          qsTr("If you're running your own radio server, see the  \"Radio Server\" page.\n\n") +
                                           qsTr("ONLY use Manual CI-V when Transceive mode is not supported (older radios).\n\n") +
                                           qsTr("You MUST disconnect from the radio before making any changes, ") +
                                           qsTr("using the Connect/Disconnect button below.")
@@ -2640,380 +2617,7 @@ ApplicationWindow {
                 }
 
                 // =========================
-                // Page 4: Radio Server
-                // =========================
-                Item {
-                    id: radioServer
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 10
-
-                        RowLayout {
-                            spacing: 12
-                            CheckBox {
-                                id: serverEnableCheckbox
-                                text: qsTr("Enable")
-                                checked: optBool("Server.Enabled", false)
-                                onClicked: if (controller) controller.setOption("Server.Enabled", checked)
-                            }
-                            Item { Layout.preferredWidth: 20 }
-                            CheckBox {
-                                id: serverDisableUIChk
-                                text: qsTr("Disable local user controls when in use (restart required)")
-                                checked: optBool("Server.DisableUI", false)
-                                onClicked: if (controller) controller.setOption("Server.DisableUI", checked)
-                            }
-                            Item { Layout.preferredWidth: 20 }
-                            CheckBox {
-                                id: serverSuppressSerialWarningsChk
-                                text: qsTr("Suppress serial port warnings")
-                                enabled: optBool("Server.Enabled", false)
-                                checked: optBool("Server.SuppressSerialWarnings", false)
-                                onClicked: if (controller) controller.setOption("Server.SuppressSerialWarnings", checked)
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("While the server is enabled, do not show a warning when the radio's serial port cannot be opened. "
-                                                   + "wfview keeps retrying the port, for headless or unattended servers.")
-                            }
-                            Item { Layout.fillWidth: true }
-                        }
-
-                        GroupBox {
-                            id: serverSetupGroup
-                            title: qsTr("Server Setup")
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            ColumnLayout {
-                                spacing: 10
-
-                                // ports row
-                                RowLayout {
-                                    spacing: 8
-
-                                    Label { id: serverControlPortLabel; text: qsTr("Control Port") }
-                                    TextField {
-                                        id: serverControlPortText
-                                        text: controller ? String(controller.options["Server.ControlPort"]) : "50001"
-                                        Layout.preferredWidth: 90
-                                        inputMethodHints: Qt.ImhDigitsOnly
-                                        validator: IntValidator { bottom: 1; top: 65535 }
-                                        onEditingFinished: commitIntegerOption("Server.ControlPort", serverControlPortText, 1, 65535)
-                                    }
-
-                                    Label {
-                                        id: serverCATPortLabel
-                                        text: manufacturerCombo.currentValue === 0 ? qsTr("CI-V Port") : qsTr("CAT Port")
-                                        visible: manufacturerCombo.currentValue !== 1
-                                    }
-                                    TextField {
-                                        id: serverCivPortText
-                                        visible: manufacturerCombo.currentValue !== 1
-                                        text: controller ? String(controller.options["Server.CivPort"]) : "50002"
-                                        Layout.preferredWidth: 90
-                                        inputMethodHints: Qt.ImhDigitsOnly
-                                        validator: IntValidator { bottom: 1; top: 65535 }
-                                        onEditingFinished: commitIntegerOption("Server.CivPort", serverCivPortText, 1, 65535)
-                                    }
-
-                                    Label { id: serverAudioPortLabel; text: qsTr("Audio Port") }
-                                    TextField {
-                                        id: serverAudioPortText
-                                        text: controller ? String(controller.options["Server.AudioPort"]) : "50003"
-                                        Layout.preferredWidth: 90
-                                        inputMethodHints: Qt.ImhDigitsOnly
-                                        validator: IntValidator { bottom: 1; top: 65535 }
-                                        onEditingFinished: commitIntegerOption("Server.AudioPort", serverAudioPortText, 1, 65535)
-                                    }
-
-                                    Label {
-                                        id: serverScopePortLabel
-                                        text: qsTr("Scope Port")
-                                        visible: manufacturerCombo.currentValue === 2
-                                    }
-                                    TextField {
-                                        id: serverScopePortText
-                                        visible: manufacturerCombo.currentValue === 2
-                                        text: controller ? String(controller.options["Server.ScopePort"]) : "50004"
-                                        Layout.preferredWidth: 90
-                                        inputMethodHints: Qt.ImhDigitsOnly
-                                        validator: IntValidator { bottom: 1; top: 65535 }
-                                        onEditingFinished: commitIntegerOption("Server.ScopePort", serverScopePortText, 1, 65535)
-                                    }
-
-                                    Item { Layout.fillWidth: true }
-                                }
-
-                                RowLayout {
-                                    spacing: 8
-
-                                    Label { text: qsTr("Listen Interface") }
-                                    ComboBox {
-                                        id: serverListenAddressCombo
-                                        model: controller ? controller.serverListenAddressOptions() : []
-                                        textRole: "text"
-                                        valueRole: "value"
-                                        currentIndex: controller ? indexFromValue(serverListenAddressCombo, controller.options["Server.ListenAddress"]) : -1
-                                        enabled: window.connStatus !== 2
-                                        Layout.preferredWidth: 340
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: qsTr("Select the interface used by the built-in UDP server.")
-                                        onActivated: if (controller) controller.setOption("Server.ListenAddress", currentValue)
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Automatic prefers a non-loopback IPv4 address, then falls back to IPv6.")
-                                        wrapMode: Text.WordWrap
-                                    }
-                                }
-
-                                // server audio routing row
-                                RowLayout {
-                                    spacing: 8
-                                    Label { text: qsTr("RX Audio Input") }
-                                    ComboBox {
-                                        id: serverRXAudioInputCombo
-                                        readonly property var spec: controller ? controller.uiSpecs["audioInputs"] : null
-                                        model: audioDeviceModel(spec, controller ? controller.options["Server.AudioInput"] : "")
-                                        textRole: spec ? spec["textRole"] : "text"
-                                        valueRole: spec ? spec["valueRole"] : "value"
-                                        currentIndex: controller ? indexFromValue(serverRXAudioInputCombo, controller.options["Server.AudioInput"]) : -1
-                                        enabled: window.connStatus !== 2
-                                        Layout.preferredWidth: 160
-                                        onActivated: selectDeviceOption(serverRXAudioInputCombo, "Server.AudioInput")
-                                    }
-                                    Label { text: qsTr("TX Audio Output") }
-                                    ComboBox {
-                                        id: serverTXAudioOutputCombo
-                                        readonly property var spec: controller ? controller.uiSpecs["audioOutputs"] : null
-                                        model: audioDeviceModel(spec, controller ? controller.options["Server.AudioOutput"] : "")
-                                        textRole: spec ? spec["textRole"] : "text"
-                                        valueRole: spec ? spec["valueRole"] : "value"
-                                        currentIndex: controller ? indexFromValue(serverTXAudioOutputCombo, controller.options["Server.AudioOutput"]) : -1
-                                        enabled: window.connStatus !== 2
-                                        Layout.preferredWidth: 160
-                                        onActivated: selectDeviceOption(serverTXAudioOutputCombo, "Server.AudioOutput")
-                                    }
-                                    Item { width: 20 }
-                                    Label { text: qsTr("Audio System") }
-                                    ComboBox {
-                                        id: audioSystemServerCombo
-                                        model: [
-                                            { text: qsTr("Qt Audio"), value: 0 },
-                                            { text: qsTr("PortAudio"), value: 1 },
-                                            { text: qsTr("RT Audio"), value: 2 }
-                                        ]
-                                        textRole: "text"
-                                        valueRole: "value"
-                                        currentIndex: controller ? indexFromValue(audioSystemServerCombo, controller.options["Radio.AudioSystem"]) : -1
-                                        enabled: window.connStatus !== 2
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: qsTr("Server uses the global audio system setting.")
-                                        onActivated: if (controller) controller.setOption("Radio.AudioSystem", currentValue)
-                                    }
-                                    Item { Layout.fillWidth: true }
-                                }
-
-                                // users table
-                                GroupBox {
-                                    title: qsTr("Users")
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 260
-
-                                    Item {
-                                        id: serverUsersRoot
-                                        anchors.fill: parent
-                                        readonly property var usersModel: controller ? controller.serverUsersModel : null
-                                        property int currentRow: -1
-                                        readonly property int wUser: 180
-                                        readonly property int wPass: 180
-                                        readonly property int wType: 180
-                                        readonly property int wStatus: 120
-                                        readonly property int rowH: 34
-                                        readonly property int pad: 6
-
-                                        ColumnLayout {
-                                            anchors.fill: parent
-                                            spacing: 8
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Button {
-                                                    text: qsTr("Add")
-                                                    enabled: serverUsersRoot.usersModel !== null
-                                                    onClicked: serverUsersRoot.usersModel.addEntry("", "", 1)
-                                                }
-                                                Button {
-                                                    text: qsTr("Remove")
-                                                    enabled: serverUsersRoot.usersModel !== null && serverUsersRoot.currentRow >= 0
-                                                    onClicked: {
-                                                        serverUsersRoot.usersModel.removeEntry(serverUsersRoot.currentRow)
-                                                        serverUsersRoot.currentRow = -1
-                                                    }
-                                                }
-                                                Item { Layout.fillWidth: true }
-                                            }
-
-                                            Rectangle {
-                                                Layout.fillWidth: true
-                                                height: serverUsersRoot.rowH
-                                                color: palette.mid
-                                                border.color: palette.dark
-
-                                                Row {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: serverUsersRoot.pad
-                                                    anchors.rightMargin: serverUsersRoot.pad
-                                                    spacing: serverUsersRoot.pad
-
-                                                    Label { width: serverUsersRoot.wUser; height: parent.height; verticalAlignment: Text.AlignVCenter; text: qsTr("Username"); font.bold: true }
-                                                    Label { width: serverUsersRoot.wPass; height: parent.height; verticalAlignment: Text.AlignVCenter; text: qsTr("Password"); font.bold: true }
-                                                    Label { width: serverUsersRoot.wType; height: parent.height; verticalAlignment: Text.AlignVCenter; text: qsTr("Access"); font.bold: true }
-                                                    Label { width: serverUsersRoot.wStatus; height: parent.height; verticalAlignment: Text.AlignVCenter; text: qsTr("Status"); font.bold: true }
-                                                }
-                                            }
-
-                                            ScrollView {
-                                                Layout.fillWidth: true
-                                                Layout.fillHeight: true
-                                                clip: true
-
-                                                contentItem: ListView {
-                                                    id: serverUsersTable
-                                                    width: parent.width
-                                                    model: serverUsersRoot.usersModel
-                                                    clip: true
-                                                    boundsBehavior: Flickable.StopAtBounds
-
-                                                    delegate: Rectangle {
-                                                        width: serverUsersTable.width
-                                                        height: serverUsersRoot.rowH
-                                                        color: (index === serverUsersRoot.currentRow) ? palette.highlight : ((index % 2) ? palette.alternateBase : palette.base)
-                                                        border.color: palette.mid
-
-                                                        MouseArea {
-                                                            anchors.fill: parent
-                                                            onClicked: serverUsersRoot.currentRow = index
-                                                        }
-
-                                                        Row {
-                                                            anchors.fill: parent
-                                                            anchors.leftMargin: serverUsersRoot.pad
-                                                            anchors.rightMargin: serverUsersRoot.pad
-                                                            spacing: serverUsersRoot.pad
-
-                                                            TextField {
-                                                                width: serverUsersRoot.wUser
-                                                                height: parent.height - 6
-                                                                anchors.verticalCenter: parent.verticalCenter
-                                                                text: model.username
-                                                                selectByMouse: true
-                                                                onPressed: serverUsersRoot.currentRow = index
-                                                                onActiveFocusChanged: if (activeFocus) serverUsersRoot.currentRow = index
-                                                                onTextEdited: serverUsersRoot.usersModel.setUsername(index, text)
-                                                                onEditingFinished: serverUsersRoot.usersModel.setUsername(index, text)
-                                                            }
-
-                                                            TextField {
-                                                                width: serverUsersRoot.wPass
-                                                                height: parent.height - 6
-                                                                anchors.verticalCenter: parent.verticalCenter
-                                                                echoMode: TextInput.PasswordEchoOnEdit
-                                                                text: model.password
-                                                                // Stored passwords are encoded, so they are not shown.
-                                                                // Typing here replaces the stored password.
-                                                                placeholderText: model.hasSavedPassword ? qsTr("(saved)") : ""
-                                                                selectByMouse: true
-                                                                onPressed: serverUsersRoot.currentRow = index
-                                                                onActiveFocusChanged: if (activeFocus) serverUsersRoot.currentRow = index
-                                                                onTextEdited: serverUsersRoot.usersModel.setPassword(index, text)
-                                                            }
-
-                                                            ComboBox {
-                                                                id: serverUserTypeCombo
-                                                                width: serverUsersRoot.wType
-                                                                height: parent.height - 6
-                                                                anchors.verticalCenter: parent.verticalCenter
-                                                                textRole: "text"
-                                                                valueRole: "value"
-                                                                model: [
-                                                                    { text: qsTr("Admin User"), value: 0 },
-                                                                    { text: qsTr("Normal User"), value: 1 },
-                                                                    { text: qsTr("Normal with no TX"), value: 2 },
-                                                                    { text: qsTr("Disabled"), value: 3 }
-                                                                ]
-                                                                currentIndex: indexFromValue(serverUserTypeCombo, userType)
-                                                                onActiveFocusChanged: if (activeFocus) serverUsersRoot.currentRow = index
-                                                                onActivated: {
-                                                                    serverUsersRoot.currentRow = index
-                                                                    serverUsersRoot.usersModel.setUserType(index, currentValue)
-                                                                }
-                                                            }
-
-                                                            Label {
-                                                                width: serverUsersRoot.wStatus
-                                                                height: parent.height
-                                                                verticalAlignment: Text.AlignVCenter
-                                                                elide: Text.ElideRight
-                                                                text: model.userStatusName
-                                                                font.bold: model.userStatus === 1
-                                                                Accessible.name: qsTr("Status: %1").arg(text)
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-
-                                Label {
-                                    id: serverDisconnectLabel
-                                    text: window.connStatus === 0
-                                          ? qsTr("Press \"Connect to Radio\" before starting the server")
-                                          : qsTr("To make changes to the server settings, first press \"Disconnect from Radio\"")
-                                    wrapMode: Text.WordWrap
-                                }
-
-                                Item { Layout.fillHeight: true }
-                            }
-                        }
-
-                        GroupBox {
-                            id: serverStatusGroup
-                            title: qsTr("Server Status")
-                            Layout.fillWidth: true
-
-                            GridLayout {
-                                columns: 2
-                                columnSpacing: 12
-                                rowSpacing: 4
-                                width: parent.width
-
-                                Label { text: qsTr("Status:") }
-                                Label {
-                                    id: serverStatusLabel
-                                    Layout.fillWidth: true
-                                    text: MainController.serverStatusText
-                                    font.bold: MainController.serverRunning
-                                    wrapMode: Text.WordWrap
-                                }
-
-                                Label { text: qsTr("Users logged in:") }
-                                Label { text: String(MainController.serverUsersLoggedIn) }
-
-                                Label { text: qsTr("Logins since start:") }
-                                Label { text: String(MainController.serverTotalLogins) }
-                            }
-                        }
-                    }
-                }
-
-                // =========================
-                // Page 5: External Control
+                // Page 4: External Control
                 // =========================
                 Item {
                     id: externalControl
@@ -3143,7 +2747,7 @@ ApplicationWindow {
                 }
 
                 // =========================
-                // Page 6: Controllers
+                // Page 5: Controllers
                 // =========================
                 Item {
                     id: controllers
@@ -3188,13 +2792,13 @@ ApplicationWindow {
                     }
                 }
                 // =========================
-                // Page 7: Shortcuts
+                // Page 6: Shortcuts
                 // =========================
                 Loader {
                     id: shortcutsPageLoader
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    active: settingsStack.currentIndex === 7
+                    active: settingsStack.currentIndex === 6
                     sourceComponent: shortcutsPageComponent
                 }
 
@@ -3398,13 +3002,13 @@ ApplicationWindow {
                 }
 
                 // =========================
-                // Page 8: Macros
+                // Page 7: Macros
                 // =========================
                 Loader {
                     id: macrosPageLoader
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    active: settingsStack.currentIndex === 8
+                    active: settingsStack.currentIndex === 7
                     sourceComponent: macrosPageComponent
                 }
 
@@ -3529,7 +3133,7 @@ ApplicationWindow {
                 }
 
                 // =========================
-                // Page 9: Experimental
+                // Page 8: Experimental
                 // =========================
                 ScrollView {
                     id: experimental
@@ -3571,7 +3175,7 @@ ApplicationWindow {
                 }
 
                 // =========================
-                // Page 10: Audio Processing
+                // Page 9: Audio Processing
                 // =========================
                 ScrollView {
                     id: audioProcessing
@@ -3931,9 +3535,8 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+F1"; onActivated: settingsStack.currentIndex = 0 }
     Shortcut { sequence: "Shift+F2"; onActivated: settingsStack.currentIndex = 1 }
     Shortcut { sequence: "Shift+F3"; onActivated: settingsStack.currentIndex = 3 }
-    Shortcut { sequence: "Shift+F4"; onActivated: settingsStack.currentIndex = 4 }
-    Shortcut { sequence: "Shift+F5"; onActivated: settingsStack.currentIndex = 5 }
-    Shortcut { sequence: "Shift+F6"; onActivated: settingsStack.currentIndex = 6 }
-    Shortcut { sequence: "Shift+F8"; onActivated: settingsStack.currentIndex = 7 }
-    Shortcut { sequence: "Shift+F9"; onActivated: settingsStack.currentIndex = 9 }
+    Shortcut { sequence: "Shift+F5"; onActivated: settingsStack.currentIndex = 4 }
+    Shortcut { sequence: "Shift+F6"; onActivated: settingsStack.currentIndex = 5 }
+    Shortcut { sequence: "Shift+F8"; onActivated: settingsStack.currentIndex = 6 }
+    Shortcut { sequence: "Shift+F9"; onActivated: settingsStack.currentIndex = 8 }
 }

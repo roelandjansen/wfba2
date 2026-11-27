@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-wfview is a Qt/qmake C++17 application. Main sources live in `src/`, with matching headers in `include/`. Radio protocol implementations are under `src/radio/`; audio handlers, processors, resamplers, and bundled DSP code are under `src/audio/`. Qt Designer UI files sit beside implementations in `src/*.ui`. Static assets and install metadata are in `resources/`, rig definitions in `rigs/`, and Linux service files in `systemd/`. The qmake project is `wfview.pro`.
+wfview is a Qt/qmake C++17 application. Main sources live in `src/`, with matching headers in `include/`. Radio protocol implementations are under `src/radio/`; audio handlers, processors, resamplers, and bundled DSP code are under `src/audio/`. Qt Designer UI files sit beside implementations in `src/*.ui`. Static assets and install metadata are in `resources/` and rig definitions in `rigs/`. The qmake project is `wfview.pro`.
 
 ## Build, Test, and Development Commands
 

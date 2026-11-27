@@ -321,7 +321,6 @@ SettingsController::SettingsController(QString file, QObject *p) :
     }
 
     m_options = new QQmlPropertyMap(this);
-    m_serverUsersModel = std::make_unique<ServerUsersModel>();
     m_shortcutsModel = std::make_unique<ShortcutSettingsModel>();
     m_shortcutAppCommandModel = std::make_unique<ShortcutOptionModel>();
     m_shortcutRadioCommandModel = std::make_unique<ShortcutOptionModel>();
@@ -356,15 +355,6 @@ SettingsController::SettingsController(QString file, QObject *p) :
         m_radioProfiles.append(profile);
         m_currentRadioProfileIndex = 0;
     }
-
-    m_serverUsersModel->setFromList(serverConfig.users);
-    connect(m_serverUsersModel.get(), &ServerUsersModel::modified, this, [this]() {
-        // Applied at once, so a running server sees added, changed and
-        // disabled users without waiting for the settings to be saved.
-        serverConfig.users = m_serverUsersModel->toList();
-        markDirty();
-        emit serverChanged(prefServerItems(prefServerItem::s_users));
-    });
 }
 
 QVariantMap SettingsController::restoredMainWindowGeometry() const
@@ -505,61 +495,6 @@ QString SettingsController::defaultRadioProfileDescription() const
     if (!prefs.serialPortRadio.isEmpty())
         return QStringLiteral("%1 %2").arg(manufacturer, prefs.serialPortRadio);
     return manufacturer;
-}
-
-QVariantList SettingsController::serverListenAddressOptions() const
-{
-    QVariantList options;
-    options.append(QVariantMap{
-        { QStringLiteral("text"), tr("Automatic (IPv4 preferred)") },
-        { QStringLiteral("value"), QString() }
-    });
-
-    QStringList seen;
-    QVariantList ipv6Options;
-    const QList<QNetworkInterface> interfaces = QNetworkInterface::allInterfaces();
-    for (const QNetworkInterface& netInterface : interfaces) {
-        const QNetworkInterface::InterfaceFlags flags = netInterface.flags();
-        if (!(flags & QNetworkInterface::IsUp) ||
-            !(flags & QNetworkInterface::IsRunning) ||
-            (flags & QNetworkInterface::IsLoopBack)) {
-            continue;
-        }
-
-        const QList<QNetworkAddressEntry> entries = netInterface.addressEntries();
-        for (const QNetworkAddressEntry& entry : entries) {
-            const QHostAddress address = entry.ip();
-            if (address.isLoopback() || address.isNull()) {
-                continue;
-            }
-
-            const QString value = address.toString();
-            if (seen.contains(value))
-                continue;
-
-            seen.append(value);
-            QVariantMap item{
-                { QStringLiteral("text"), QStringLiteral("%1 (%2)").arg(netInterface.humanReadableName(), value) },
-                { QStringLiteral("value"), value }
-            };
-            if (address.protocol() == QAbstractSocket::IPv4Protocol)
-                options.append(item);
-            else if (address.protocol() == QAbstractSocket::IPv6Protocol)
-                ipv6Options.append(item);
-        }
-    }
-    for (const QVariant& item : std::as_const(ipv6Options))
-        options.append(item);
-
-    const QString current = serverConfig.listenAddress.trimmed();
-    if (!current.isEmpty() && !seen.contains(current)) {
-        options.append(QVariantMap{
-            { QStringLiteral("text"), tr("Unavailable (%1)").arg(current) },
-            { QStringLiteral("value"), current }
-        });
-    }
-
-    return options;
 }
 
 void SettingsController::loadRadioProfiles()
@@ -1234,13 +1169,6 @@ void SettingsController::load()
     prefs.serialPortRadio = settings->value("SerialPortRadio", defPrefs.serialPortRadio).toString();
     prefs.serialPortBaud = (quint32)settings->value("SerialPortBaud", defPrefs.serialPortBaud).toInt();
 
-    /*
-    if (prefs.serialPortBaud > 0)
-    {
-        serverConfig.baudRate = prefs.serialPortBaud;
-    }
-    */
-
     prefs.polling_ms = settings->value("polling_ms", defPrefs.polling_ms).toInt();
     // Migrated
     if(prefs.polling_ms == 0)
@@ -1306,10 +1234,6 @@ void SettingsController::load()
 
     prefs.enableLAN = settings->value("EnableLAN", defPrefs.enableLAN).toBool();
 
-    // If LAN is enabled, server gets its audio straight from the LAN
-    // migrated, remove these
-    //ui->serverRXAudioInputCombo->setEnabled(!prefs.enableLAN);
-    //ui->serverTXAudioOutputCombo->setEnabled(!prefs.enableLAN);
 
     // If LAN is not enabled, disable local audio input/output
     //ui->audioOutputCombo->setEnabled(prefs.enableLAN);
@@ -1463,84 +1387,6 @@ void SettingsController::load()
     settings->endGroup();
 
 
-    settings->beginGroup("Server");
-    //setupui->acceptServerConfig(&serverConfig);
-
-    serverConfig.enabled = settings->value("ServerEnabled", false).toBool();
-    serverConfig.disableUI = settings->value("DisableUI", false).toBool();
-    serverConfig.suppressSerialWarnings = settings->value("SuppressSerialPortWarnings", false).toBool();
-    // These defPrefs are actually for the client, but they are the same.
-    serverConfig.controlPort = settings->value("ServerControlPort", udpDefPrefs.controlLANPort).toInt();
-    serverConfig.civPort = settings->value("ServerCivPort", udpDefPrefs.serialLANPort).toInt();
-    serverConfig.audioPort = settings->value("ServerAudioPort", udpDefPrefs.audioLANPort).toInt();
-    serverConfig.scopePort = settings->value("ServerScopePort", udpDefPrefs.scopeLANPort).toInt();
-    serverConfig.listenAddress = settings->value("ServerListenAddress", QString()).toString();
-
-    serverConfig.users.clear();
-
-    int numUsers = settings->beginReadArray("Users");
-    if (numUsers > 0) {
-        {
-            for (int f = 0; f < numUsers; f++)
-            {
-                settings->setArrayIndex(f);
-                SERVERUSER user;
-                user.username = settings->value("Username", "").toString();
-                user.password = settings->value("Password", "").toString();
-                user.userType = settings->value("UserType", 0).toInt();
-                serverConfig.users.append(user);
-            }
-        }
-        settings->endArray();
-    }
-    else {
-        // Support old way of storing users
-        settings->endArray();
-        numUsers = settings->value("ServerNumUsers", 2).toInt();
-        for (int f = 0; f < numUsers; f++)
-        {
-            SERVERUSER user;
-            user.username = settings->value("ServerUsername_" + QString::number(f), "").toString();
-            user.password = settings->value("ServerPassword_" + QString::number(f), "").toString();
-            user.userType = settings->value("ServerUserType_" + QString::number(f), 0).toInt();
-            serverConfig.users.append(user);
-        }
-    }
-
-    RIGCONFIG* rigTemp = new RIGCONFIG();
-    rigTemp->rxAudioSetup.isinput = true;
-    rigTemp->txAudioSetup.isinput = false;
-    rigTemp->rxAudioSetup.localAFgain = 255;
-    rigTemp->txAudioSetup.localAFgain = 255;
-    rigTemp->rxAudioSetup.resampleQuality = 4;
-    rigTemp->txAudioSetup.resampleQuality = 4;
-    rigTemp->rxAudioSetup.type = prefs.audioSystem;
-    rigTemp->txAudioSetup.type = prefs.audioSystem;
-    rigTemp->pttType = prefs.pttType; // Use the global PTT type.
-
-    rigTemp->baudRate = prefs.serialPortBaud;
-    rigTemp->civAddr = 0;
-    rigTemp->serialPort = prefs.serialPortRadio;
-    QString guid = settings->value("GUID", "").toString();
-    if (guid.isEmpty()) {
-        guid = QUuid::createUuid().toString();
-        settings->setValue("GUID", guid);
-    }
-#if (QT_VERSION >= QT_VERSION_CHECK(5,10,0))
-    memcpy(rigTemp->guid, QUuid::fromString(guid).toRfc4122().constData(), GUIDLEN);
-#endif
-
-    rigTemp->rxAudioSetup.name = settings->value("ServerAudioInput", "").toString();
-    rigTemp->txAudioSetup.name = settings->value("ServerAudioOutput", "").toString();
-    resolveAudioDevice(rigTemp->rxAudioSetup, QStringLiteral("Server"));
-    resolveAudioDevice(rigTemp->txAudioSetup, QStringLiteral("Server"));
-
-    serverConfig.rigs.append(rigTemp);
-
-    // At this point, the users list has exactly one empty user.
-    //setupui->updateServerConfig(s_users);
-
-    settings->endGroup();
 
     // Memory channels
 
@@ -1737,7 +1583,6 @@ void SettingsController::save()
     qInfo(logSystem()) << "Saving settings to " << settings->fileName();
     // Basic things to load:
 
-    serverConfig.users = m_serverUsersModel->toList();
     if (m_currentRadioProfileIndex >= 0 && m_currentRadioProfileIndex < m_radioProfiles.size())
         updateRadioProfile(m_currentRadioProfileIndex);
 
@@ -2104,45 +1949,6 @@ void SettingsController::save()
     settings->endArray();
     settings->endGroup();
 
-    settings->beginGroup("Server");
-
-    settings->setValue("ServerEnabled", serverConfig.enabled);
-    settings->setValue("DisableUI", serverConfig.disableUI);
-    settings->setValue("SuppressSerialPortWarnings", serverConfig.suppressSerialWarnings);
-    settings->setValue("ServerControlPort", serverConfig.controlPort);
-    settings->setValue("ServerCivPort", serverConfig.civPort);
-    settings->setValue("ServerAudioPort", serverConfig.audioPort);
-    settings->setValue("ServerScopePort", serverConfig.scopePort);
-    settings->setValue("ServerListenAddress", serverConfig.listenAddress);
-    if (!serverConfig.rigs.first()->txAudioSetup.name.isEmpty())
-        settings->setValue("ServerAudioOutput", serverConfig.rigs.first()->txAudioSetup.name);
-    if (!serverConfig.rigs.first()->rxAudioSetup.name.isEmpty())
-        settings->setValue("ServerAudioInput", serverConfig.rigs.first()->rxAudioSetup.name);
-
-    /* Remove old format users*/
-    int numUsers = settings->value("ServerNumUsers", 0).toInt();
-    if (numUsers > 0) {
-        settings->remove("ServerNumUsers");
-        for (int f = 0; f < numUsers; f++)
-        {
-            settings->remove("ServerUsername_" + QString::number(f));
-            settings->remove("ServerPassword_" + QString::number(f));
-            settings->remove("ServerUserType_" + QString::number(f));
-        }
-    }
-
-    settings->beginWriteArray("Users");
-
-    for (int f = 0; f < serverConfig.users.count(); f++)
-    {
-        settings->setArrayIndex(f);
-        settings->setValue("Username", serverConfig.users[f].username);
-        settings->setValue("Password", serverConfig.users[f].password);
-        settings->setValue("UserType", serverConfig.users[f].userType);
-    }
-
-    settings->endArray();
-    settings->endGroup();
 
 
     settings->beginGroup("Keyer");
@@ -2284,17 +2090,10 @@ void SettingsController::resetToDefaults()
 
     prefs = defPrefs;
     udpPrefs = udpDefPrefs;
-    serverConfig.enabled = false;
-    serverConfig.listenAddress.clear();
-    serverConfig.users.clear();
 
-
-    if (m_serverUsersModel)
-        m_serverUsersModel->setFromList(serverConfig.users);
 
     seedOptionsFromBindings();
     save();
-    emit serverChanged(prefServerItems(prefServerItem::s_enabled) | prefServerItems(prefServerItem::s_users));
 }
 
 void SettingsController::setDefPrefs()
@@ -3004,13 +2803,6 @@ void SettingsController::refreshAudioDevices()
     refresh(prefs.rxSetup, QStringLiteral("Client"), QStringLiteral("UDP.RxAudio"));
     refresh(prefs.usbRxSetup, QStringLiteral("Radio"), QStringLiteral("Radio.USBAudioRXInput"));
     refresh(prefs.usbTxSetup, QStringLiteral("Radio"), QStringLiteral("Radio.USBAudioTXOutput"));
-    if (!serverConfig.rigs.isEmpty()) {
-        RIGCONFIG* serverRig = serverConfig.rigs.first();
-        serverRig->rxAudioSetup.type = prefs.audioSystem;
-        serverRig->txAudioSetup.type = prefs.audioSystem;
-        refresh(serverRig->rxAudioSetup, QStringLiteral("Server"), QStringLiteral("Server.AudioInput"));
-        refresh(serverRig->txAudioSetup, QStringLiteral("Server"), QStringLiteral("Server.AudioOutput"));
-    }
 
     buildUiSpecs();
 }
@@ -3192,21 +2984,11 @@ void SettingsController::enforceLanCodecs()
 QVariantList SettingsController::lanCodecOptions(int manufacturer, bool tx) const
 {
     QVariantList options;
-    bool separatorAdded = false;
     const QList<lanCodecInfo> codecs = lanCodecs(manufacturersType_t(manufacturer), tx);
     for (const lanCodecInfo &info : codecs) {
-        if (!info.oem && !separatorAdded) {
-            options.append(QVariantMap{
-                { QStringLiteral("text"), tr("— wfview server —") },
-                { QStringLiteral("value"), -1 },
-                { QStringLiteral("separator"), true },
-            });
-            separatorAdded = true;
-        }
         options.append(QVariantMap{
             { QStringLiteral("text"), tr(info.label) },
             { QStringLiteral("value"), int(info.codec) },
-            { QStringLiteral("separator"), false },
         });
     }
     return options;
@@ -3773,61 +3555,6 @@ void SettingsController::buildBindings()
         resolveAudioDevice(prefs.rxSetup, QStringLiteral("Client"));
         return true;
     }, [this](){ emit udpChanged(prefUDPItems(prefUDPItem::u_audioOutput)); });
-
-    // -------------------------
-    // Server group
-    // -------------------------
-    WF_BOOL("Server.Enabled", serverConfig.enabled,
-            [this](){ emit serverChanged(prefServerItems(prefServerItem::s_enabled)); });
-
-    WF_BOOL("Server.DisableUI", serverConfig.disableUI,
-            [this](){ emit serverChanged(prefServerItems(prefServerItem::s_disableui)); });
-
-    WF_BOOL("Server.SuppressSerialWarnings", serverConfig.suppressSerialWarnings,
-            [this](){ emit serverChanged(prefServerItems(prefServerItem::s_suppressSerialWarnings)); });
-
-    WF_I32("Server.ControlPort", serverConfig.controlPort,
-           [this](){ emit serverChanged(prefServerItems(prefServerItem::s_controlPort)); });
-
-    WF_I32("Server.CivPort", serverConfig.civPort,
-           [this](){ emit serverChanged(prefServerItems(prefServerItem::s_civPort)); });
-
-    WF_I32("Server.AudioPort", serverConfig.audioPort,
-           [this](){ emit serverChanged(prefServerItems(prefServerItem::s_audioPort)); });
-
-    WF_I32("Server.ScopePort", serverConfig.scopePort,
-           [this](){ emit serverChanged(prefServerItems(prefServerItem::s_scopePort)); });
-
-    WF_STR("Server.ListenAddress", serverConfig.listenAddress,
-           [this](){ emit serverChanged(prefServerItems(prefServerItem::s_listenAddress)); });
-
-    WF_BIND("Server.AudioInput", QVariant(serverConfig.rigs.isEmpty() ? QString() : serverConfig.rigs.first()->rxAudioSetup.name), {
-        if (serverConfig.rigs.isEmpty())
-            return false;
-        const QString name = _v.toString();
-        auto *rig = serverConfig.rigs.first();
-        if (rig->rxAudioSetup.name == name)
-            return false;
-
-        rig->rxAudioSetup.name = name;
-        rig->rxAudioSetup.type = prefs.audioSystem;
-        resolveAudioDevice(rig->rxAudioSetup, QStringLiteral("Server"));
-        return true;
-    }, [this](){ emit serverChanged(prefServerItems(prefServerItem::s_audioInput)); });
-
-    WF_BIND("Server.AudioOutput", QVariant(serverConfig.rigs.isEmpty() ? QString() : serverConfig.rigs.first()->txAudioSetup.name), {
-        if (serverConfig.rigs.isEmpty())
-            return false;
-        const QString name = _v.toString();
-        auto *rig = serverConfig.rigs.first();
-        if (rig->txAudioSetup.name == name)
-            return false;
-
-        rig->txAudioSetup.name = name;
-        rig->txAudioSetup.type = prefs.audioSystem;
-        resolveAudioDevice(rig->txAudioSetup, QStringLiteral("Server"));
-        return true;
-    }, [this](){ emit serverChanged(prefServerItems(prefServerItem::s_audioOutput)); });
 
     auto audioNotify = [this](){ emit audioProcChanged(); };
 

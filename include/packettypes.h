@@ -440,32 +440,6 @@ typedef union streamdeck_lcd_header {
 } *streamdeck_lcd_header_t;
 
 
-typedef union rtp_header
-{
-    struct {
-#if G_BYTE_ORDER == G_LITTLE_ENDIAN
-        quint8         csrc:4;
-        quint8         extension:1;
-        quint8         padding:1;
-        quint8         version:2;
-        quint8         payloadType:7;
-        quint8         marker:1;
-#elif G_BYTE_ORDER == G_BIG_ENDIAN
-        quint8         version:2;
-        quint8         padding:1;
-        quint8         extension:1;
-        quint8         csrc:4;
-        quint8         marker:1;
-        quint8         payloadType:7;
-#else
-#error "G_BYTE_ORDER is not defined"
-#endif
-        quint16 seq;
-        quint32 timestamp;
-        quint32 ssrc;
-    };
-    quint8 packet[12];
-} *rtp_header_t;
 
 
 

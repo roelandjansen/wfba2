@@ -59,7 +59,6 @@ public slots:
     void spectrumTime(double tm) {specTime = tm; };
     void waterfallTime(double tm) { wfTime = tm; };
 
-    virtual void dataFromServer(QByteArray data);
     virtual void process();
     virtual void serialCommSetup(rigTypedef rigList, quint16 rigCivAddr, QString rigSerialPort, quint32 rigBaudRate, QString vsp, bool vspUseQueue, quint16 tcp, quint8 wf);
     virtual void networkCommSetup(rigTypedef rigList, quint16 rigCivAddr, udpPreferences prefs, audioSetup rxSetup, audioSetup txSetup, QString vsp, bool vspUseQueue, quint16 tcp);
@@ -103,8 +102,6 @@ signals:
 
     // UDP:
     void haveChangeLatency(quint16 value);
-    void haveDataForServer(QByteArray outData);
-    void haveScopeDataForServer(QByteArray outData);
     void haveAudioData(audioPacket data);
     void initUdpHandler();
     void haveSetVolume(quint8 level);

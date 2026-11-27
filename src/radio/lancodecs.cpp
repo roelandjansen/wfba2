@@ -29,10 +29,11 @@ QList<lanCodecInfo> lanCodecs(manufacturersType_t manufacturer, bool tx)
             return {pcm16Bit1ch, uLaw1ch, opus1ch, adpcm1ch};
         return {pcm16Bit1ch, uLaw1ch, pcm16Bit2ch, uLaw2ch, opus1ch, opus2ch, adpcm1ch};
     case manufIcom:
+        // Only the codecs Icom radios themselves offer; there is no wfview server to connect to.
     default:
         if (tx)
-            return {pcm16Bit1ch, pcm8Bit1ch, uLaw1ch, opus1ch, adpcm1ch};
-        return {pcm16Bit1ch, pcm8Bit1ch, uLaw1ch, pcm16Bit2ch, uLaw2ch, pcm8Bit2ch, opus1ch, opus2ch, adpcm1ch};
+            return {pcm16Bit1ch, pcm8Bit1ch, uLaw1ch};
+        return {pcm16Bit1ch, pcm8Bit1ch, uLaw1ch, pcm16Bit2ch, uLaw2ch, pcm8Bit2ch};
     }
 }
 

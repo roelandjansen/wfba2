@@ -44,8 +44,6 @@
 #include "repeaterattributes.h"
 
 #include "packettypes.h"
-#include "rigserver.h"
-#include "icomserver.h"
 #include "rigctld.h"
 #include "audiodevices.h"
 #include "cachingqueue.h"
@@ -128,7 +126,6 @@ int main(int argc, char *argv[])
     qRegisterMetaType<pttType_t>();
     qRegisterMetaType<audioPacket>();
     qRegisterMetaType<audioSetup>();
-    qRegisterMetaType<SERVERCONFIG>();
     qRegisterMetaType<timekind>();
     qRegisterMetaType<datekind>();
     qRegisterMetaType<QList<radio_cap_packet>>();

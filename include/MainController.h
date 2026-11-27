@@ -23,7 +23,6 @@
 #include "prefs.h"
 #include "rigctld.h"
 #include "wfviewtypes.h"
-#include "rigserver.h"
 #include "MemoriesModel.h"
 
 #include "rigcommander.h"
@@ -123,10 +122,6 @@ public:
     Q_PROPERTY(QVariantList repeaterDtcsModel READ repeaterDtcsOptions NOTIFY repeaterModelsChanged)
     // Non-empty when no rig definition files were found; lists the folders searched.
     Q_PROPERTY(QString rigFilesProblem READ rigFilesProblem NOTIFY rigFilesProblemChanged)
-    Q_PROPERTY(bool serverRunning READ serverRunning NOTIFY serverStatusChanged)
-    Q_PROPERTY(QString serverStatusText READ serverStatusText NOTIFY serverStatusChanged)
-    Q_PROPERTY(int serverUsersLoggedIn READ serverUsersLoggedIn NOTIFY serverStatusChanged)
-    Q_PROPERTY(int serverTotalLogins READ serverTotalLogins NOTIFY serverStatusChanged)
 
     Q_DECLARE_FLAGS(prefIfItems, prefIfItem)
     Q_DECLARE_FLAGS(prefRsItems, prefRsItem)
@@ -134,14 +129,12 @@ public:
     Q_DECLARE_FLAGS(prefCtItems, prefCtItem)
     Q_DECLARE_FLAGS(prefLanItems, prefLanItem)
     Q_DECLARE_FLAGS(prefUDPItems, prefUDPItem)
-    Q_DECLARE_FLAGS(prefServerItems, prefServerItem)
     Q_FLAGS(prefIfItems)
     Q_FLAGS(prefRsItems)
     Q_FLAGS(prefRaItems)
     Q_FLAGS(prefCtItems)
     Q_FLAGS(prefLanItems)
     Q_FLAGS(prefUDPItems)
-    Q_FLAGS(prefServerItems)
 
     explicit MainController(QString settingsFile, QString logFileName, bool debugMode,
                             bool noAutoConnect = false, QObject *parent=nullptr);
@@ -152,10 +145,6 @@ public:
     QString footerMessageText() const { return m_footerMessageText; }
     QString radioStatusText() const { return m_radioStatusText; }
     QString rigFilesProblem() const { return m_rigFilesProblem; }
-    bool serverRunning() const { return server != nullptr && m_serverListening; }
-    QString serverStatusText() const;
-    int serverUsersLoggedIn() const;
-    int serverTotalLogins() const { return m_serverTotalLogins; }
     QString rigModelName() const { return m_rigModelName; }
 
     int receiverCount() const { return receivers.size(); }
@@ -382,7 +371,6 @@ signals:
     // The radio serial port could not be used when connecting.
     void serialPortProblem(QString headline, QString detail);
     void rigFilesProblemChanged();
-    void serverStatusChanged();
     void runningMacroChanged();
     void closingActionsTextChanged();
     void receiverCountChanged();
@@ -491,7 +479,6 @@ private slots:
     void raChanged(prefRaItems items);
     //void ctChanged(prefCtItems items);
     //void udpChanged(prefUDPItems items);
-    void serverChanged(SettingsController::prefServerItems items);
 
 private:
     void buildUiSpecs();
@@ -533,8 +520,6 @@ private:
     QVariantMap uiSpecs;
     QVariantMap repeaterState() const;
 
-    //void setDefPrefs();
-    //void loadSettings(QString file); // Look for saved preferences
     void setManufacturer(manufacturersType_t man);
     void openRigConnection();
     void startRigConnection();
@@ -546,18 +531,6 @@ private:
     void sendRadioClockSync();
     void setupRigCtlServer();
     void stopRigCtlServer();
-    // The built-in radio server, for a radio on a serial port.
-    void setupRadioServer();
-    void stopRadioServer();
-    void updateServerRadio();
-    void sendUsersToServer();
-    void handleServerLogin(const QString& username, const QString& address);
-    void handleServerLogout(const QString& username, const QString& address);
-    void publishServerStatus();
-    // Yaesu servers leave opening the radio's audio to the application.
-    void ensureServerRxAudio(quint8 codec, quint32 sampleRate);
-    void ensureServerTxAudio(quint8 codec, quint32 sampleRate);
-    void stopServerHostAudio();
     void setupUsbAudioBridge();
     void stopUsbAudioBridge();
     void setupLocalTxBridge();
@@ -625,23 +598,7 @@ private:
     rigCapabilities* rigCaps = nullptr;
 
     cachingQueue* queue;
-    rigServer* server = nullptr;
-    QThread* serverThread = nullptr;
-    struct serverSession {
-        QString username;
-        QString address;
-        QDateTime since;
-    };
-    // Signals from a stopped server are ignored by comparing generations.
-    int m_serverGeneration = 0;
-    bool m_serverListening = false;
-    QString m_serverError;
-    QDateTime m_serverStartedAt;
-    QList<serverSession> m_serverSessions;
-    QSet<QString> m_serverSeenUsers;
-    int m_serverTotalLogins = 0;
     rigCtlD* rigCtl = nullptr;
-    // Server fields are edited a keystroke at a time; wait for typing to settle before reconnecting.
 
     rigCommander * rig = nullptr;
     QThread* rigThread = nullptr;

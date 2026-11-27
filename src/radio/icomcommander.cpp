@@ -327,12 +327,6 @@ void icomCommander::prepDataAndSend(QByteArray data)
     emit dataForComm(data);
 }
 
-void icomCommander::dataFromServer(QByteArray data)
-{
-    recordLastExternalCommand(data);
-    rigCommander::dataFromServer(data);
-}
-
 void icomCommander::dataFromVspClient(QByteArray data)
 {
     qDebug(logVsp()).noquote()
@@ -1396,7 +1390,6 @@ void icomCommander::setCIVAddr(quint16 civAddr)
 
 void icomCommander::handleNewData(const QByteArray& data)
 {
-    emit haveDataForServer(data);
     parseData(data);
 }
 

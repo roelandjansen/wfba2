@@ -176,7 +176,7 @@ void rigCommander::handleNetworkAudioLevels(networkAudioLevels l)
 
 void rigCommander::handleNewData(const QByteArray& data)
 {
-    emit haveDataForServer(data);
+    Q_UNUSED(data)
 }
 
 void rigCommander::receiveAudioData(const audioPacket& data)
@@ -207,11 +207,6 @@ void rigCommander::getDebug()
 {
     // generic debug function for development.
     emit getMoreDebug();
-}
-
-void rigCommander::dataFromServer(QByteArray data)
-{
-    emit dataForComm(data);
 }
 
 queuePriority rigCommander::externalCommandPriority(funcs func) const

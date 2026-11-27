@@ -370,7 +370,7 @@ audioConverter  (TimeCriticalPriority thread)
               h. emit haveSidetoneFloat → sidetone mix into RX stream
     4. Encode (Opus / PCM / ADPCM)
     ↓
-Radio UDP TX path  (icomUdpAudio / yaesuUdpAudio / rtpAudio)
+Radio UDP TX path  (icomUdpAudio)
 ```
 
 The hook is installed via a `QMetaObject::invokeMethod` queued call so that it
@@ -438,7 +438,7 @@ classification → cycle tiling with cosine crossfade → soft-blend attenuation
 ## Receive Audio pipeline
 
 ```
-Radio UDP RX path  (icomUdpAudio / yaesuUdpAudio / rtpAudio)
+Radio UDP RX path  (icomUdpAudio)
     ↓  emit haveAudioData(audioPacket)
 audioHandlerBase (output / playback handler)
     ↓  slot incomingAudio(audioPacket)

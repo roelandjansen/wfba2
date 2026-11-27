@@ -297,7 +297,6 @@ SOURCES += \
     src/vsphandler.cpp \
     src/radio/icomcommander.cpp \
     src/radio/icomscopeframeassembler.cpp \
-    src/radio/icomserver.cpp \
     src/radio/icomudpaudio.cpp \
     src/radio/icomudpbase.cpp \
     src/radio/icomudpcivdata.cpp \
@@ -307,8 +306,6 @@ SOURCES += \
     src/rigctlcompat.cpp \
     src/rigctld.cpp \
     src/rigidentities.cpp \
-    src/rigserver.cpp \
-    src/rtpaudio.cpp \
     src/sidebandchooser.cpp \
     src/spectrumitem.cpp \
     src/tcpserver.cpp \
@@ -360,7 +357,6 @@ HEADERS  += \
     include/ft4222handler.h \
     include/icomcommander.h \
     include/icomscopeframeassembler.h \
-    include/icomserver.h \
     include/icomudpaudio.h \
     include/icomudpbase.h \
     include/pingdelaytracker.h \
@@ -378,9 +374,7 @@ HEADERS  += \
     include/rigctlcompat.h \
     include/rigctld.h \
     include/rigidentities.h \
-    include/rigserver.h \
     include/rigstate.h \
-    include/rtpaudio.h \
     include/rxaudioprocessor.h \
     include/sidebandchooser.h \
     include/tcpserver.h \

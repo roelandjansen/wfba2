@@ -1,5 +1,11 @@
 # wfview
 
+> **This fork (wfba2)** is a stripped-down wfview, intended as the base for an
+> RS-BA1-style remote control client. It supports Icom LAN radios only (IC-705,
+> IC-7300MK2, IC-7610, IC-7760, IC-785x, IC-905, IC-9700, IC-R8600). Removed
+> compared to upstream: Kenwood and Yaesu support, the built-in radio server and
+> `wfserver`, wfshare/IAX, TCI, DX cluster, MCP and translations. The text below
+> describes upstream wfview.
 
 [wfview](https://github.com/wf-group/wfview) is an open-soure Ham Radio control application, serving both modern SDR and SDR-hybrid type radios as well as a variety of older radios. Wfview supports modern Kenwood, Icom, and Yaesu radios, and runs on Linux, macOS, and Windows operating systems.
 
