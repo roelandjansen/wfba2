@@ -1,0 +1,3 @@
+[submodule "third_party/libx6100_app"]
+	path = third_party/libx6100_app
+	url = https://github.com/roelandjansen/libx6100_app

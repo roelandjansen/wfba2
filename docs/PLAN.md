@@ -1,0 +1,68 @@
+# wfba2 plan
+
+wfba2 is a Linux remote control client for Icom LAN radios that looks and works
+like RS-BA1 v2. It is written from scratch in C with LVGL on SDL2.
+
+## Sources
+
+| Name | Where | Role |
+|---|---|---|
+| core / app | `third_party/libx6100_app` (git submodule) | Icom LAN protocol, session, CI-V, audio, scope, rig files. Used as a library. |
+| libx6100 | github.com/roelandjansen/libx6100 | Ideas only: meter ballistics, panels, multi-rig `remote.conf` (`tools/x6100_remote.c`). No code linked. |
+| ref | branch `ref-wfview` (worktree `/home/user/ref-wfview`) | Stripped wfview, frozen. Reference for behaviour only. Nothing is copied from it. |
+| look | RS-BA1 v2 screenshot | Layout, colours, controls. No ICOM logo, name or icons. |
+
+Rules:
+
+1. `ref-wfview` is never changed. When wfba2 is complete the branch can be deleted.
+2. The submodule is bumped on purpose, to the latest `libx6100_app` master at that moment.
+3. Anything missing in the core is added upstream in `libx6100_app`, with tests, then the
+   submodule is bumped. wfba2 never patches the submodule.
+4. Changes to `libx6100_app` must keep its `native` and `android-arm64` targets building.
+5. Linux only. No Windows.
+
+## Layout
+
+```
+wfba2/
+  Makefile, mk/            build: wfba2 sources + core, LVGL, Opus, ADPCM from the submodule
+  src/main.c               SDL2 / LVGL start-up, event loop
+  src/app/                 profiles, settings file, session lifecycle, state polling
+  src/ui/                  main window, MAIN / SUB scope windows, dialogs, widgets
+  src/platform/            audio (SDL2), paths
+  tests/                   wfba2 unit tests (glue, mapping)
+  docs/                    PLAN.md, GAPS.md
+  third_party/libx6100_app
+```
+
+## Windows (as RS-BA1)
+
+- **Main window** (about 1100 x 780): toolbar (Connect, Remote, Memory, Voice, CW Keyer,
+  Scope MAIN, Scope SUB, Set Mode, Connect Set, Exit), left button column, the two-receiver
+  display, band column, FILTER / NOTCH panel, mode row, RF POWER / CW PITCH, MAIN and SUB
+  gain sliders, DUAL-W / SPLIT, MEMORY, MAIN / SUB / M=S / CHANGE / XFC, main dial,
+  RIT / dTX / CLEAR and the RIT dial.
+- **Scope MAIN** and **Scope SUB**: separate windows, status line (ATT, M / S / T, HOLD,
+  SCROLL-C, receiver, grid), edges, spectrum, waterfall, bottom bar (ON, REF level, VBW,
+  averaging, MAX HOLD CLEAR, SET).
+- **Dialogs**: Connect Set (profiles), Memory, Voice, CW Keyer, Set Mode.
+
+## Phases
+
+| # | Phase | Done when |
+|---|---|---|
+| 0 | Repo set-up | Branch, submodule, plan and gap list committed. |
+| 1 | Skeleton | `make` builds; main window at RS-BA1 layout opens; Connect Set dialog; connect / disconnect with log output. |
+| 2 | RX | MAIN and SUB frequency, mode, filter; RX audio; S meter; tuning with the main dial and mouse wheel. |
+| 3 | Scopes | Both scope windows with live data, span, REF, HOLD, centre / fixed, click to tune. |
+| 4 | Controls | Every control in the screenshot that the core supports after the GAPS.md core work. |
+| 5 | TX | PTT, mic audio, TUNE, Po / ALC / COMP / SWR meters, the core's PTT guards. |
+| 6 | Extras | Memory, Voice, CW Keyer, Set Mode dialogs; saved profiles; window positions. |
+
+Core work from GAPS.md is done upstream in `libx6100_app` before the phase that needs it.
+
+## Testing
+
+- wfba2: unit tests for the glue (control to command mapping, profile file), `make test`.
+- libx6100_app: every core change comes with tests in its `tests/`, `make TARGET=native test`.
+- By hand against a real IC-7610 on LAN (by the user): connect, RX, scopes, controls, TX.
