@@ -16,7 +16,7 @@ Rules:
 
 1. `ref-wfview` is never changed. When wfba2 is complete the branch can be deleted.
 2. The submodule is bumped on purpose, to the latest `libx6100_app` master at that moment.
-3. Anything missing in the core is added upstream in `libx6100_app`, with tests, then the
+3. Anything missing in the core is added upstream in `libx6100_app` master, with tests, then the
    submodule is bumped. wfba2 never patches the submodule.
 4. Changes to `libx6100_app` must keep its `native` and `android-arm64` targets building.
 5. Linux only. No Windows.

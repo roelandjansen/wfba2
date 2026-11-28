@@ -161,6 +161,13 @@ static bool p_sub_selected(const struct link_view *v, const void *arg)
 		v->radio.rx[0].freq_hz[0] == 7074000 && v->radio.rx[1].freq_hz[0] == 14100000;
 }
 
+static bool p_main_selected(const struct link_view *v, const void *arg)
+{
+	(void)arg;
+	return v->radio.rx_selected.valid && v->radio.rx_selected.value == 0 &&
+		v->radio.rx[0].freq_hz[0] == 14100000 && v->radio.rx[1].freq_hz[0] == 7074000;
+}
+
 static bool p_ended(const struct link_view *v, const void *arg)
 {
 	(void)arg;
@@ -242,6 +249,16 @@ static void test_session(void)
 	CHECK(v.radio.rx[link_rx_index(&v.radio, 1)].freq_hz[0] == 7074000);
 	fakerig_get_stats(r.f, &st);
 	CHECK(st.selected == 1);
+
+	//
+	// MAIN pressed on the rig itself (nothing sent): the core's poll of the selected
+	// receiver (libx6100_app addition 8) picks it up, MAIN stays on MAIN
+	//
+	fakerig_select(r.f, 0);
+	CHECK(wait_view(p_main_selected, NULL, 5.0, &v));
+	CHECK(link_rx_index(&v.radio, 0) == 0);
+	CHECK(v.radio.rx[link_rx_index(&v.radio, 0)].freq_hz[0] == 14100000);
+	CHECK(v.radio.rx[link_rx_index(&v.radio, 1)].freq_hz[0] == 7074000);
 
 	//
 	// Scope rows and RX audio flow

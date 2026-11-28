@@ -114,6 +114,6 @@ Core column:
 | C3 | Dual scope: set Scope Single/Dual and Scope Data Output at connect; store VBW / RBW / On in `radio_scope_cfg` | 3 |
 | C4 | Memory Contents parser (rig file MemFormat), read / write channels and groups | 6 |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX, keyer memories, scope averaging; memo pad if the rig has it | 6 |
-| C6 | Poll VFO Main/Sub Band (no rig file does; MAIN / SUB pressed on the rig went unnoticed and MAIN / SUB showed swapped). Found with fakerig. Done on libx6100_app branch `rig-poll-selected-receiver` (`24e0a52`), with a test; submodule bump once merged | 2 |
+| C6 | Poll VFO Main/Sub Band (no rig file does; MAIN / SUB pressed on the rig went unnoticed and MAIN / SUB showed swapped). Found with fakerig. Done: libx6100_app `24e0a52` (master), with a test; submodule bumped | 2 |
 
 All of these keep libx6100_app's `native` and `android-arm64` targets building.
