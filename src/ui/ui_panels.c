@@ -45,6 +45,16 @@ struct panels {
 	// Voice
 	//
 	lv_obj_t *voice;
+
+	//
+	// Set Mode: sliders bound to controls (left: the selected receiver, right: the rig)
+	//
+	lv_obj_t *setmode;
+	lv_obj_t *setmode_rx;
+	lv_obj_t *shape;
+	struct { lv_obj_t *slider; enum ctl_id id; } level[8];
+	size_t nlevel;
+	int active;
 };
 
 static struct panels G_P;
@@ -199,6 +209,92 @@ static void build_voice(lv_obj_t *scr)
 }
 
 //
+// Set Mode: the rig's levels; the left column acts on the selected receiver
+//
+
+static void on_level(lv_event_t *e)
+{
+	const size_t i = (size_t)(uintptr_t)lv_event_get_user_data(e);
+
+	if (i < G_P.nlevel)
+		link_control_set(G_P.level[i].id, ctl_per_receiver(G_P.level[i].id) ? G_P.active : 0,
+			(int)lv_slider_get_value(G_P.level[i].slider));
+}
+
+static void on_shape(lv_event_t *e)
+{
+	(void)e;
+	link_control_press(CTL_FILTER_SHAPE, G_P.active);
+}
+
+static void on_setmode_close(lv_event_t *e)
+{
+	(void)e;
+	lv_obj_add_flag(G_P.setmode, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void level(lv_obj_t *p, int32_t x, int32_t y, const char *title, enum ctl_id id)
+{
+	lv_obj_t *s;
+
+	if (G_P.nlevel >= sizeof(G_P.level) / sizeof(G_P.level[0]))
+		return;
+	ui_text(p, x, y, title, UI_F_SMALL, UI_C_PANEL_TITLE);
+	s = ui_slider(p, x, y + 18, 230, 128);
+	lv_obj_add_event_cb(s, on_level, LV_EVENT_VALUE_CHANGED, (void *)(uintptr_t)G_P.nlevel);
+	G_P.level[G_P.nlevel].slider = s;
+	G_P.level[G_P.nlevel].id = id;
+	G_P.nlevel++;
+}
+
+static void build_setmode(lv_obj_t *scr)
+{
+	lv_obj_t *p = ui_panel(scr, C_KEYER_X, C_KEYER_Y, C_KEYER_W, 300, "SET MODE");
+
+	G_P.setmode = p;
+	G_P.setmode_rx = ui_text(p, 20, 30, "MAIN", UI_F_BUTTON, UI_C_PANEL_TITLE);
+	level(p, 20, 62, "NR LEVEL", CTL_NR_LEVEL);
+	level(p, 20, 108, "NB LEVEL", CTL_NB_LEVEL);
+	level(p, 20, 154, "APF LEVEL", CTL_APF_LEVEL);
+	level(p, 20, 200, "DIGI-SEL SHIFT", CTL_DIGISEL_SHIFT);
+	ui_text(p, 20, 250, "FILTER SHAPE", UI_F_SMALL, UI_C_PANEL_TITLE);
+	G_P.shape = panel_button(p, 120, 244, 90, "SHARP", on_shape, NULL);
+
+	ui_text(p, 310, 30, "TX", UI_F_BUTTON, UI_C_PANEL_TITLE);
+	level(p, 310, 62, "COMP LEVEL", CTL_COMP_LEVEL);
+	level(p, 310, 108, "MONI GAIN", CTL_MONI_GAIN);
+	level(p, 310, 154, "VOX GAIN", CTL_VOX_GAIN);
+	level(p, 310, 200, "ANTI-VOX GAIN", CTL_ANTI_VOX);
+	panel_button(p, 460, 244, 90, "CLOSE", on_setmode_close, NULL);
+	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void update_setmode(const struct link_view *v)
+{
+	const bool on = v != NULL && v->connected;
+	int val;
+
+	G_P.active = on && v->radio.rx_selected.valid && v->radio.rx_selected.value == 1 && v->radio.receivers > 1 ? 1 : 0;
+	if (lv_obj_has_flag(G_P.setmode, LV_OBJ_FLAG_HIDDEN))
+		return;
+	if (strcmp(lv_label_get_text(G_P.setmode_rx), G_P.active == 0 ? "MAIN" : "SUB") != 0)
+		lv_label_set_text(G_P.setmode_rx, G_P.active == 0 ? "MAIN" : "SUB");
+	for (size_t i = 0; i < G_P.nlevel; i++) {
+		const enum ctl_id id = G_P.level[i].id;
+		lv_obj_t *s = G_P.level[i].slider;
+
+		if (on && ctl_get(&v->radio, id, ctl_per_receiver(id) ? G_P.active : 0, &val) &&
+				!lv_obj_has_state(s, LV_STATE_PRESSED) && lv_slider_get_value(s) != val)
+			lv_slider_set_value(s, val, LV_ANIM_OFF);
+	}
+	val = 0;
+	if (on)
+		ctl_get(&v->radio, CTL_FILTER_SHAPE, G_P.active, &val);
+	if (strcmp(lv_label_get_text(lv_obj_get_child(G_P.shape, 0)), val != 0 ? "SOFT" : "SHARP") != 0)
+		lv_label_set_text(lv_obj_get_child(G_P.shape, 0), val != 0 ? "SOFT" : "SHARP");
+}
+
+//
 // Interface
 //
 
@@ -210,6 +306,7 @@ void ui_panels_create(lv_obj_t *screen, struct prefs *prefs, void (*changed)(voi
 	G_P.speed_shown = -1;
 	build_keyer(screen);
 	build_voice(screen);
+	build_setmode(screen);
 }
 
 void ui_panels_keyer_toggle(void)
@@ -236,8 +333,17 @@ bool ui_panels_voice_open(void)
 	return G_P.voice != NULL && !lv_obj_has_flag(G_P.voice, LV_OBJ_FLAG_HIDDEN);
 }
 
-// The rig's key speed on the slider and its label (not while the slider is held)
+static void update_keyer(const struct link_view *v);
+
 void ui_panels_update(const struct link_view *v)
+{
+	if (G_P.setmode != NULL)
+		update_setmode(v);
+	update_keyer(v);
+}
+
+// The rig's key speed on the slider and its label (not while the slider is held)
+static void update_keyer(const struct link_view *v)
 {
 	int wpm = -1;
 
@@ -259,4 +365,14 @@ void ui_panels_update(const struct link_view *v)
 	} else {
 		lv_label_set_text(G_P.speed_text, "KEY SPEED -- WPM");
 	}
+}
+
+void ui_panels_setmode_toggle(void)
+{
+	toggle(G_P.setmode);
+}
+
+bool ui_panels_setmode_open(void)
+{
+	return G_P.setmode != NULL && !lv_obj_has_flag(G_P.setmode, LV_OBJ_FLAG_HIDDEN);
 }

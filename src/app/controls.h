@@ -59,6 +59,19 @@ enum ctl_id {
 	CTL_MIC_GAIN,
 	CTL_KEY_SPEED,		/* WPM */
 
+	//
+	// Set Mode levels (0-255): per receiver, then once for the rig
+	//
+	CTL_NR_LEVEL,
+	CTL_NB_LEVEL,
+	CTL_APF_LEVEL,
+	CTL_DIGISEL_SHIFT,
+	CTL_FILTER_SHAPE,	/* 0 sharp, 1 soft */
+	CTL_COMP_LEVEL,
+	CTL_MONI_GAIN,
+	CTL_VOX_GAIN,
+	CTL_ANTI_VOX,
+
 	CTL_COUNT
 };
 

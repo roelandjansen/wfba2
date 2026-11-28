@@ -178,6 +178,13 @@ static void on_keyer(lv_event_t *e)
 		G_UI.ev->keyer_toggle();
 }
 
+static void on_setmode(lv_event_t *e)
+{
+	(void)e;
+	if (G_UI.ev != NULL && G_UI.ev->setmode_toggle != NULL)
+		G_UI.ev->setmode_toggle();
+}
+
 static void on_connect_set(lv_event_t *e)
 {
 	(void)e;
@@ -551,7 +558,7 @@ static void build_toolbar(lv_obj_t *scr)
 	lv_obj_add_event_cb(G_UI.tool_scope_tile[0], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)0);
 	G_UI.tool_scope_tile[1] = tool(bar, 478, LV_SYMBOL_IMAGE, "Scope(SUB)", NULL, NULL);
 	lv_obj_add_event_cb(G_UI.tool_scope_tile[1], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)1);
-	tool(bar, 556, LV_SYMBOL_SETTINGS, "Set Mode", NULL, NULL);
+	tool(bar, 556, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, NULL);
 	tool(bar, 634, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, NULL);
 	tool(bar, 712, LV_SYMBOL_CLOSE, "Exit", on_quit, NULL);
 }

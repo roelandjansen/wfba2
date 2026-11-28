@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The toolbar's CW Keyer and Voice panels, over the main window's display:
+// The toolbar's CW Keyer, Voice and Set Mode panels, over the main window's display:
 // CW Keyer has the memories M1-M8 (edited in place, kept in the settings file),
-// SEND for each, STOP and the key speed; Voice plays T1-T8 or stops.
+// SEND for each, STOP and the key speed; Voice plays T1-T8 or stops; Set Mode has the
+// rig's level settings (the selected receiver's, and the rig's).
 //
 
 #pragma once
@@ -21,6 +22,8 @@
 void ui_panels_create(lv_obj_t *screen, struct prefs *prefs, void (*changed)(void));
 void ui_panels_keyer_toggle(void);
 void ui_panels_voice_toggle(void);
+void ui_panels_setmode_toggle(void);
 bool ui_panels_keyer_open(void);
 bool ui_panels_voice_open(void);
+bool ui_panels_setmode_open(void);
 void ui_panels_update(const struct link_view *v);

@@ -61,6 +61,16 @@ static const struct ctl_def C_CTLS[CTL_COUNT] = {
 	[CTL_SELECT] = { "VFO Main/Sub Band", CTL_CYCLE, 0, ST(rx_selected) },
 	[CTL_MIC_GAIN] = { "Mic Gain", CTL_LEVEL, 0, ST(mic_gain) },
 	[CTL_KEY_SPEED] = { "Key Speed", CTL_VALUE, 0, ST(key_speed) },
+
+	[CTL_NR_LEVEL] = { "NR Level", CTL_LEVEL, RX(nr_level), ST(nr_level) },
+	[CTL_NB_LEVEL] = { "NB Level", CTL_LEVEL, RX(nb_level), ST(nb_level) },
+	[CTL_APF_LEVEL] = { "APF Type Level", CTL_LEVEL, RX(apf_level), ST(apf_level) },
+	[CTL_DIGISEL_SHIFT] = { "DIGI-SEL Shift", CTL_LEVEL, RX(digisel_shift), ST(digisel_shift) },
+	[CTL_FILTER_SHAPE] = { "Filter Shape", CTL_SWITCH, RX(filter_shape), ST(filter_shape) },
+	[CTL_COMP_LEVEL] = { "Compressor Level", CTL_LEVEL, 0, ST(comp_level) },
+	[CTL_MONI_GAIN] = { "Monitor Gain", CTL_LEVEL, 0, ST(monitor_gain) },
+	[CTL_VOX_GAIN] = { "Vox Gain", CTL_LEVEL, 0, ST(vox_gain) },
+	[CTL_ANTI_VOX] = { "Anti-Vox Gain", CTL_LEVEL, 0, ST(anti_vox) },
 };
 
 const char *ctl_type(enum ctl_id id)

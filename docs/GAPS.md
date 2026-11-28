@@ -3,7 +3,7 @@
 Every control in the RS-BA1 v2 screenshot (IC-7610), mapped to the IC-7610 rig file
 command in `libx6100_app` and to what the core does with it today.
 
-Checked against libx6100_app `a1f90da` (2026-11-28, additions 13 to 16).
+Checked against libx6100_app `7467c38` (2026-11-28, additions 13 to 17).
 
 Core column:
 
@@ -116,6 +116,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 |---|---|---|---|
 | Voice | voice TX memories (28 00) | yes (addition 16: a libx6100_app rig file entry for the IC-7610, 785x, 7760) | done (T1-T8, STOP) |
 | CW Keyer | Send CW; keyer memories | Send CW yes (addition 16); the memories are kept by wfba2 | done (M1-M8, SEND, STOP, key speed) |
+| Set Mode | NR / NB / APF levels, DIGI-SEL shift, filter shape (per receiver); Compressor Level, Monitor Gain, Vox / Anti-Vox Gain | yes (VOX levels since addition 17) | done (a panel) |
 | Memory | Memory Contents (MemFormat) | missing (parser, C4) | later |
 
 ## Core work (upstream in libx6100_app, with tests)
@@ -133,6 +134,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | C11 | The unselected receiver's mode through RX Mode on rigs without Unselected Mode (IC-7610, 7760, 785x: SUB's mode could not be set). Found with fakerig | 4 | done, `465e54a` (addition 15) |
 | C4 | Memory Contents parser (rig file MemFormat), read / write channels and groups | 6 | open |
 | C12 | CW text (Send CW, 30 characters a frame, stop) and the voice TX memories (a Voice TX Memory rig file entry: 28 00) | 6 | done, `a1f90da` (addition 16) |
+| C13 | Vox Gain and Anti-Vox Gain decoded and settable, read at start-up with Monitor Gain | 6 | done, `7467c38` (addition 17) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad open |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`

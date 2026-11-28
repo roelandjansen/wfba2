@@ -11,7 +11,7 @@ Phil Taylor (M0VSE), GPLv3).
 
 Status: phases 1 to 5 of `docs/PLAN.md`: the main window with its receiver controls and TX,
 the Connect Set dialog, RX (audio, S meters, tuning) and both scope windows. The memories
-and dialogs (phase 6) are under way: CW Keyer and Voice work, Memory and Set Mode do
+and dialogs (phase 6) are under way: CW Keyer, Voice and Set Mode work, Memory does
 nothing yet. See `docs/GAPS.md` for what
 the core still needs.
 
@@ -75,6 +75,9 @@ build/release/wfba2 --connect --scope both
 - **CW Keyer** (toolbar): memories M1-M8, edited in place and kept between runs;
   **SEND** (or Enter in the field) has the rig key it, **STOP** stops it; the rig's key
   speed. **Voice** (toolbar): plays the rig's voice TX memories T1-T8, **STOP** stops.
+- **Set Mode** (toolbar): the rig's level settings, NR, NB and APF level, DIGI-SEL
+  shift and filter shape for the selected receiver, COMP level, MONI gain, VOX and
+  anti-VOX gain for the rig.
 - **Exit**, closing the main window or Ctrl-C disconnect cleanly first. The window
   positions and the scope windows that were open come back at the next start.
 

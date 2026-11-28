@@ -605,6 +605,23 @@ static void test_session(void)
 	}
 
 	//
+	// Set Mode levels: SUB's NR level with the receiver prefix, the rig's VOX gain,
+	// MAIN's filter shape to SOFT
+	//
+	{
+		const struct want_value nr_sub = { "NR Level", 1, { 0x02, 0x00 }, 2 };
+		const struct want_value vox = { "Vox Gain", -1, { 0x01, 0x00 }, 2 };
+		const struct want_value soft = { "Filter Shape", 0, { 0x01 }, 1 };
+
+		CHECK(link_control_set(CTL_NR_LEVEL, 1, 200) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &nr_sub, 5.0, &st));
+		CHECK(link_control_set(CTL_VOX_GAIN, 0, 100) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &vox, 5.0, &st));
+		CHECK(link_control_press(CTL_FILTER_SHAPE, 0) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &soft, 5.0, &st));
+	}
+
+	//
 	// CW keyer and voice memories (phase 6): a 37 character text goes out as a 30
 	// character frame and the rest (the rig holds the last), STOP, T3
 	//
