@@ -66,7 +66,8 @@ lv_obj_t *ui_panel(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h,
 }
 
 //
-// Buttons: light gradient, dark text, optional indicator bar on the left
+// Buttons: dark gradient, light text, optional indicator bar on the left; CHECKED
+// is the selected key (blue), DISABLED a flat grey
 //
 
 lv_obj_t *ui_button(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, const char *text, bool led)
@@ -77,24 +78,34 @@ lv_obj_t *ui_button(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h
 	plain(b);
 	lv_obj_set_pos(b, x, y);
 	lv_obj_set_size(b, w, h);
-	lv_obj_set_style_radius(b, 2, 0);
+	lv_obj_set_style_radius(b, 4, 0);
 	lv_obj_set_style_border_width(b, 1, 0);
 	lv_obj_set_style_border_color(b, lv_color_hex(UI_C_BTN_BORDER), 0);
 	lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
 	lv_obj_set_style_bg_color(b, lv_color_hex(UI_C_BTN_TOP), 0);
 	lv_obj_set_style_bg_grad_color(b, lv_color_hex(UI_C_BTN_BOTTOM), 0);
 	lv_obj_set_style_bg_grad_dir(b, LV_GRAD_DIR_VER, 0);
+	lv_obj_set_style_bg_grad_stop(b, UI_C_BTN_GRAD_STOP, 0);
 	lv_obj_set_style_bg_color(b, lv_color_hex(UI_C_BTN_PRESSED), LV_STATE_PRESSED);
-	lv_obj_set_style_bg_grad_color(b, lv_color_hex(UI_C_BTN_PRESSED), LV_STATE_PRESSED);
+	lv_obj_set_style_bg_grad_color(b, lv_color_hex(UI_C_BTN_PRESSED2), LV_STATE_PRESSED);
+	lv_obj_set_style_bg_color(b, lv_color_hex(UI_C_BTN_SEL), LV_STATE_CHECKED);
+	lv_obj_set_style_bg_grad_color(b, lv_color_hex(UI_C_BTN_SEL2), LV_STATE_CHECKED);
+	lv_obj_set_style_bg_grad_stop(b, 255, LV_STATE_CHECKED);
+	lv_obj_set_style_bg_color(b, lv_color_hex(UI_C_BTN_OFF), LV_STATE_DISABLED);
+	lv_obj_set_style_bg_grad_color(b, lv_color_hex(UI_C_BTN_OFF2), LV_STATE_DISABLED);
+	lv_obj_set_style_bg_grad_stop(b, 255, LV_STATE_DISABLED);
 	lv_obj_set_style_text_color(b, lv_color_hex(UI_C_BTN_TEXT), 0);
-	lv_obj_set_style_text_color(b, lv_color_hex(0x707070), LV_STATE_DISABLED);
+	lv_obj_set_style_text_color(b, lv_color_hex(0xffffff), LV_STATE_CHECKED);
+	lv_obj_set_style_text_color(b, lv_color_hex(UI_C_BTN_OFF_TEXT), LV_STATE_DISABLED);
 	lv_obj_set_style_text_font(b, UI_F_BUTTON, 0);
 
 	l = lv_label_create(b);
 	lv_label_set_text(l, text);
 	lv_obj_center(l);
 	if (led) {
-		lv_obj_t *bar = ui_box(b, 3, 3, 4, h - 8, UI_C_LED_OFF);
+		lv_obj_t *bar = ui_box(b, 3, 3, 5, h - 8, UI_C_LED_OFF);
+
+		lv_obj_set_style_radius(bar, 1, 0);
 
 		lv_obj_add_flag(bar, LV_OBJ_FLAG_EVENT_BUBBLE);
 		lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);

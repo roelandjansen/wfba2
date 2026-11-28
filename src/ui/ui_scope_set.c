@@ -415,6 +415,7 @@ static void show_tab(struct dialog *d, int tab)
 		lv_obj_set_style_bg_color(d->tab_btn[i], lv_color_hex(i == tab ? 0x1f6fc0 : UI_C_BTN_TOP), 0);
 		lv_obj_set_style_bg_grad_color(d->tab_btn[i], lv_color_hex(i == tab ? 0x0c3a78 : UI_C_BTN_BOTTOM), 0);
 		lv_obj_set_style_text_color(d->tab_btn[i], lv_color_hex(i == tab ? 0xffffff : UI_C_BTN_TEXT), 0);
+		lv_obj_set_style_bg_grad_stop(d->tab_btn[i], i == tab ? 255 : UI_C_BTN_GRAD_STOP, 0);
 	}
 }
 

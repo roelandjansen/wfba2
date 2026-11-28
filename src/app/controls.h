@@ -136,6 +136,7 @@ void ctl_tone_text(int tenths, char *out, size_t size);		/* "88.5 Hz" */
 //
 
 const char *ctl_mode_key(const char *key, const char *current, uint64_t hz);
+const char *ctl_mode_key_of(const char *mode);			/* "CW-R" -> "CW", the key lit; NULL none */
 int ctl_mode_num(const struct rig_def *def, const char *name);	/* -1 none */
 const char *ctl_mode_name(const struct rig_def *def, int reg);	/* "USB"; "" none */
 int ctl_next_filter(int filter);				/* 1 -> 2 -> 3 -> 1 */

@@ -171,6 +171,10 @@ static void test_modes(void)
 	CHECK(ctl_band_default("50") == 50313000);
 	CHECK(ctl_band_default("GENE") == 9600000);
 	CHECK(ctl_band_default("70") == 0);
+	CHECK(strcmp(ctl_mode_key_of("USB"), "SSB") == 0);
+	CHECK(strcmp(ctl_mode_key_of("CW-R"), "CW") == 0);
+	CHECK(strcmp(ctl_mode_key_of("FM"), "FM") == 0);
+	CHECK(ctl_mode_key_of("WFM") == NULL && ctl_mode_key_of(NULL) == NULL);
 }
 
 //

@@ -146,6 +146,7 @@ struct ui_main {
 	lv_obj_t *btn_select[2];	/* VFO MAIN / SUB */
 	lv_obj_t *btn_pbt_clr[2];
 	lv_obj_t *btn_tone;		/* TONE: OFF / TONE / TSQL of the selected receiver, FM only */
+	lv_obj_t *btn_mode[6];		/* SSB, CW, RTTY, PSK, AM, FM: the selected receiver's blue */
 	int active;			/* the selected receiver: 0 MAIN, 1 SUB */
 	int mem_channel;		/* the rig's memory channel, 0 unknown */
 	bool connected;
@@ -988,9 +989,10 @@ static void build_lcd(lv_obj_t *body)
 	ui_text(frame, 0, C_LCD_H + 4, "MODE", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	lv_obj_set_width(lv_obj_get_child(frame, -1), C_LCD_W + 8);
 	lv_obj_set_style_text_align(lv_obj_get_child(frame, -1), LV_TEXT_ALIGN_CENTER, 0);
-	for (size_t i = 0; i < sizeof(C_MODES) / sizeof(C_MODES[0]); i++)
-		ui_button_on_click(ui_button(frame, 14 + (int32_t)i * 113, C_LCD_H + 24, 75, 22, C_MODES[i], false),
-			on_mode, key(C_MODES[i]));
+	for (size_t i = 0; i < sizeof(C_MODES) / sizeof(C_MODES[0]); i++) {
+		G_UI.btn_mode[i] = ui_button(frame, 14 + (int32_t)i * 113, C_LCD_H + 24, 75, 22, C_MODES[i], false);
+		ui_button_on_click(G_UI.btn_mode[i], on_mode, key(C_MODES[i]));
+	}
 }
 
 //
@@ -1349,6 +1351,7 @@ static void update_transmit(bool ptt)
 	lv_obj_set_style_bg_color(G_UI.btn_transmit, lv_color_hex(ptt ? 0xff4a3a : UI_C_BTN_TOP), 0);
 	lv_obj_set_style_bg_grad_color(G_UI.btn_transmit, lv_color_hex(ptt ? 0xb81c10 : UI_C_BTN_BOTTOM), 0);
 	lv_obj_set_style_text_color(G_UI.btn_transmit, lv_color_hex(ptt ? 0xffffff : UI_C_BTN_TEXT), 0);
+	lv_obj_set_style_bg_grad_stop(G_UI.btn_transmit, ptt ? 255 : UI_C_BTN_GRAD_STOP, 0);
 }
 
 void ui_main_update(const struct link_view *v)
@@ -1424,6 +1427,20 @@ void ui_main_update(const struct link_view *v)
 		lv_obj_set_state(G_UI.btn_tone, LV_STATE_DISABLED, !fm);
 		ui_button_set_led(G_UI.btn_tone, fm && func > 0);
 		set_label(lv_obj_get_child(G_UI.btn_tone, 0), func == 2 ? "TSQL" : "TONE");
+
+		//
+		// MODE: the key of the selected receiver's mode in blue, as RS-BA1
+		//
+		{
+			const char *k = connected && rx->mode[0].valid ? ctl_mode_key_of(rx->mode[0].name) : NULL;
+
+			for (size_t i = 0; i < sizeof(G_UI.btn_mode) / sizeof(G_UI.btn_mode[0]); i++) {
+				const bool sel = k != NULL &&
+					strcmp(lv_label_get_text(lv_obj_get_child(G_UI.btn_mode[i], 0)), k) == 0;
+
+				lv_obj_set_state(G_UI.btn_mode[i], LV_STATE_CHECKED, sel);
+			}
+		}
 	}
 
 	//

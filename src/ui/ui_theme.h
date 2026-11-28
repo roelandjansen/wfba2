@@ -32,16 +32,24 @@
 #define UI_C_PANEL_TITLE	0xe8e8e8
 
 //
-// Buttons (light, raised)
+// Buttons (RS-BA1: dark grey fading to black, a grey rim, light text; disabled a flat
+// lighter grey; the selected MODE key blue)
 //
 
-#define UI_C_BTN_TOP		0xf4f4f4
-#define UI_C_BTN_BOTTOM		0xc4c4c4
-#define UI_C_BTN_BORDER		0x7a7a7a
-#define UI_C_BTN_TEXT		0x101010
-#define UI_C_BTN_PRESSED	0xa8a8a8
-#define UI_C_LED_OFF		0x8a8a8a
-#define UI_C_LED_ON		0x1e8fff
+#define UI_C_BTN_TOP		0x4a4a4a
+#define UI_C_BTN_BOTTOM		0x000000
+#define UI_C_BTN_GRAD_STOP	170		/* black from two thirds down */
+#define UI_C_BTN_BORDER		0x6e6e6e
+#define UI_C_BTN_TEXT		0xececec
+#define UI_C_BTN_PRESSED	0x707070
+#define UI_C_BTN_PRESSED2	0x202020
+#define UI_C_BTN_OFF		0x6a6a6a	/* disabled */
+#define UI_C_BTN_OFF2		0x505050
+#define UI_C_BTN_OFF_TEXT	0xb4b4b4
+#define UI_C_BTN_SEL		0x00aff2	/* selected (MODE) */
+#define UI_C_BTN_SEL2		0x0069e4
+#define UI_C_LED_OFF		0x909090
+#define UI_C_LED_ON		0x00c9ff
 
 //
 // LCD

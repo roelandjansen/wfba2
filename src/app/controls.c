@@ -356,6 +356,23 @@ const char *ctl_mode_key(const char *key, const char *current, uint64_t hz)
 	return NULL;
 }
 
+const char *ctl_mode_key_of(const char *mode)
+{
+	static const struct {
+		const char *mode;
+		const char *key;
+	} C_OF[] = {
+		{ "LSB", "SSB" }, { "USB", "SSB" }, { "CW", "CW" }, { "CW-R", "CW" }, { "RTTY", "RTTY" },
+		{ "RTTY-R", "RTTY" }, { "PSK", "PSK" }, { "PSK-R", "PSK" }, { "AM", "AM" }, { "FM", "FM" },
+	};
+
+	for (size_t i = 0; mode != NULL && i < sizeof(C_OF) / sizeof(C_OF[0]); i++) {
+		if (strcmp(mode, C_OF[i].mode) == 0)
+			return C_OF[i].key;
+	}
+	return NULL;
+}
+
 int ctl_mode_num(const struct rig_def *def, const char *name)
 {
 	if (def == NULL || name == NULL)
