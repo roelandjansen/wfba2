@@ -331,6 +331,44 @@ static bool p_rig_memory(const struct fakerig_stats *st, const void *arg)
 	return !w->empty && hz == w->hz;
 }
 
+// A fixed edge as the link last read it, and on the rig: arg is a struct want_edge
+struct want_edge {
+	int range;
+	int edge;
+	uint64_t low;
+	uint64_t high;
+};
+
+static bool p_link_edge(const struct link_view *v, const void *arg)
+{
+	const struct want_edge *w = arg;
+	struct radio_scope_edge e;
+
+	(void)v;
+	return link_fixed_edge_get(w->range, w->edge, &e) && e.low_hz == w->low && e.high_hz == w->high;
+}
+
+static bool p_rig_edge(const struct fakerig_stats *st, const void *arg)
+{
+	const struct want_edge *w = arg;
+	uint64_t low = 0;
+	uint64_t high = 0;
+
+	(void)st;
+	return fakerig_fixed_edge(G_RIG_FOR_VALUES->f, w->range, w->edge, &low, &high) && low == w->low &&
+		high == w->high;
+}
+
+// MAIN's scope rows between two edges: arg is a struct want_edge (range, edge unused)
+static bool p_main_row_edges(const struct link_view *v, const void *arg)
+{
+	const struct want_edge *w = arg;
+	struct radio_scope_row row;
+
+	(void)v;
+	return link_scope_row(0, &row) && row.low_hz == w->low && row.high_hz == w->high;
+}
+
 static struct conn rig_conn(const struct rig_thread *r, const char *user, const char *pass)
 {
 	struct conn c;
@@ -703,6 +741,38 @@ static void test_session(void)
 		CHECK(link_memory_clear(20) == 0);
 		CHECK(wait_rig(&r, p_rig_memory, &ch20_empty, 5.0, &st));
 		CHECK(wait_view(p_link_memory, &ch20_empty, 5.0, &v));
+		fakerig_get_stats(r.f, &st);
+		CHECK(st.civ_unknown == 0);
+	}
+
+	//
+	// Scope fixed edges and scope during TX (phase 7): a default edge read; edge 1 of
+	// the 11-15 MHz range set, on the rig and read back; MAIN in FIX with edge 1 shows
+	// those edges; scope during TX set
+	//
+	{
+		const struct want_edge e62 = { 6, 2, 11050000, 11350000 };
+		const struct want_edge e61 = { 6, 1, 14000000, 14350000 };
+		const struct want_value during_tx = { "Scope During TX", -1, { 0x01 }, 1 };
+		uint64_t lo = 0;
+		uint64_t hi = 0;
+
+		CHECK(link_edge_ranges() == 12);
+		CHECK(link_edge_range_hz(6, &lo, &hi) && lo == 11000000 && hi == 15000000);
+		CHECK(link_fixed_edge_read(6, 2) == 0);
+		CHECK(wait_view(p_link_edge, &e62, 5.0, &v));
+		CHECK(link_fixed_edge_set(6, 1, 14000000, 14350000) == 0);
+		CHECK(wait_rig(&r, p_rig_edge, &e61, 5.0, &st));
+		CHECK(wait_view(p_link_edge, &e61, 5.0, &v));
+
+		CHECK(link_set_freq(0, 14100000) == 0);
+		CHECK(link_scope_set(0, "Scope Edge", 1) == 0);
+		CHECK(link_scope_set(0, "Scope Mode", 1) == 0);
+		CHECK(wait_view(p_main_row_edges, &e61, 5.0, &v));
+		CHECK(link_scope_set(0, "Scope Mode", 0) == 0);
+
+		CHECK(link_scope_set(0, "Scope During TX", 1) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &during_tx, 5.0, &st));
 		fakerig_get_stats(r.f, &st);
 		CHECK(st.civ_unknown == 0);
 	}

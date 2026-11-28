@@ -143,3 +143,15 @@ int link_memory_select(int channel);
 int link_memory_write(int channel);
 int link_memory_recall(int channel);
 int link_memory_clear(int channel);
+
+//
+// Scope fixed edges (UI thread): the rig file's edge ranges (1..count, their ends in
+// Hz), four edges each; read one from the rig, set one (read back), the last read
+//
+
+int link_edge_ranges(void);
+bool link_edge_range_hz(int range, uint64_t *low, uint64_t *high);
+int link_fixed_edge_read(int range, int edge);
+int link_fixed_edge_set(int range, int edge, uint64_t low_hz, uint64_t high_hz);
+bool link_fixed_edge_get(int range, int edge, struct radio_scope_edge *out);
+uint32_t link_fixed_edge_seq(void);

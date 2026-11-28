@@ -765,3 +765,45 @@ int link_memory_clear(int channel)
 		session_read_memory(G_LINK.s, channel);
 	return rc;
 }
+
+//
+// Scope fixed edges
+//
+
+int link_edge_ranges(void)
+{
+	const struct rig_def *def = rig_def_now();
+
+	return def != NULL ? (int)def->n_edge_ranges : 0;
+}
+
+bool link_edge_range_hz(int range, uint64_t *low, uint64_t *high)
+{
+	const struct rig_def *def = rig_def_now();
+
+	return def != NULL && rigfile_edge_range_hz(def, range, low, high);
+}
+
+int link_fixed_edge_read(int range, int edge)
+{
+	return G_LINK.s != NULL ? session_read_fixed_edge(G_LINK.s, range, edge) : -1;
+}
+
+int link_fixed_edge_set(int range, int edge, uint64_t low_hz, uint64_t high_hz)
+{
+	if (G_LINK.s == NULL)
+		return -1;
+	log_msg("%s: fixed edge %d.%d %llu - %llu Hz", G_LINK.label, range, edge, (unsigned long long)low_hz,
+		(unsigned long long)high_hz);
+	return session_set_fixed_edge(G_LINK.s, range, edge, low_hz, high_hz);
+}
+
+bool link_fixed_edge_get(int range, int edge, struct radio_scope_edge *out)
+{
+	return G_LINK.s != NULL && session_get_fixed_edge(G_LINK.s, range, edge, out);
+}
+
+uint32_t link_fixed_edge_seq(void)
+{
+	return G_LINK.s != NULL ? session_fixed_edge_seq(G_LINK.s) : 0;
+}

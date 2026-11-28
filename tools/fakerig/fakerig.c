@@ -34,6 +34,7 @@
 #define C_MAX_VALUES		512
 #define C_VALUE_MAX		32	/* a Send CW frame: 30 characters */
 #define C_MEMORIES		101
+#define C_EDGE_RANGES		16
 #define C_SCOPE_CHUNK		50		/* data bytes per Scope Wave Data frame, as Icom */
 #define C_AUDIO_PERIOD_MS	20
 #define C_AUDIO_MAX_PAYLOAD	1000
@@ -85,7 +86,8 @@ enum kind {
 	K_MEM_MODE,		/* Memory Mode: select a channel */
 	K_MEM_WRITE,
 	K_MEM_TO_VFO,
-	K_MEM_CLEAR
+	K_MEM_CLEAR,
+	K_FIXED_EDGE		/* Scope Fixed Edge Freq: range, edge, low, high */
 };
 
 struct stream {
@@ -152,6 +154,11 @@ struct fakerig {
 	//
 	struct mem mem[C_MEMORIES + 1];
 	int mem_sel;
+
+	//
+	// Scope fixed edges, by range - 1 and edge - 1 (the rig file's edge ranges)
+	//
+	struct { uint64_t low; uint64_t high; } edge[C_EDGE_RANGES][4];
 	size_t n_values;
 	struct value values[C_MAX_VALUES];
 
@@ -329,6 +336,7 @@ static enum kind kind_of(const char *type)
 		{ "VFO Swap M/S", K_SWAP }, { "VFO Equal MS", K_EQUAL },
 		{ "Memory Contents", K_MEM }, { "Memory Mode", K_MEM_MODE }, { "Memory Write", K_MEM_WRITE },
 		{ "Memory to VFO", K_MEM_TO_VFO }, { "Memory Clear", K_MEM_CLEAR },
+		{ "Scope Fixed Edge Freq", K_FIXED_EDGE },
 		{ "VFO Dual Watch Off", K_DW_OFF }, { "VFO Dual Watch On", K_DW_ON }, { "VFO Dual Watch", K_DW },
 		{ "VFO Main Select", K_MAIN_SELECT }, { "VFO Sub Select", K_SUB_SELECT },
 		{ "VFO Main/Sub Band", K_SEL_BAND },
@@ -846,6 +854,35 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		return;
 	}
 
+	case K_FIXED_EDGE: {
+		// 27 1E range edge: read (answer with low and high) or, with them, write
+		const int range = dl >= 2 ? unbcd1(d[0]) : 0;
+		const int edge = dl >= 2 ? unbcd1(d[1]) : 0;
+		size_t n = 0;
+
+		if (range < 1 || range > C_EDGE_RANGES || (size_t)range > f->def.n_edge_ranges || edge < 1 || edge > 4) {
+			civ_ack(f, from, false);
+			return;
+		}
+		if (dl >= 12) {
+			f->edge[range - 1][edge - 1].low = bcd_freq(d + 2, 5);
+			f->edge[range - 1][edge - 1].high = bcd_freq(d + 7, 5);
+			say(f, "fixed edge %d.%d: %llu - %llu Hz", range, edge,
+				(unsigned long long)f->edge[range - 1][edge - 1].low,
+				(unsigned long long)f->edge[range - 1][edge - 1].high);
+			civ_ack(f, from, true);
+			return;
+		}
+		out[n++] = d[0];
+		out[n++] = d[1];
+		freq_bcd(f->edge[range - 1][edge - 1].low, out + n);
+		n += 5;
+		freq_bcd(f->edge[range - 1][edge - 1].high, out + n);
+		n += 5;
+		civ_reply(f, from, -1, c->bytes, c->n, out, n);
+		return;
+	}
+
 	case K_MEM_CLEAR:
 		f->mem[f->mem_sel].used = false;
 		say(f, "memory %d cleared", f->mem_sel);
@@ -1209,6 +1246,8 @@ static void send_scope_row(struct fakerig *f, int rx, int64_t t)
 	uint8_t fr[16 + C_SCOPE_CHUNK + 32];
 	uint64_t half;
 	uint64_t center = f->rx[rx].freq;
+	uint64_t lo;
+	uint64_t hi;
 	bool fixed;
 
 	scope_setting(f, "Scope Span", rx, setting);
@@ -1218,6 +1257,20 @@ static void send_scope_row(struct fakerig *f, int rx, int64_t t)
 	scope_setting(f, "Scope Mode", rx, setting);
 	fixed = setting[0] != 0;
 
+	// FIX / SCROLL: the selected edge (Scope Edge, 1-4) of the range the VFO is in, as
+	// the rig; else (or no edge known) the span round the VFO
+	lo = center - half;
+	hi = center + half;
+	if (fixed) {
+		const int range = rigfile_edge_range(&f->def, center);
+		const int edge = scope_byte(f, "Scope Edge", rx);
+
+		if (range >= 1 && range <= C_EDGE_RANGES && edge >= 1 && edge <= 4 && f->edge[range - 1][edge - 1].low != 0) {
+			lo = f->edge[range - 1][edge - 1].low;
+			hi = f->edge[range - 1][edge - 1].high;
+		}
+	}
+
 	//
 	// Noise floor and a few stations around the VFO, one drifting slowly; REF moves
 	// the trace (2 steps per dB on a 200 step scale), HOLD sends the last row again
@@ -1226,7 +1279,7 @@ static void send_scope_row(struct fakerig *f, int rx, int64_t t)
 		const int shift = scope_ref_tenths(f, rx) / 5;
 
 		for (int i = 0; i < len && i < (int)sizeof(bins); i++) {
-			const int64_t off = (int64_t)(((double)i / len - 0.5) * 2.0 * (double)half);
+			const int64_t off = (int64_t)(lo + (hi - lo) * (uint64_t)i / (uint64_t)len) - (int64_t)center;
 			const int64_t drift = (t / 40) % 30000 - 15000;
 			int a = 14 + (int)(rnd(f) % 12);
 
@@ -1261,8 +1314,8 @@ static void send_scope_row(struct fakerig *f, int rx, int64_t t)
 		if (seq == 1) {
 			fr[k++] = fixed ? 0x01 : 0x00;
 			if (fixed) {
-				freq_bcd(center - half, fr + k);
-				freq_bcd(center + half, fr + k + 5);
+				freq_bcd(lo, fr + k);
+				freq_bcd(hi, fr + k + 5);
 			} else {
 				freq_bcd(center, fr + k);
 				freq_bcd(half, fr + k + 5);
@@ -1550,6 +1603,25 @@ int fakerig_open(struct fakerig **out, const struct fakerig_opts *o, char *err, 
 		}
 		f->mem_sel = 1;
 	}
+
+	//
+	// Fixed edges: in each range, 300 kHz from its bottom (edge 1), then 50, 100 and
+	// 150 kHz higher (edges 2-4), within the range
+	//
+	for (size_t r = 0; r < f->def.n_edge_ranges && r < C_EDGE_RANGES; r++) {
+		uint64_t lo;
+		uint64_t hi;
+
+		if (!rigfile_edge_range_hz(&f->def, (int)r + 1, &lo, &hi))
+			continue;
+		for (int e = 0; e < 4; e++) {
+			const uint64_t from = lo + (uint64_t)e * 50000u;
+			const uint64_t to = from + 300000u < hi ? from + 300000u : hi;
+
+			f->edge[r][e].low = from < to ? from : lo;
+			f->edge[r][e].high = to;
+		}
+	}
 	*out = f;
 	return 0;
 }
@@ -1720,4 +1792,20 @@ bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, si
 	}
 	pthread_mutex_unlock(&f->lock);
 	return used;
+}
+
+bool fakerig_fixed_edge(struct fakerig *f, int range, int edge, uint64_t *low, uint64_t *high)
+{
+	bool ok = false;
+
+	if (range < 1 || range > C_EDGE_RANGES || edge < 1 || edge > 4)
+		return false;
+	pthread_mutex_lock(&f->lock);
+	if (f->edge[range - 1][edge - 1].high != 0) {
+		*low = f->edge[range - 1][edge - 1].low;
+		*high = f->edge[range - 1][edge - 1].high;
+		ok = true;
+	}
+	pthread_mutex_unlock(&f->lock);
+	return ok;
 }

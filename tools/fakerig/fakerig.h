@@ -119,3 +119,6 @@ bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, si
 
 // A memory channel (1-101): its frequency and name, false if empty
 bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, size_t size);
+
+// A scope fixed edge (range 1.., edge 1-4): false if none
+bool fakerig_fixed_edge(struct fakerig *f, int range, int edge, uint64_t *low, uint64_t *high);
