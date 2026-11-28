@@ -9,7 +9,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <lvgl.h>
+
 #include "app/link.h"
+#include "app/prefs.h"
 
 #define UI_SCOPE_W	720
 #define UI_SCOPE_H	420
@@ -42,3 +45,12 @@ bool ui_scope_wheel(int main_sub, int32_t x, int32_t y, int dy);
 
 bool ui_scope_position(int main_sub, int *x, int *y);
 void ui_scope_move(int main_sub, int x, int y);
+
+//
+// Look (the SET dialog's settings, shared by both windows): the settings in use and
+// what SET does; ui_scope_redraw after a change; the window's screen for a dialog
+//
+
+void ui_scope_settings(struct prefs_scope *s, void (*set_click)(int main_sub));
+void ui_scope_redraw(void);
+lv_obj_t *ui_scope_screen(int main_sub);

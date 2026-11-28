@@ -475,6 +475,7 @@ int main(int argc, char *argv[])
 	G.screen = lv_screen_active();
 	ui_main_create(G.screen, &C_MAIN_EVENTS);
 	ui_panels_create(G.screen, &G.prefs, prefs_store);
+	ui_scope_settings(&G.prefs.scope, NULL);	/* SET: phase 7b */
 	if (G.prefs.win[PREFS_WIN_MAIN].valid && main_window() != NULL)
 		SDL_SetWindowPosition(main_window(), G.prefs.win[PREFS_WIN_MAIN].x, G.prefs.win[PREFS_WIN_MAIN].y);
 	if (G.conns.current.label[0] != '\0') {

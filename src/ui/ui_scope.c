@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The Spectrum Scope windows.
+// The Spectrum Scope windows, as RS-BA1's.
 //
 // Layout, top to bottom (y):
-//	  0- 28	header: HOLD, speed, span, SPECTRUM SCOPE, scope mode, MAIN / SUB
-//	 28- 44	edges: low edge, grid, high edge
-//	 44-204	spectrum (one pixel per bin)
-//	204-354	waterfall
-//	354-370	frequency axis (kHz from the centre)
-//	372-420	bottom bar: ON, REF, VBW, Averaging, MAX HOLD, CLEAR
+//	  0- 24	header: ATT, M / S / T, HOLD, speed arrows, SPECTRUM SCOPE, the scope
+//		mode, MAIN / SUB, the grid
+//	 24- 42	edges: -50k / +50k in CENTER, the edge frequencies in FIX / SCROLL
+//	 42-202	spectrum (one pixel per bin)
+//	202-352	waterfall
+//	352-370	frequency axis
+//	372-420	bottom bar: ON, REF Level, VBW, Averaging, MAX HOLD CLEAR, SET
 //
 // Scope settings are per receiver: the scope receiver byte is MAIN (0) / SUB
-// (1), as are radio_state.rx[].scope and the scope rows. Averaging and MAX HOLD
-// are done here (the rig has neither). A click in the spectrum or waterfall sets
-// the receiver to that frequency on the tuning step, the wheel tunes it.
+// (1), as are radio_state.rx[].scope and the scope rows. The look (waveform type
+// and colours, max hold, the waterfall's speed, peak colour level and marker, the
+// marker position) is wfba2's, shared by both windows and set in the SET dialog.
+// Averaging and max hold are done here (the rig has neither).
+//
+// Mouse: a click in the spectrum or waterfall sets the receiver to that frequency
+// on the tuning step, the wheel there tunes it; the wheel over the edges, or a click
+// on the left / right edge, makes the span narrower / wider; the wheel over REF, or a
+// click on its left / right half, moves REF by 0.5 dB. The header's ATT, HOLD, speed
+// and mode tags step those settings.
 //
 
 #include "ui/ui_scope.h"
@@ -25,14 +33,16 @@
 #include <SDL.h>
 #include <lvgl.h>
 
+#include "app/controls.h"
 #include "app/scale.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
 
 #define C_PLOT_X	16
-#define C_HEAD_H	28
-#define C_EDGE_Y	28
-#define C_SPEC_Y	44
+#define C_HEAD_H	24
+#define C_EDGE_Y	24
+#define C_EDGE_H	18
+#define C_SPEC_Y	42
 #define C_SPEC_H	160
 #define C_WF_Y		(C_SPEC_Y + C_SPEC_H)
 #define C_WF_H		150
@@ -41,28 +51,27 @@
 #define C_AXIS_N	5
 #define C_GRID_X	10
 #define C_GRID_Y	8
+#define C_HOLD_10S_MS	10000u
 
 //
-// Colours (0xAARRGGBB, the LVGL ARGB8888 pixel)
+// Colours (0xAARRGGBB, the LVGL ARGB8888 pixel; the waveform's come from the settings)
 //
 
-#define C_PX_BG		0xff000814u
-#define C_PX_GRID	0xff1c2c44u
-#define C_PX_GRID_MID	0xff34507au
-#define C_PX_FILL	0xff2f6fd0u
-#define C_PX_EDGE	0xffd8ecffu
-#define C_PX_PEAK	0xffffa020u
-#define C_PX_MAIN	0xffff3030u
-#define C_PX_SUB	0xff30d040u
+#define C_PX_BG		0xff000000u
+#define C_PX_GRID	0xff3a3a3au
+#define C_PX_GRID_MID	0xff5a5a5au
+#define C_PX_MARKER	0xfff0f0f0u
+#define C_PX_WF_MARKER	0xff806060u
 
-#define C_HEAD_BG	0x202020
-#define C_MODE_ON	0xff8c1a
-#define C_MODE_ON2	0xc85a00
-#define C_RX_MAIN	0xd02020
-#define C_RX_SUB	0x20a030
+#define C_HEAD_BG	0x101010
+#define C_TAG_DIM	0x606060
+#define C_TAG_TEXT	0xd8d8d8
+#define C_TAG_ARROW	0x3ca0ff
+#define C_MODE_BG	0x1c5fb0
+#define C_RX_MAIN	0xc81e1e
+#define C_RX_SUB	0x1e9a2e
 
 static const char *const C_MODE_NAMES[] = { "CENTER", "FIX", "SCROLL-C", "SCROLL-F" };
-static const char *const C_SPEED_NAMES[] = { "FAST", "MID", "SLOW" };
 
 struct scope_win {
 	bool open;
@@ -80,21 +89,24 @@ struct scope_win {
 	uint32_t *wf_px;
 	uint8_t cur[UI_SCOPE_PLOT_W];
 	uint8_t peak[UI_SCOPE_PLOT_W];
+	uint32_t peak_ms[UI_SCOPE_PLOT_W];	/* when the peak was set (10 s hold) */
 	float avg[UI_SCOPE_PLOT_W];
 	bool have_row;
 	bool avg_reset;
 	uint32_t last_seq;
+	uint32_t rows_taken;			/* for the waterfall speed */
 	uint64_t low_hz;
 	uint64_t high_hz;
 	uint64_t vfo_hz;
-	bool out_of_range;	/* the last row: the edges are outside the band */
+	int marker_off_hz;			/* the marker's offset from the carrier */
+	bool centre_mode;			/* CENTER (or unknown): edges as offsets */
+	bool out_of_range;			/* the last row: the edges are outside the band */
 	int amp_max;
 
 	//
-	// Client-side display settings
+	// Client-side
 	//
 	int avg_n;		/* 1 off, 2-4 */
-	bool max_hold;
 
 	//
 	// Rig scope settings as last shown
@@ -103,42 +115,39 @@ struct scope_win {
 	bool scope_on;
 
 	//
-	// Header and bottom bar
+	// Header, edges, axis and bottom bar
 	//
+	lv_obj_t *att;
+	lv_obj_t *mst[3];
 	lv_obj_t *hold;
 	lv_obj_t *speed;
-	lv_obj_t *span_dn;
-	lv_obj_t *span_up;
-	lv_obj_t *span;
-	lv_obj_t *mode[4];
+	lv_obj_t *mode;
+	lv_obj_t *grid;
 	lv_obj_t *edge_lo;
 	lv_obj_t *edge_hi;
-	lv_obj_t *grid;
 	lv_obj_t *oor;
 	lv_obj_t *axis[C_AXIS_N];
 	lv_obj_t *on;
 	lv_obj_t *ref;
 	lv_obj_t *vbw;
-	lv_obj_t *avg_btn;
-	lv_obj_t *peak_btn;
+	lv_obj_t *avg_lbl;
+	lv_obj_t *set_btn;
 };
 
 static struct scope_win G_SCOPE[2];
 static uint32_t G_PALETTE[256];
+static struct prefs_scope G_DEFAULTS;
+static struct prefs_scope *G_SET;		/* the settings in use (the program's, else defaults) */
+static void (*G_SET_CLICK)(int main_sub);	/* SET pressed */
 
 //
-// Text and button helpers: set only on change, so nothing redraws needlessly
+// Text helpers: set only on change, so nothing redraws needlessly
 //
 
 static void set_text(lv_obj_t *label, const char *text)
 {
 	if (strcmp(lv_label_get_text(label), text) != 0)
 		lv_label_set_text(label, text);
-}
-
-static void set_button_text(lv_obj_t *btn, const char *text)
-{
-	set_text(lv_obj_get_child(btn, 0), text);
 }
 
 static void set_hidden(lv_obj_t *obj, bool hidden)
@@ -149,27 +158,64 @@ static void set_hidden(lv_obj_t *obj, bool hidden)
 		lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
 }
 
-static void set_button_active(lv_obj_t *btn, bool on)
+static const struct prefs_scope *settings(void)
 {
-	lv_obj_set_style_bg_color(btn, lv_color_hex(on ? C_MODE_ON : UI_C_BTN_TOP), 0);
-	lv_obj_set_style_bg_grad_color(btn, lv_color_hex(on ? C_MODE_ON2 : UI_C_BTN_BOTTOM), 0);
+	if (G_SET == NULL) {
+		prefs_scope_defaults(&G_DEFAULTS);
+		G_SET = &G_DEFAULTS;
+	}
+	return G_SET;
 }
 
-static lv_obj_t *small_button(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, const char *text, bool led)
+static uint32_t px(unsigned int rgb)
 {
-	lv_obj_t *b = ui_button(parent, x, y, w, 22, text, led);
-
-	lv_obj_set_style_text_font(b, UI_F_TEXT, 0);
-	return b;
+	return 0xff000000u | (rgb & 0xffffffu);
 }
 
 //
-// Waterfall colours: black, blue, cyan, yellow, red over 0-255
+// Header tags: a framed label, lit (filled) or dim, clickable where it steps something
+//
+
+static lv_obj_t *head_tag(lv_obj_t *parent, int32_t x, int32_t w, const char *text)
+{
+	lv_obj_t *t = lv_label_create(parent);
+
+	lv_obj_set_pos(t, x, 3);
+	lv_obj_set_size(t, w, 18);
+	lv_label_set_text(t, text);
+	lv_obj_set_style_text_font(t, UI_F_TEXT, 0);
+	lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+	lv_obj_set_style_text_color(t, lv_color_hex(C_TAG_DIM), 0);
+	lv_obj_set_style_pad_top(t, 2, 0);
+	lv_obj_set_style_radius(t, 3, 0);
+	lv_obj_set_style_border_width(t, 1, 0);
+	lv_obj_set_style_border_color(t, lv_color_hex(0x3a3a3a), 0);
+	lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+	lv_obj_set_style_bg_color(t, lv_color_hex(0x181818), 0);
+	return t;
+}
+
+// A tag's look: lit with a fill colour (0: just bright text), or dim
+static void tag_set(lv_obj_t *t, const char *text, bool lit, uint32_t fill)
+{
+	set_text(t, text);
+	lv_obj_set_style_text_color(t, lv_color_hex(lit ? (fill != 0 ? 0xffffff : C_TAG_TEXT) : C_TAG_DIM), 0);
+	lv_obj_set_style_bg_color(t, lv_color_hex(lit && fill != 0 ? fill : 0x181818), 0);
+}
+
+static void clickable(lv_obj_t *o, lv_event_cb_t cb, void *user)
+{
+	lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_event_cb(o, cb, LV_EVENT_CLICKED, user);
+}
+
+//
+// Waterfall colours, RS-BA1's: navy (the noise shows), blue, cyan, white over 0-255
 //
 
 static void build_palette(void)
 {
-	static const uint32_t C_STOPS[] = { 0x000008, 0x0820a0, 0x10a0e0, 0xf0f020, 0xff2010, 0xffffff };
+	static const uint32_t C_STOPS[] = { 0x000010, 0x0a1e78, 0x1450e6, 0x1ec8ff, 0xffffff };
 	const int n = (int)(sizeof(C_STOPS) / sizeof(C_STOPS[0])) - 1;
 
 	for (int i = 0; i < 256; i++) {
@@ -177,15 +223,15 @@ static void build_palette(void)
 		const int t = i * n % 256;
 		const uint32_t a = C_STOPS[seg];
 		const uint32_t b = C_STOPS[seg + 1];
-		uint32_t px = 0xff000000u;
+		uint32_t p = 0xff000000u;
 
 		for (int sh = 0; sh <= 16; sh += 8) {
 			const int ca = (int)((a >> sh) & 0xffu);
 			const int cb = (int)((b >> sh) & 0xffu);
 
-			px |= (uint32_t)(ca + (cb - ca) * t / 256) << sh;
+			p |= (uint32_t)(ca + (cb - ca) * t / 256) << sh;
 		}
-		G_PALETTE[i] = px;
+		G_PALETTE[i] = p;
 	}
 }
 
@@ -193,21 +239,42 @@ static void build_palette(void)
 // Drawing
 //
 
+static int level_y(int v, int amp)
+{
+	if (v > amp)
+		v = amp;
+	if (v < 0)
+		v = 0;
+	return C_SPEC_H - 1 - v * (C_SPEC_H - 1) / amp;
+}
+
+static int marker_x(const struct scope_win *w)
+{
+	if (!w->have_row)
+		return -1;
+	return scale_scope_x(w->low_hz, w->high_hz, UI_SCOPE_PLOT_W, (uint64_t)((int64_t)w->vfo_hz + w->marker_off_hz));
+}
+
 static void draw_spectrum(struct scope_win *w)
 {
+	const struct prefs_scope *s = settings();
 	const int W = UI_SCOPE_PLOT_W;
 	const int H = C_SPEC_H;
 	const int amp = w->amp_max > 0 ? w->amp_max : 200;
-	const int marker = w->have_row ? scale_scope_x(w->low_hz, w->high_hz, W, w->vfo_hz) : -1;
-	const uint32_t marker_px = w->ms == 0 ? C_PX_MAIN : C_PX_SUB;
+	const int marker = marker_x(w);
+	const bool fill = s->waveform != PREFS_WAVE_LINE;
+	const bool line = s->waveform != PREFS_WAVE_FILL;
+	const uint32_t c_fill = px(s->color_fill);
+	const uint32_t c_line = px(s->color_line);
+	const uint32_t c_peak = px(s->color_peak);
+	int prev = -1;
 
 	for (int y = 0; y < H; y++) {
 		uint32_t *row = w->spec_px + (size_t)y * (size_t)W;
 		const bool hline = y % (H / C_GRID_Y) == 0;
-		const uint32_t hpx = y == H / 2 ? C_PX_GRID_MID : C_PX_GRID;
 
 		for (int x = 0; x < W; x++)
-			row[x] = hline ? hpx : C_PX_BG;
+			row[x] = hline ? C_PX_GRID : C_PX_BG;
 		for (int g = 1; g < C_GRID_X; g++)
 			row[g * W / C_GRID_X] = g == C_GRID_X / 2 ? C_PX_GRID_MID : C_PX_GRID;
 	}
@@ -217,39 +284,52 @@ static void draw_spectrum(struct scope_win *w)
 	}
 
 	for (int x = 0; x < W; x++) {
-		int v = (int)(w->avg[x] + 0.5f);
-		int top;
+		const int top = level_y((int)(w->avg[x] + 0.5f), amp);
 
-		if (v > amp)
-			v = amp;
-		top = H - 1 - v * (H - 1) / amp;
-		for (int y = top; y < H; y++)
-			w->spec_px[(size_t)y * (size_t)W + (size_t)x] = y == top ? C_PX_EDGE : C_PX_FILL;
-		if (w->max_hold) {
-			const int p = w->peak[x] > amp ? amp : w->peak[x];
-			const int py = H - 1 - p * (H - 1) / amp;
+		// Max hold behind, the current waveform over it, its outline on top (joined to
+		// the column before, so a steep edge is a line)
+		if (s->max_hold != PREFS_HOLD_OFF) {
+			const int ptop = level_y(w->peak[x], amp);
 
-			w->spec_px[(size_t)py * (size_t)W + (size_t)x] = C_PX_PEAK;
+			for (int y = ptop; y < H; y++)
+				w->spec_px[(size_t)y * (size_t)W + (size_t)x] = c_peak;
 		}
+		if (fill) {
+			for (int y = top; y < H; y++)
+				w->spec_px[(size_t)y * (size_t)W + (size_t)x] = c_fill;
+		}
+		if (line) {
+			const int from = prev < 0 ? top : (prev < top ? prev : top);
+			const int to = prev < 0 ? top : (prev < top ? top : prev);
+
+			for (int y = from; y <= to; y++)
+				w->spec_px[(size_t)y * (size_t)W + (size_t)x] = c_line;
+		}
+		prev = top;
 	}
 	if (marker >= 0) {
 		for (int y = 0; y < H; y++)
-			w->spec_px[(size_t)y * (size_t)W + (size_t)marker] = marker_px;
+			w->spec_px[(size_t)y * (size_t)W + (size_t)marker] = C_PX_MARKER;
 	}
 	lv_obj_invalidate(w->spec);
 }
 
+// One waterfall line, at the settings' speed (every 1st, 2nd or 4th row)
 static void waterfall_push(struct scope_win *w)
 {
+	static const uint32_t C_EVERY[] = { 4, 2, 1 };	/* slow, mid, fast */
+	const struct prefs_scope *s = settings();
 	const int W = UI_SCOPE_PLOT_W;
 	const int amp = w->amp_max > 0 ? w->amp_max : 200;
+	const int marker = s->wf_marker_autohide ? -1 : marker_x(w);
 
+	if (w->rows_taken++ % C_EVERY[s->wf_speed] != 0)
+		return;
 	memmove(w->wf_px + W, w->wf_px, (size_t)W * (size_t)(C_WF_H - 1) * sizeof(uint32_t));
-	for (int x = 0; x < W; x++) {
-		int v = (int)w->cur[x] * 255 / amp;
-
-		w->wf_px[x] = G_PALETTE[v > 255 ? 255 : v];
-	}
+	for (int x = 0; x < W; x++)
+		w->wf_px[x] = G_PALETTE[scale_wf_level(w->cur[x], amp, s->wf_peak_grid)];
+	if (marker >= 0)
+		w->wf_px[marker] = C_PX_WF_MARKER;
 	lv_obj_invalidate(w->wf);
 }
 
@@ -268,12 +348,15 @@ static void clear_plot(struct scope_win *w)
 }
 
 //
-// One new row: resampled to the plot width, averaged, peaks kept
+// One new row: resampled to the plot width, averaged, peaks kept (10 s, or until
+// MAX HOLD CLEAR)
 //
 
 static void take_row(struct scope_win *w, const struct radio_scope_row *row)
 {
 	const int W = UI_SCOPE_PLOT_W;
+	const uint32_t now = lv_tick_get();
+	const bool hold_10s = settings()->max_hold == PREFS_HOLD_10S;
 
 	if (row->len == 0)
 		return;
@@ -286,8 +369,10 @@ static void take_row(struct scope_win *w, const struct radio_scope_row *row)
 	scale_average(w->avg, w->cur, (size_t)W, w->avg_n, w->avg_reset);
 	w->avg_reset = false;
 	for (int x = 0; x < W; x++) {
-		if (w->cur[x] > w->peak[x])
+		if (w->cur[x] >= w->peak[x] || (hold_10s && now - w->peak_ms[x] > C_HOLD_10S_MS)) {
 			w->peak[x] = w->cur[x];
+			w->peak_ms[x] = now;
+		}
 	}
 	w->low_hz = row->low_hz;
 	w->high_hz = row->high_hz;
@@ -305,71 +390,108 @@ static void khz_text(int64_t hz, bool sign, char *out, size_t size)
 	const char *s = hz < 0 ? "-" : (sign && hz > 0 ? "+" : "");
 
 	if (a % 1000 == 0)
-		snprintf(out, size, "%s%lld", s, (long long)(a / 1000));
+		snprintf(out, size, "%s%lldk", s, (long long)(a / 1000));
 	else
-		snprintf(out, size, "%s%lld.%lld", s, (long long)(a / 1000), (long long)((a % 1000) / 100));
+		snprintf(out, size, "%s%lld.%lldk", s, (long long)(a / 1000), (long long)((a % 1000) / 100));
 }
 
 static void update_labels(struct scope_win *w)
 {
+	const uint64_t span = w->high_hz - w->low_hz;
 	char t[48];
 	char k[24];
 
 	if (!w->have_row) {
 		set_text(w->edge_lo, "---");
 		set_text(w->edge_hi, "---");
-		set_text(w->grid, "");
+		set_text(w->grid, "Grid ---");
 		for (int i = 0; i < C_AXIS_N; i++)
 			set_text(w->axis[i], "");
 		return;
 	}
-	scale_edge_text(w->low_hz, t, sizeof(t));
-	set_text(w->edge_lo, t);
-	scale_edge_text(w->high_hz, t, sizeof(t));
-	set_text(w->edge_hi, t);
-	khz_text((int64_t)((w->high_hz - w->low_hz) / C_GRID_X), false, k, sizeof(k));
-	snprintf(t, sizeof(t), "Grid %sk / 10dB", k);
-	set_text(w->grid, t);
-	for (int i = 0; i < C_AXIS_N; i++) {
-		const int64_t span = (int64_t)(w->high_hz - w->low_hz);
 
-		khz_text(span * i / (C_AXIS_N - 1) - span / 2, true, k, sizeof(k));
-		set_text(w->axis[i], k);
+	// Edges: the span either side in CENTER, the edge frequencies in FIX / SCROLL
+	if (w->centre_mode) {
+		khz_text(-(int64_t)(span / 2), true, k, sizeof(k));
+		set_text(w->edge_lo, k);
+		khz_text((int64_t)(span / 2), true, k, sizeof(k));
+		set_text(w->edge_hi, k);
+	} else {
+		scale_edge_text(w->low_hz, t, sizeof(t));
+		set_text(w->edge_lo, t);
+		scale_edge_text(w->high_hz, t, sizeof(t));
+		set_text(w->edge_hi, t);
+	}
+	khz_text((int64_t)(span / C_GRID_X), false, k, sizeof(k));
+	snprintf(t, sizeof(t), "Grid %s/10dB", k);
+	set_text(w->grid, t);
+
+	// Axis: frequencies at the quarters
+	for (int i = 0; i < C_AXIS_N; i++) {
+		scale_axis_text(w->low_hz + span * (uint64_t)i / (C_AXIS_N - 1), span / (C_AXIS_N - 1), t, sizeof(t));
+		set_text(w->axis[i], t);
 	}
 }
 
 static void update_controls(struct scope_win *w, const struct radio_state *st, bool connected)
 {
 	const struct radio_scope_cfg *c = &st->rx[w->ms].scope;
+	const bool tx = connected && st->transmit.valid && st->transmit.value != 0;
+	const bool dual = connected && st->scope_dual.valid && st->scope_dual.value != 0;
+	const int on_rx = connected && st->scope_rx.valid ? st->scope_rx.value : -1;
 	char t[48];
+	int v = 0;
 
-	for (int i = 0; i < 4; i++)
-		set_button_active(w->mode[i], connected && c->mode.valid && c->mode.value == i);
-	ui_button_set_led(w->hold, connected && c->hold.valid && c->hold.value != 0);
-	set_button_text(w->speed, connected && c->speed.valid && c->speed.value >= 0 && c->speed.value <= 2 ?
-		C_SPEED_NAMES[c->speed.value] : "SPEED");
-	if (connected && c->span_hz.valid) {
-		scale_span_text((uint32_t)c->span_hz.value, t, sizeof(t));
-		set_text(w->span, t);
+	// ATT of this receiver
+	if (connected && ctl_get(st, CTL_ATT, w->ms, &v) && v > 0) {
+		snprintf(t, sizeof(t), "ATT-%d", v);
+		tag_set(w->att, t, true, 0);
 	} else {
-		set_text(w->span, "");
+		tag_set(w->att, "ATT OFF", connected, 0);
 	}
+
+	// M / S / T: the scope shows MAIN, SUB, and TX
+	tag_set(w->mst[0], "M", connected && (dual || on_rx == 0), 0);
+	tag_set(w->mst[1], "S", connected && (dual || on_rx == 1), 0);
+	tag_set(w->mst[2], "T", tx, 0);
+	tag_set(w->hold, "HOLD", connected && c->hold.valid && c->hold.value != 0, 0);
+
+	// Speed: three arrows fast, two mid, one slow
+	{
+		static const char *const C_ARROWS[] = {
+			LV_SYMBOL_PLAY LV_SYMBOL_PLAY LV_SYMBOL_PLAY, LV_SYMBOL_PLAY LV_SYMBOL_PLAY, LV_SYMBOL_PLAY
+		};
+		const int sp = connected && c->speed.valid && c->speed.value >= 0 && c->speed.value <= 2 ? c->speed.value : 0;
+
+		set_text(w->speed, C_ARROWS[sp]);
+		lv_obj_set_style_text_color(w->speed, lv_color_hex(connected ? C_TAG_ARROW : C_TAG_DIM), 0);
+	}
+
+	if (connected && c->mode.valid && c->mode.value >= 0 && c->mode.value <= 3)
+		tag_set(w->mode, C_MODE_NAMES[c->mode.value], true, C_MODE_BG);
+	else
+		tag_set(w->mode, "---", false, 0);
+	w->centre_mode = !(connected && c->mode.valid && c->mode.value != 0);
+
+	// Bottom bar
 	ui_button_set_led(w->on, connected && st->scope_on.valid && st->scope_on.value != 0);
 	if (connected && c->ref.valid) {
-		const int r = c->ref.value;
-
-		snprintf(t, sizeof(t), "REF Level: %s%d.%d dB", r < 0 ? "-" : (r > 0 ? "+" : ""), abs(r) / 10, abs(r) % 10);
+		scale_ref_text(c->ref.value, t, sizeof(t));
 	} else {
-		snprintf(t, sizeof(t), "REF Level: ---");
+		snprintf(t, sizeof(t), "---");
 	}
-	set_text(w->ref, t);
-	set_button_text(w->vbw, connected && c->vbw.valid ? (c->vbw.value != 0 ? "VBW: WIDE" : "VBW: NAR") : "VBW: ---");
+	{
+		char ref[64];
+
+		snprintf(ref, sizeof(ref), "REF Level: %s", t);
+		set_text(w->ref, ref);
+	}
+	set_text(w->vbw, connected && c->vbw.valid ? (c->vbw.value != 0 ? "VBW: WIDE" : "VBW: NAR") : "VBW: ---");
 	if (w->avg_n <= 1)
 		snprintf(t, sizeof(t), "Averaging: OFF");
 	else
 		snprintf(t, sizeof(t), "Averaging: %d", w->avg_n);
-	set_button_text(w->avg_btn, t);
-	ui_button_set_led(w->peak_btn, w->max_hold);
+	set_text(w->avg_lbl, t);
 }
 
 //
@@ -381,15 +503,15 @@ static struct scope_win *win_of(lv_event_t *e)
 	return lv_event_get_user_data(e);
 }
 
-static const struct radio_scope_cfg *cfg_of(const struct scope_win *w)
+static void on_att(lv_event_t *e)
 {
-	return &w->cfg;
+	link_control_press(CTL_ATT, win_of(e)->ms);
 }
 
 static void on_hold(lv_event_t *e)
 {
 	struct scope_win *w = win_of(e);
-	const struct radio_value *h = &cfg_of(w)->hold;
+	const struct radio_value *h = &w->cfg.hold;
 
 	link_scope_set(w->ms, "Scope Hold", h->valid && h->value != 0 ? 0 : 1);
 }
@@ -397,30 +519,24 @@ static void on_hold(lv_event_t *e)
 static void on_speed(lv_event_t *e)
 {
 	struct scope_win *w = win_of(e);
-	const struct radio_value *s = &cfg_of(w)->speed;
+	const struct radio_value *s = &w->cfg.speed;
 
 	link_scope_set(w->ms, "Scope Speed", s->valid ? (s->value + 1) % 3 : 1);
-}
-
-static void on_span_dn(lv_event_t *e)
-{
-	link_scope_span(win_of(e)->ms, -1);
-}
-
-static void on_span_up(lv_event_t *e)
-{
-	link_scope_span(win_of(e)->ms, 1);
 }
 
 static void on_mode(lv_event_t *e)
 {
 	struct scope_win *w = win_of(e);
-	lv_obj_t *btn = lv_event_get_target(e);
+	const struct radio_value *m = &w->cfg.mode;
 
-	for (int i = 0; i < 4; i++) {
-		if (w->mode[i] == btn)
-			link_scope_set(w->ms, "Scope Mode", i);
-	}
+	link_scope_set(w->ms, "Scope Mode", m->valid ? (m->value + 1) % 4 : 0);
+}
+
+static void on_edge(lv_event_t *e)
+{
+	struct scope_win *w = win_of(e);
+
+	link_scope_span(w->ms, lv_event_get_target(e) == w->edge_lo ? -1 : 1);
 }
 
 static void on_on(lv_event_t *e)
@@ -432,7 +548,7 @@ static void on_on(lv_event_t *e)
 
 static void ref_step(struct scope_win *w, int tenths)
 {
-	const struct radio_value *r = &cfg_of(w)->ref;
+	const struct radio_value *r = &w->cfg.ref;
 	int v = (r->valid ? r->value : 0) + tenths;
 
 	if (v < -300)
@@ -442,20 +558,25 @@ static void ref_step(struct scope_win *w, int tenths)
 	link_scope_set(w->ms, "Scope Ref", v);
 }
 
-static void on_ref_dn(lv_event_t *e)
+// A click on REF: its left half down, its right half up
+static void on_ref(lv_event_t *e)
 {
-	ref_step(win_of(e), -5);
-}
+	struct scope_win *w = win_of(e);
+	lv_indev_t *indev = lv_indev_active();
+	lv_area_t a;
+	lv_point_t p;
 
-static void on_ref_up(lv_event_t *e)
-{
-	ref_step(win_of(e), 5);
+	if (indev == NULL)
+		return;
+	lv_indev_get_point(indev, &p);
+	lv_obj_get_coords(w->ref, &a);
+	ref_step(w, p.x < (a.x1 + a.x2) / 2 ? -5 : 5);
 }
 
 static void on_vbw(lv_event_t *e)
 {
 	struct scope_win *w = win_of(e);
-	const struct radio_value *v = &cfg_of(w)->vbw;
+	const struct radio_value *v = &w->cfg.vbw;
 
 	link_scope_set(w->ms, "Scope VBW", v->valid && v->value != 0 ? 0 : 1);
 }
@@ -468,21 +589,18 @@ static void on_avg(lv_event_t *e)
 	w->avg_reset = true;
 }
 
-static void on_peak(lv_event_t *e)
-{
-	struct scope_win *w = win_of(e);
-
-	w->max_hold = !w->max_hold;
-	memset(w->peak, 0, sizeof(w->peak));
-	draw_spectrum(w);
-}
-
 static void on_clear(lv_event_t *e)
 {
 	struct scope_win *w = win_of(e);
 
 	memset(w->peak, 0, sizeof(w->peak));
 	draw_spectrum(w);
+}
+
+static void on_set(lv_event_t *e)
+{
+	if (G_SET_CLICK != NULL)
+		G_SET_CLICK(win_of(e)->ms);
 }
 
 // A press in the spectrum or waterfall: that frequency, on the tuning step
@@ -507,11 +625,11 @@ static void on_plot_press(lv_event_t *e)
 // Building one window
 //
 
-static lv_obj_t *canvas(lv_obj_t *scr, struct scope_win *w, int32_t y, int32_t h, uint32_t *px)
+static lv_obj_t *canvas(lv_obj_t *scr, struct scope_win *w, int32_t y, int32_t h, uint32_t *buf)
 {
 	lv_obj_t *c = lv_canvas_create(scr);
 
-	lv_canvas_set_buffer(c, px, UI_SCOPE_PLOT_W, h, LV_COLOR_FORMAT_ARGB8888);
+	lv_canvas_set_buffer(c, buf, UI_SCOPE_PLOT_W, h, LV_COLOR_FORMAT_ARGB8888);
 	lv_obj_set_pos(c, C_PLOT_X, y);
 	lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
 	lv_obj_add_event_cb(c, on_plot_press, LV_EVENT_PRESSED, w);
@@ -520,44 +638,39 @@ static lv_obj_t *canvas(lv_obj_t *scr, struct scope_win *w, int32_t y, int32_t h
 
 static void build_header(lv_obj_t *scr, struct scope_win *w)
 {
-	static const int32_t C_MODE_X[] = { 414, 474, 510, 586 };
-	static const int32_t C_MODE_W[] = { 58, 34, 74, 74 };
 	lv_obj_t *head = ui_box(scr, 0, 0, UI_SCOPE_W, C_HEAD_H, C_HEAD_BG);
 	lv_obj_t *rx;
 
-	w->hold = small_button(head, 4, 3, 56, "HOLD", true);
-	ui_button_on_click(w->hold, on_hold, w);
-	w->speed = small_button(head, 62, 3, 48, "SPEED", false);
-	ui_button_on_click(w->speed, on_speed, w);
-	w->span_dn = small_button(head, 116, 3, 22, LV_SYMBOL_LEFT, false);
-	ui_button_on_click(w->span_dn, on_span_dn, w);
-	w->span = ui_text(head, 138, 6, "", UI_F_TEXT, UI_C_LCD_TEXT);
-	lv_obj_set_width(w->span, 56);
-	lv_obj_set_style_text_align(w->span, LV_TEXT_ALIGN_CENTER, 0);
-	w->span_up = small_button(head, 196, 3, 22, LV_SYMBOL_RIGHT, false);
-	ui_button_on_click(w->span_up, on_span_up, w);
+	w->att = head_tag(head, 4, 64, "ATT OFF");
+	clickable(w->att, on_att, w);
+	w->mst[0] = head_tag(head, 74, 18, "M");
+	w->mst[1] = head_tag(head, 94, 18, "S");
+	w->mst[2] = head_tag(head, 114, 18, "T");
+	w->hold = head_tag(head, 138, 44, "HOLD");
+	clickable(w->hold, on_hold, w);
+	w->speed = ui_text(head, 188, 4, LV_SYMBOL_PLAY, UI_F_SMALL, C_TAG_ARROW);
+	lv_obj_set_width(w->speed, 40);
+	lv_obj_set_style_pad_ver(w->speed, 3, 0);
+	clickable(w->speed, on_speed, w);
 
-	ui_text(head, 256, 6, "SPECTRUM SCOPE", UI_F_BUTTON, UI_C_PANEL_TITLE);
+	ui_text(head, 254, 3, "SPECTRUM  SCOPE", UI_F_BUTTON, UI_C_PANEL_TITLE);
 
-	for (int i = 0; i < 4; i++) {
-		w->mode[i] = small_button(head, C_MODE_X[i], 3, C_MODE_W[i], C_MODE_NAMES[i], false);
-		ui_button_on_click(w->mode[i], on_mode, w);
-	}
-
-	rx = ui_box(head, 666, 3, 50, 22, w->ms == 0 ? C_RX_MAIN : C_RX_SUB);
-	lv_obj_set_style_radius(rx, 2, 0);
-	lv_obj_center(ui_text(rx, 0, 0, w->ms == 0 ? "MAIN" : "SUB", UI_F_TEXT, 0xffffff));
+	w->mode = head_tag(head, 452, 78, "---");
+	clickable(w->mode, on_mode, w);
+	rx = head_tag(head, 536, 50, w->ms == 0 ? "MAIN" : "SUB");
+	tag_set(rx, w->ms == 0 ? "MAIN" : "SUB", true, w->ms == 0 ? C_RX_MAIN : C_RX_SUB);
+	w->grid = ui_text(head, 592, 5, "Grid ---", UI_F_TEXT, UI_C_LCD_TEXT);
 }
 
 static void build_edges_axis(lv_obj_t *scr, struct scope_win *w)
 {
-	w->edge_lo = ui_text(scr, C_PLOT_X, C_EDGE_Y + 1, "---", UI_F_TEXT, UI_C_LCD_TEXT);
-	w->grid = ui_text(scr, C_PLOT_X + UI_SCOPE_PLOT_W / 2 - 60, C_EDGE_Y + 1, "", UI_F_TEXT, UI_C_LCD_SCALE);
-	lv_obj_set_width(w->grid, 120);
-	lv_obj_set_style_text_align(w->grid, LV_TEXT_ALIGN_CENTER, 0);
-	w->edge_hi = ui_text(scr, C_PLOT_X + UI_SCOPE_PLOT_W - 100, C_EDGE_Y + 1, "---", UI_F_TEXT, UI_C_LCD_TEXT);
-	lv_obj_set_width(w->edge_hi, 100);
+	w->edge_lo = ui_text(scr, C_PLOT_X - 2, C_EDGE_Y + 1, "---", UI_F_BUTTON, UI_C_LCD_TEXT);
+	lv_obj_set_width(w->edge_lo, 120);
+	clickable(w->edge_lo, on_edge, w);
+	w->edge_hi = ui_text(scr, C_PLOT_X + UI_SCOPE_PLOT_W - 118, C_EDGE_Y + 1, "---", UI_F_BUTTON, UI_C_LCD_TEXT);
+	lv_obj_set_width(w->edge_hi, 120);
 	lv_obj_set_style_text_align(w->edge_hi, LV_TEXT_ALIGN_RIGHT, 0);
+	clickable(w->edge_hi, on_edge, w);
 
 	w->oor = ui_text(scr, C_PLOT_X + 8, C_SPEC_Y + 6, "OUT OF RANGE", UI_F_BUTTON, UI_C_LCD_SCALE_HOT);
 	lv_obj_add_flag(w->oor, LV_OBJ_FLAG_HIDDEN);
@@ -565,14 +678,14 @@ static void build_edges_axis(lv_obj_t *scr, struct scope_win *w)
 	for (int i = 0; i < C_AXIS_N; i++) {
 		const int32_t x = C_PLOT_X + i * (UI_SCOPE_PLOT_W - 1) / (C_AXIS_N - 1);
 
-		w->axis[i] = ui_text(scr, x - 30, C_AXIS_Y + 1, "", UI_F_SMALL, UI_C_LCD_SCALE);
-		lv_obj_set_width(w->axis[i], 60);
-		lv_obj_set_style_text_align(w->axis[i], i == 0 ? LV_TEXT_ALIGN_RIGHT :
-			(i == C_AXIS_N - 1 ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER), 0);
+		w->axis[i] = ui_text(scr, x - 40, C_AXIS_Y + 1, "", UI_F_TEXT, UI_C_LCD_TEXT);
+		lv_obj_set_width(w->axis[i], 80);
+		lv_obj_set_style_text_align(w->axis[i], i == 0 ? LV_TEXT_ALIGN_LEFT :
+			(i == C_AXIS_N - 1 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_CENTER), 0);
 		if (i == 0)
-			lv_obj_set_x(w->axis[i], x - 60 + 14);
+			lv_obj_set_x(w->axis[i], x - 2);
 		if (i == C_AXIS_N - 1)
-			lv_obj_set_x(w->axis[i], x - 14);
+			lv_obj_set_x(w->axis[i], x - 78);
 	}
 }
 
@@ -581,28 +694,50 @@ static void build_bar(lv_obj_t *scr, struct scope_win *w)
 	lv_obj_t *bar = ui_box(scr, 0, C_BAR_Y, UI_SCOPE_W, UI_SCOPE_H - C_BAR_Y, C_HEAD_BG);
 	lv_obj_t *b;
 
-	w->on = ui_button(bar, 8, 10, 54, 28, "ON", true);
+	w->on = ui_button(bar, 8, 12, 54, 26, "ON", true);
 	ui_button_on_click(w->on, on_on, w);
 
-	b = ui_button(bar, 76, 10, 28, 28, LV_SYMBOL_MINUS, false);
-	ui_button_on_click(b, on_ref_dn, w);
-	w->ref = ui_text(bar, 108, 16, "REF Level: ---", UI_F_TEXT, UI_C_LCD_TEXT);
-	lv_obj_set_width(w->ref, 132);
-	b = ui_button(bar, 242, 10, 28, 28, LV_SYMBOL_PLUS, false);
-	ui_button_on_click(b, on_ref_up, w);
+	w->ref = ui_text(bar, 76, 16, "REF Level: ---", UI_F_BUTTON, UI_C_LCD_TEXT);
+	lv_obj_set_width(w->ref, 178);
+	clickable(w->ref, on_ref, w);
+	w->vbw = ui_text(bar, 262, 16, "VBW: ---", UI_F_BUTTON, UI_C_LCD_TEXT);
+	lv_obj_set_width(w->vbw, 96);
+	clickable(w->vbw, on_vbw, w);
+	w->avg_lbl = ui_text(bar, 366, 16, "Averaging: OFF", UI_F_BUTTON, UI_C_LCD_TEXT);
+	lv_obj_set_width(w->avg_lbl, 136);
+	clickable(w->avg_lbl, on_avg, w);
 
-	w->vbw = ui_button(bar, 284, 10, 96, 28, "VBW: ---", false);
-	lv_obj_set_style_text_font(w->vbw, UI_F_TEXT, 0);
-	ui_button_on_click(w->vbw, on_vbw, w);
-	w->avg_btn = ui_button(bar, 386, 10, 116, 28, "Averaging: OFF", false);
-	lv_obj_set_style_text_font(w->avg_btn, UI_F_TEXT, 0);
-	ui_button_on_click(w->avg_btn, on_avg, w);
-	w->peak_btn = ui_button(bar, 516, 10, 100, 28, "MAX HOLD", true);
-	lv_obj_set_style_text_font(w->peak_btn, UI_F_TEXT, 0);
-	ui_button_on_click(w->peak_btn, on_peak, w);
-	b = ui_button(bar, 620, 10, 92, 28, "CLEAR", false);
+	b = ui_button(bar, 512, 12, 130, 26, "MAX HOLD CLEAR", false);
 	lv_obj_set_style_text_font(b, UI_F_TEXT, 0);
 	ui_button_on_click(b, on_clear, w);
+	w->set_btn = ui_button(bar, 650, 12, 62, 26, "SET", false);
+	lv_obj_set_style_text_font(w->set_btn, UI_F_TEXT, 0);
+	ui_button_on_click(w->set_btn, on_set, w);
+}
+
+//
+// Settings
+//
+
+void ui_scope_settings(struct prefs_scope *s, void (*set_click)(int main_sub))
+{
+	G_SET = s;
+	G_SET_CLICK = set_click;
+}
+
+void ui_scope_redraw(void)
+{
+	for (int i = 0; i < 2; i++) {
+		if (G_SCOPE[i].open)
+			draw_spectrum(&G_SCOPE[i]);
+	}
+}
+
+lv_obj_t *ui_scope_screen(int main_sub)
+{
+	if (!ui_scope_is_open(main_sub))
+		return NULL;
+	return lv_display_get_screen_active(G_SCOPE[main_sub].disp);
 }
 
 //
@@ -620,12 +755,13 @@ bool ui_scope_open(int main_sub)
 	w = &G_SCOPE[main_sub];
 	if (w->open)
 		return true;
-	if (G_PALETTE[0] == 0)
+	if (G_PALETTE[255] == 0)
 		build_palette();
 
 	memset(w, 0, sizeof(*w));
 	w->ms = main_sub;
 	w->avg_n = 1;
+	w->centre_mode = true;
 	w->spec_px = malloc((size_t)UI_SCOPE_PLOT_W * C_SPEC_H * sizeof(uint32_t));
 	w->wf_px = malloc((size_t)UI_SCOPE_PLOT_W * C_WF_H * sizeof(uint32_t));
 	w->disp = w->spec_px != NULL && w->wf_px != NULL ? lv_sdl_window_create(UI_SCOPE_W, UI_SCOPE_H) : NULL;
@@ -703,6 +839,19 @@ int ui_scope_window(uint32_t sdl_window_id)
 // Data
 //
 
+// The marker's offset from the carrier: none in CENTER (the rig centres as its CENTER
+// type says), the filter centre in FIX / SCROLL when the settings ask for it
+static int marker_offset(const struct scope_win *w, const struct radio_state *st, const struct radio_rx *rx)
+{
+	int width = 0;
+
+	if (w->centre_mode || settings()->marker != PREFS_MARKER_FILTER || !rx->mode[0].valid)
+		return 0;
+	if (st->rx[w->ms].filter_width.valid)
+		width = st->rx[w->ms].filter_width.value;
+	return scale_filter_centre(rx->mode[0].name, width);
+}
+
 static void update_one(struct scope_win *w, const struct link_view *v)
 {
 	const struct radio_state *st = &v->radio;
@@ -722,11 +871,14 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 	w->cfg = st->rx[w->ms].scope;
 	w->scope_on = st->scope_on.valid && st->scope_on.value != 0;
 	w->amp_max = st->amp_max;
+	update_controls(w, st, true);
 	if (st->receivers >= 2 || w->ms == 0) {
 		const struct radio_rx *rx = &st->rx[link_rx_index(st, w->ms)];
+		const int off = marker_offset(w, st, rx);
 
-		if (rx->freq_valid[0] && rx->freq_hz[0] != w->vfo_hz) {
+		if (rx->freq_valid[0] && (rx->freq_hz[0] != w->vfo_hz || off != w->marker_off_hz)) {
 			w->vfo_hz = rx->freq_hz[0];
+			w->marker_off_hz = off;
 			drawn = true;
 		}
 	}
@@ -736,7 +888,6 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 		take_row(w, &row);
 		drawn = true;
 	}
-	update_controls(w, st, true);
 	set_hidden(w->oor, !(w->have_row && w->out_of_range));
 	if (drawn)
 		draw_spectrum(w);
@@ -755,10 +906,29 @@ void ui_scope_update(const struct link_view *v)
 // Input
 //
 
+static bool over(lv_obj_t *o, int32_t x, int32_t y)
+{
+	lv_area_t a;
+
+	lv_obj_get_coords(o, &a);
+	return x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2;
+}
+
 bool ui_scope_wheel(int main_sub, int32_t x, int32_t y, int dy)
 {
-	if (!ui_scope_is_open(main_sub))
+	struct scope_win *w;
+
+	if (!ui_scope_is_open(main_sub) || dy == 0)
 		return false;
+	w = &G_SCOPE[main_sub];
+	if (over(w->ref, x, y)) {
+		ref_step(w, dy > 0 ? 5 : -5);
+		return true;
+	}
+	if (y >= C_EDGE_Y && y < C_EDGE_Y + C_EDGE_H) {
+		link_scope_span(main_sub, dy > 0 ? 1 : -1);
+		return true;
+	}
 	if (x < C_PLOT_X || x >= C_PLOT_X + UI_SCOPE_PLOT_W || y < C_SPEC_Y || y >= C_WF_Y + C_WF_H)
 		return false;
 	return link_tune(main_sub, dy) == 0;

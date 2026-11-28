@@ -19,6 +19,19 @@
 
 static const char *const C_WIN_KEYS[PREFS_WIN_COUNT] = { "main", "scope_main", "scope_sub" };
 
+void prefs_scope_defaults(struct prefs_scope *s)
+{
+	s->waveform = PREFS_WAVE_FILL_LINE;
+	s->color_fill = PREFS_COLOR_FILL;
+	s->color_line = PREFS_COLOR_LINE;
+	s->color_peak = PREFS_COLOR_PEAK;
+	s->max_hold = PREFS_HOLD_10S;
+	s->marker = PREFS_MARKER_CARRIER;
+	s->wf_speed = PREFS_SPEED_FAST;
+	s->wf_peak_grid = 10;
+	s->wf_marker_autohide = true;
+}
+
 void prefs_init(struct prefs *p)
 {
 	static const char *const C_KEYER[PREFS_KEYER_N] = {
@@ -28,6 +41,7 @@ void prefs_init(struct prefs *p)
 	memset(p, 0, sizeof(*p));
 	for (int i = 0; i < PREFS_KEYER_N; i++)
 		snprintf(p->keyer[i], sizeof(p->keyer[i]), "%s", C_KEYER[i]);
+	prefs_scope_defaults(&p->scope);
 }
 
 int prefs_file(char *out, size_t size)
@@ -59,6 +73,34 @@ static void parse_win(struct prefs_win *w, const char *v)
 	}
 }
 
+// A scope setting: false if the key is not one
+static bool parse_scope(struct prefs_scope *s, const char *key, const char *v)
+{
+	const long n = strtol(v, NULL, 0);
+
+	if (strcmp(key, "scope_waveform") == 0 && n >= PREFS_WAVE_FILL && n <= PREFS_WAVE_FILL_LINE)
+		s->waveform = (enum prefs_waveform)n;
+	else if (strcmp(key, "scope_color_fill") == 0 && n >= 0 && n <= 0xffffff)
+		s->color_fill = (unsigned int)n;
+	else if (strcmp(key, "scope_color_line") == 0 && n >= 0 && n <= 0xffffff)
+		s->color_line = (unsigned int)n;
+	else if (strcmp(key, "scope_color_peak") == 0 && n >= 0 && n <= 0xffffff)
+		s->color_peak = (unsigned int)n;
+	else if (strcmp(key, "scope_max_hold") == 0 && n >= PREFS_HOLD_OFF && n <= PREFS_HOLD_ON)
+		s->max_hold = (enum prefs_max_hold)n;
+	else if (strcmp(key, "scope_marker") == 0 && n >= PREFS_MARKER_FILTER && n <= PREFS_MARKER_CARRIER)
+		s->marker = (enum prefs_marker)n;
+	else if (strcmp(key, "scope_wf_speed") == 0 && n >= PREFS_SPEED_SLOW && n <= PREFS_SPEED_FAST)
+		s->wf_speed = (enum prefs_speed)n;
+	else if (strcmp(key, "scope_wf_peak") == 0 && n >= 1 && n <= 10)
+		s->wf_peak_grid = (int)n;
+	else if (strcmp(key, "scope_wf_marker_autohide") == 0 && (n == 0 || n == 1))
+		s->wf_marker_autohide = n != 0;
+	else
+		return false;
+	return true;
+}
+
 int prefs_load(struct prefs *p, const char *path)
 {
 	char line[256];
@@ -82,6 +124,8 @@ int prefs_load(struct prefs *p, const char *path)
 				snprintf(p->keyer[i], sizeof(p->keyer[i]), "%.*s", PREFS_KEYER_LEN - 1, eq + 1);
 			continue;
 		}
+		if (parse_scope(&p->scope, line, eq + 1))
+			continue;
 		for (int w = 0; w < PREFS_WIN_COUNT; w++) {
 			if (strcmp(line, C_WIN_KEYS[w]) == 0)
 				parse_win(&p->win[w], eq + 1);
@@ -117,6 +161,15 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "# wfba2 settings\n");
 	for (int i = 0; i < PREFS_KEYER_N; i++)
 		fprintf(f, "keyer%d=%s\n", i + 1, p->keyer[i]);
+	fprintf(f, "scope_waveform=%d\n", (int)p->scope.waveform);
+	fprintf(f, "scope_color_fill=0x%06x\n", p->scope.color_fill);
+	fprintf(f, "scope_color_line=0x%06x\n", p->scope.color_line);
+	fprintf(f, "scope_color_peak=0x%06x\n", p->scope.color_peak);
+	fprintf(f, "scope_max_hold=%d\n", (int)p->scope.max_hold);
+	fprintf(f, "scope_marker=%d\n", (int)p->scope.marker);
+	fprintf(f, "scope_wf_speed=%d\n", (int)p->scope.wf_speed);
+	fprintf(f, "scope_wf_peak=%d\n", p->scope.wf_peak_grid);
+	fprintf(f, "scope_wf_marker_autohide=%d\n", p->scope.wf_marker_autohide ? 1 : 0);
 	for (int w = 0; w < PREFS_WIN_COUNT; w++) {
 		if (!p->win[w].valid)
 			continue;

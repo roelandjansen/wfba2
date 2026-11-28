@@ -150,6 +150,39 @@ static void test_tx_meters(void)
 	CHECK(scale_swr_ticks(9.9, 60) == 60);
 }
 
+static void test_scope_labels(void)
+{
+	char t[32];
+
+	scale_axis_text(14020000, 20000, t, sizeof(t));
+	check_text(t, "14.02");
+	scale_axis_text(7012500, 12500, t, sizeof(t));
+	check_text(t, "7.0125");
+	scale_axis_text(7025000, 12500, t, sizeof(t));
+	check_text(t, "7.025");
+	scale_axis_text(1296100000, 50000, t, sizeof(t));
+	check_text(t, "1296.10");
+
+	scale_ref_text(0, t, sizeof(t));
+	check_text(t, "+/-0.0 dB");
+	scale_ref_text(5, t, sizeof(t));
+	check_text(t, "+0.5 dB");
+	scale_ref_text(-125, t, sizeof(t));
+	check_text(t, "-12.5 dB");
+
+	CHECK(scale_wf_level(0, 200, 10) == 0);
+	CHECK(scale_wf_level(200, 200, 10) == 255);
+	CHECK(scale_wf_level(100, 200, 10) == 127);
+	CHECK(scale_wf_level(100, 200, 5) == 255);	/* grid 5: full at half the amplitude */
+	CHECK(scale_wf_level(50, 200, 5) == 127);
+	CHECK(scale_wf_level(300, 200, 10) == 255);
+
+	CHECK(scale_filter_centre("USB", 2400) == 1300);
+	CHECK(scale_filter_centre("LSB", 2400) == -1300);
+	CHECK(scale_filter_centre("CW", 500) == 0);
+	CHECK(scale_filter_centre("USB", 0) == 0);
+}
+
 int main(void)
 {
 	test_freq();
@@ -157,6 +190,7 @@ int main(void)
 	test_s_meter();
 	test_scope();
 	test_tx_meters();
+	test_scope_labels();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_scale: %d failed\n", G_FAILS);

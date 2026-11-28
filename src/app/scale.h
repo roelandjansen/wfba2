@@ -66,3 +66,15 @@ int scale_po_ticks(int raw, int ticks);
 int scale_alc_ticks(int raw, int ticks);
 int scale_comp_ticks(double db, int ticks);
 int scale_swr_ticks(double swr, int ticks);
+
+//
+// Scope labels and levels (RS-BA1): the axis in MHz (two decimals where the steps are
+// whole 10 kHz, else three: "14.02", "7.0125"); REF with its sign ("+/-0.0 dB" at 0,
+// the fonts have no plus-minus); a waterfall level 0-255, the brightest at the grid
+// line peak_grid (1-10) of the amplitude; the filter centre's offset from the carrier
+//
+
+void scale_axis_text(uint64_t hz, uint64_t step_hz, char *out, size_t size);
+void scale_ref_text(int tenths, char *out, size_t size);
+int scale_wf_level(int v, int amp_max, int peak_grid);
+int scale_filter_centre(const char *mode, int width_hz);

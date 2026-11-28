@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// wfba2's own settings, apart from the connections: the CW keyer memories, the
-// window positions and which scope windows were open. One key=value file,
-// written atomically.
+// wfba2's own settings, apart from the connections: the CW keyer memories, the scope
+// windows' look (their SET dialog), the window positions and which scope windows were
+// open. One key=value file, written atomically.
 //
 
 #pragma once
@@ -27,6 +27,50 @@ struct prefs_win {
 	bool open;		/* scope windows: open at the end of the last run */
 };
 
+//
+// The scope windows' own settings (the SET dialog's General tab, as RS-BA1; both
+// windows share them). Colours are 0xRRGGBB
+//
+
+enum prefs_waveform {
+	PREFS_WAVE_FILL,
+	PREFS_WAVE_LINE,
+	PREFS_WAVE_FILL_LINE
+};
+
+enum prefs_max_hold {
+	PREFS_HOLD_OFF,
+	PREFS_HOLD_10S,		/* a peak goes after 10 s */
+	PREFS_HOLD_ON
+};
+
+enum prefs_marker {
+	PREFS_MARKER_FILTER,	/* FIX / SCROLL: the marker at the filter centre */
+	PREFS_MARKER_CARRIER	/* at the carrier point */
+};
+
+enum prefs_speed {
+	PREFS_SPEED_SLOW,	/* a waterfall line every fourth row */
+	PREFS_SPEED_MID,	/* every second row */
+	PREFS_SPEED_FAST	/* every row */
+};
+
+struct prefs_scope {
+	enum prefs_waveform waveform;
+	unsigned int color_fill;	/* the current waveform */
+	unsigned int color_line;	/* its outline */
+	unsigned int color_peak;	/* max hold */
+	enum prefs_max_hold max_hold;
+	enum prefs_marker marker;
+	enum prefs_speed wf_speed;
+	int wf_peak_grid;		/* 1-10: the waterfall's brightest colour at that grid line */
+	bool wf_marker_autohide;	/* no marker line in the waterfall */
+};
+
+#define PREFS_COLOR_FILL	0xff4a7cu	/* RS-BA1's defaults: pink, yellow, teal */
+#define PREFS_COLOR_LINE	0xffff80u
+#define PREFS_COLOR_PEAK	0x00807cu
+
 struct prefs {
 
 	//
@@ -38,13 +82,19 @@ struct prefs {
 	// Windows
 	//
 	struct prefs_win win[PREFS_WIN_COUNT];
+
+	//
+	// Scope windows
+	//
+	struct prefs_scope scope;
 };
 
 //
 // Lifecycle
 //
 
-void prefs_init(struct prefs *p);			/* defaults: CQ / 599 / TU keyer texts */
+void prefs_init(struct prefs *p);			/* defaults: CQ / 599 / TU keyer texts, RS-BA1 scope */
+void prefs_scope_defaults(struct prefs_scope *s);
 int prefs_load(struct prefs *p, const char *path);	/* a missing file is no error */
 int prefs_save(const struct prefs *p, const char *path);
 int prefs_file(char *out, size_t size);			/* <config dir>/wfba2.conf */

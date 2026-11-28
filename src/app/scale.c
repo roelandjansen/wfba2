@@ -7,6 +7,7 @@
 
 #include <inttypes.h>
 #include <stdio.h>
+#include <string.h>
 
 //
 // Text
@@ -181,4 +182,51 @@ int scale_comp_ticks(double db, int ticks)
 int scale_swr_ticks(double swr, int ticks)
 {
 	return clamp_ticks((int)((swr - 1.0) * (double)ticks / 2.5 + 0.5), ticks);
+}
+
+//
+// Scope labels and levels
+//
+
+void scale_axis_text(uint64_t hz, uint64_t step_hz, char *out, size_t size)
+{
+	const unsigned int khz = (unsigned int)((hz / 1000u) % 1000u);
+
+	if (step_hz % 10000u == 0)
+		snprintf(out, size, "%" PRIu64 ".%02u", hz / 1000000u, (unsigned int)((hz / 10000u) % 100u));
+	else if (hz % 1000u == 0)
+		snprintf(out, size, "%" PRIu64 ".%03u", hz / 1000000u, khz);
+	else
+		snprintf(out, size, "%" PRIu64 ".%03u%u", hz / 1000000u, khz, (unsigned int)((hz / 100u) % 10u));
+}
+
+void scale_ref_text(int tenths, char *out, size_t size)
+{
+	const int a = tenths < 0 ? -tenths : tenths;
+
+	if (tenths == 0)
+		snprintf(out, size, "+/-0.0 dB");
+	else
+		snprintf(out, size, "%c%d.%d dB", tenths < 0 ? '-' : '+', a / 10, a % 10);
+}
+
+int scale_wf_level(int v, int amp_max, int peak_grid)
+{
+	const int top = (amp_max > 0 ? amp_max : 200) * (peak_grid < 1 ? 1 : (peak_grid > 10 ? 10 : peak_grid)) / 10;
+	const int level = v <= 0 ? 0 : v * 255 / (top > 0 ? top : 1);
+
+	return level > 255 ? 255 : level;
+}
+
+int scale_filter_centre(const char *mode, int width_hz)
+{
+	const int off = 100 + width_hz / 2;	/* the passband starts some 100 Hz off the carrier */
+
+	if (mode == NULL || width_hz <= 0)
+		return 0;
+	if (strcmp(mode, "USB") == 0 || strcmp(mode, "PSK") == 0)
+		return off;
+	if (strcmp(mode, "LSB") == 0 || strcmp(mode, "PSK-R") == 0)
+		return -off;
+	return 0;	/* CW, RTTY, AM, FM: the carrier is the centre */
 }
