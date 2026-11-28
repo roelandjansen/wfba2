@@ -162,6 +162,9 @@ static void test_modes(void)
 	CHECK(ctl_mode_num(&G_DEF, "USB") == 1);
 	CHECK(ctl_mode_num(&G_DEF, "PSK-R") >= 0);
 	CHECK(ctl_mode_num(&G_DEF, "DV") == -1);
+	CHECK(strcmp(ctl_mode_name(&G_DEF, 1), "USB") == 0);
+	CHECK(strcmp(ctl_mode_name(&G_DEF, 3), "CW") == 0);
+	CHECK(strcmp(ctl_mode_name(&G_DEF, 99), "") == 0);
 
 	CHECK(ctl_next_filter(1) == 2 && ctl_next_filter(3) == 1 && ctl_next_filter(0) == 1);
 	CHECK(ctl_band_default("7") == 7074000);

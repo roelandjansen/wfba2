@@ -116,3 +116,6 @@ void fakerig_print_values(struct fakerig *f, FILE *out);	/* every stored value: 
 // A stored value of TYPE (rx 0 MAIN, 1 SUB, -1 for the rig): its bytes, at most size
 // of them (len: how many), false if none
 bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, size_t size, size_t *len);
+
+// A memory channel (1-101): its frequency and name, false if empty
+bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, size_t size);

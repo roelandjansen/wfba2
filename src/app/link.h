@@ -127,3 +127,19 @@ bool link_get_test_tone(void);
 int link_send_cw(const char *text);	/* keyed by the rig, 30 characters a frame */
 int link_stop_cw(void);
 int link_voice(int memory);		/* play T1-T8, 0 stops */
+
+//
+// Memory channels (UI thread): the rig file's range, the channels as last read, and
+// the operations on one (the rig selects it first). Write stores the selected
+// receiver's VFO; the channel is read again after a write or clear
+//
+
+bool link_memory_range(int *first, int *count);
+void link_memory_read_all(void);			/* a few a poll, from the first */
+int link_memory_read(int channel);
+bool link_memory_get(int channel, struct radio_memory *out);
+uint32_t link_memory_seq(void);			/* changes when a channel was read */
+int link_memory_select(int channel);
+int link_memory_write(int channel);
+int link_memory_recall(int channel);
+int link_memory_clear(int channel);

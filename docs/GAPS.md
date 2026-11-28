@@ -3,7 +3,7 @@
 Every control in the RS-BA1 v2 screenshot (IC-7610), mapped to the IC-7610 rig file
 command in `libx6100_app` and to what the core does with it today.
 
-Checked against libx6100_app `7467c38` (2026-11-28, additions 13 to 17).
+Checked against libx6100_app `f6e3946` (2026-11-28, additions 13 to 19).
 
 Core column:
 
@@ -35,7 +35,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | TS-100 | client step | yes | done |
 | RIT / dTX | RIT Status, RIT TX Status, RIT Frequency | yes | done |
 | DUAL-W / SPLIT | VFO Dual Watch, Split/Duplex | yes | done |
-| MEMO / GROUP | Memory Mode, Memory Contents | set only; contents need parsing (C4) | later (6) |
+| MEMO / GROUP | Memory Mode, Memory Contents | yes (additions 18, 19) | MEMO done (the channel selected from wfba2 and its name); GROUP 1 (one group on these rigs) |
 | TBW | SSB TX Bandwidth | yes | done |
 | TX / RX lamp | Transceiver Status | yes | done |
 
@@ -89,7 +89,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | M=S, CHANGE | VFO Equal MS, VFO Swap M/S | commands without value | done |
 | XFC | XFC Status | yes | done (on / off) |
 | RIT dial, CLEAR | RIT Frequency | yes | done (10 Hz a step) |
-| MW, M-CLR, memory up / down | Memory Write, Memory Clear, Memory to VFO, Memory Mode | set only | later (6) |
+| MW, M-CLR, MEMO down / up | Memory Write, Memory Clear, Memory Mode | yes (in order after the select, addition 19) | done; GROUP down / up disabled (one group) |
 | MP-W, MP-R (memo pad) | none | missing | later (6) |
 | Band keys 1.8 ... 50 | rig file bands | yes | done (last frequency per band in wfba2, FT8 first) |
 | GENE | Band Stacking Reg | set only | later |
@@ -117,7 +117,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | Voice | voice TX memories (28 00) | yes (addition 16: a libx6100_app rig file entry for the IC-7610, 785x, 7760) | done (T1-T8, STOP) |
 | CW Keyer | Send CW; keyer memories | Send CW yes (addition 16); the memories are kept by wfba2 | done (M1-M8, SEND, STOP, key speed) |
 | Set Mode | NR / NB / APF levels, DIGI-SEL shift, filter shape (per receiver); Compressor Level, Monitor Gain, Vox / Anti-Vox Gain | yes (VOX levels since addition 17) | done (a panel) |
-| Memory | Memory Contents (MemFormat) | missing (parser, C4) | later |
+| Memory | Memory Contents (MemFormat), Memory Mode, Memory Write / to VFO / Clear | yes (additions 18, 19) | done (the channels in a table; READ ALL, RECALL, WRITE, CLEAR) |
 
 ## Core work (upstream in libx6100_app, with tests)
 
@@ -132,7 +132,8 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | C2 | Decoded and settable: Antenna, RX Antenna, IP+, DIGI-SEL (+ shift), Manual Notch, Notch Filter, APF (+ level), Twin Peak, Filter Shape, XFC, RIT (Hz, on, dTX), SSB TX Bandwidth, Compressor Level, AF Mute, Various Squelch; unpolled values read once at start-up | 4 | done, `56f8820` (addition 13) |
 | C10 | CW Pitch (Hz) and Key Speed (WPM) settable (refused before) | 4 | done, `17060ae` (addition 14) |
 | C11 | The unselected receiver's mode through RX Mode on rigs without Unselected Mode (IC-7610, 7760, 785x: SUB's mode could not be set). Found with fakerig | 4 | done, `465e54a` (addition 15) |
-| C4 | Memory Contents parser (rig file MemFormat), read / write channels and groups | 6 | open |
+| C4 | Memory Contents parsed with the rig file's MemFormat; channels read and selected | 6 | done, `98e1de9` (addition 18) |
+| C14 | Memory Write / to VFO / Clear queued after their select, in order (session_send_cmd went past the queue; a later select took the place of an earlier one) | 6 | done, `f6e3946` (addition 19) |
 | C12 | CW text (Send CW, 30 characters a frame, stop) and the voice TX memories (a Voice TX Memory rig file entry: 28 00) | 6 | done, `a1f90da` (addition 16) |
 | C13 | Vox Gain and Anti-Vox Gain decoded and settable, read at start-up with Monitor Gain | 6 | done, `7467c38` (addition 17) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad open |

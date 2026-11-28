@@ -112,7 +112,7 @@ static void handle_wheel(void)
 		if (scope >= 0)
 			ui_scope_wheel(scope, G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
 		else if (!ui_connect_is_open() && !ui_panels_keyer_open() && !ui_panels_voice_open() &&
-				!ui_panels_setmode_open())
+				!ui_panels_setmode_open() && !ui_panels_memory_open())
 			ui_main_wheel(G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
 	}
 	G.n_wheel = 0;
@@ -315,9 +315,14 @@ static void on_setmode_toggle(void)
 	ui_panels_setmode_toggle();
 }
 
+static void on_memory_toggle(void)
+{
+	ui_panels_memory_toggle();
+}
+
 static const struct ui_main_events C_MAIN_EVENTS = {
 	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle,
-	on_voice_toggle, on_keyer_toggle, on_setmode_toggle
+	on_voice_toggle, on_keyer_toggle, on_setmode_toggle, on_memory_toggle
 };
 
 //

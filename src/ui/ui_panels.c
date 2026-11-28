@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "app/scale.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
 
@@ -55,6 +56,18 @@ struct panels {
 	struct { lv_obj_t *slider; enum ctl_id id; } level[8];
 	size_t nlevel;
 	int active;
+
+	//
+	// Memory: the channel table, the channel picked in it, the last read shown
+	//
+	lv_obj_t *memory_panel;
+	lv_obj_t *mem_table;
+	lv_obj_t *mem_title;
+	int mem_first;
+	int mem_count;
+	int mem_pick;
+	uint32_t mem_seq_shown;
+	bool mem_have_range;
 };
 
 static struct panels G_P;
@@ -295,6 +308,149 @@ static void update_setmode(const struct link_view *v)
 }
 
 //
+// Memory: the rig's channels in a table; a row picks a channel for RECALL (to the
+// VFO), WRITE (the selected receiver's VFO into it) and CLEAR. READ ALL reads every
+// channel again (a few a poll)
+//
+
+#define C_MEM_ROWS_MAX	128
+
+static void mem_title(void)
+{
+	char t[64];
+
+	if (G_P.mem_pick > 0)
+		snprintf(t, sizeof(t), "MEMORY   channel %d", G_P.mem_pick);
+	else
+		snprintf(t, sizeof(t), "MEMORY");
+	lv_label_set_text(G_P.mem_title, t);
+}
+
+static void on_mem_pick(lv_event_t *e)
+{
+	uint32_t row;
+	uint32_t col;
+
+	(void)e;
+	lv_table_get_selected_cell(G_P.mem_table, &row, &col);
+	if (row == LV_TABLE_CELL_NONE || row == 0 || (int)row > G_P.mem_count)
+		return;
+	G_P.mem_pick = G_P.mem_first + (int)row - 1;
+	mem_title();
+}
+
+static void on_mem_read_all(lv_event_t *e)
+{
+	(void)e;
+	link_memory_read_all();
+}
+
+static void on_mem_recall(lv_event_t *e)
+{
+	(void)e;
+	if (G_P.mem_pick > 0)
+		link_memory_recall(G_P.mem_pick);
+}
+
+static void on_mem_write(lv_event_t *e)
+{
+	(void)e;
+	if (G_P.mem_pick > 0)
+		link_memory_write(G_P.mem_pick);
+}
+
+static void on_mem_clear(lv_event_t *e)
+{
+	(void)e;
+	if (G_P.mem_pick > 0)
+		link_memory_clear(G_P.mem_pick);
+}
+
+static void on_mem_close(lv_event_t *e)
+{
+	(void)e;
+	lv_obj_add_flag(G_P.memory_panel, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void build_memory(lv_obj_t *scr)
+{
+	lv_obj_t *p = ui_panel(scr, C_KEYER_X, C_KEYER_Y, C_KEYER_W, C_KEYER_H, NULL);
+	lv_obj_t *t;
+
+	G_P.memory_panel = p;
+	G_P.mem_title = ui_text(p, 14, 6, "MEMORY", UI_F_BUTTON, UI_C_PANEL_TITLE);
+	t = lv_table_create(p);
+	lv_obj_set_pos(t, 10, 30);
+	lv_obj_set_size(t, C_KEYER_W - 20, 270);
+	lv_table_set_column_count(t, 4);
+	lv_table_set_column_width(t, 0, 56);
+	lv_table_set_column_width(t, 1, 140);
+	lv_table_set_column_width(t, 2, 90);
+	lv_table_set_column_width(t, 3, 236);
+	lv_obj_set_style_text_font(t, UI_F_TEXT, LV_PART_ITEMS);
+	lv_obj_set_style_pad_ver(t, 3, LV_PART_ITEMS);
+	lv_table_set_cell_value(t, 0, 0, "CH");
+	lv_table_set_cell_value(t, 0, 1, "FREQUENCY");
+	lv_table_set_cell_value(t, 0, 2, "MODE");
+	lv_table_set_cell_value(t, 0, 3, "NAME");
+	lv_obj_add_event_cb(t, on_mem_pick, LV_EVENT_VALUE_CHANGED, NULL);
+	G_P.mem_table = t;
+
+	panel_button(p, 14, 312, 96, "READ ALL", on_mem_read_all, NULL);
+	panel_button(p, 124, 312, 96, "RECALL", on_mem_recall, NULL);
+	panel_button(p, 234, 312, 96, "WRITE", on_mem_write, NULL);
+	panel_button(p, 344, 312, 96, "CLEAR", on_mem_clear, NULL);
+	panel_button(p, 476, 312, 80, "CLOSE", on_mem_close, NULL);
+	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+}
+
+// The table again when channels were read (or the rig is new)
+static void update_memory(const struct link_view *v)
+{
+	const bool on = v != NULL && v->connected;
+	const uint32_t seq = on ? link_memory_seq() : 0;
+	int first = 0;
+	int count = 0;
+
+	if (lv_obj_has_flag(G_P.memory_panel, LV_OBJ_FLAG_HIDDEN))
+		return;
+	if (!on || !link_memory_range(&first, &count))
+		count = 0;
+	if (count > C_MEM_ROWS_MAX - 1)
+		count = C_MEM_ROWS_MAX - 1;
+	if (count == G_P.mem_count && first == G_P.mem_first && seq == G_P.mem_seq_shown && G_P.mem_have_range)
+		return;
+	G_P.mem_first = first;
+	G_P.mem_count = count;
+	G_P.mem_seq_shown = seq;
+	G_P.mem_have_range = true;
+	lv_table_set_row_count(G_P.mem_table, (uint32_t)count + 1);
+	for (int i = 0; i < count; i++) {
+		const uint32_t row = (uint32_t)i + 1;
+		struct radio_memory m;
+		char t[32];
+
+		snprintf(t, sizeof(t), "%d", first + i);
+		lv_table_set_cell_value(G_P.mem_table, row, 0, t);
+		if (!link_memory_get(first + i, &m)) {
+			lv_table_set_cell_value(G_P.mem_table, row, 1, "---");
+			lv_table_set_cell_value(G_P.mem_table, row, 2, "");
+			lv_table_set_cell_value(G_P.mem_table, row, 3, "");
+		} else if (m.empty) {
+			lv_table_set_cell_value(G_P.mem_table, row, 1, "(empty)");
+			lv_table_set_cell_value(G_P.mem_table, row, 2, "");
+			lv_table_set_cell_value(G_P.mem_table, row, 3, "");
+		} else {
+			scale_freq_text(m.freq_hz, true, t, sizeof(t));
+			lv_table_set_cell_value(G_P.mem_table, row, 1, t);
+			lv_table_set_cell_value(G_P.mem_table, row, 2,
+				ctl_mode_name(link_session() != NULL ? session_rig_def(link_session()) : NULL, m.mode_reg));
+			lv_table_set_cell_value(G_P.mem_table, row, 3, m.name);
+		}
+	}
+}
+
+//
 // Interface
 //
 
@@ -307,6 +463,7 @@ void ui_panels_create(lv_obj_t *screen, struct prefs *prefs, void (*changed)(voi
 	build_keyer(screen);
 	build_voice(screen);
 	build_setmode(screen);
+	build_memory(screen);
 }
 
 void ui_panels_keyer_toggle(void)
@@ -339,6 +496,8 @@ void ui_panels_update(const struct link_view *v)
 {
 	if (G_P.setmode != NULL)
 		update_setmode(v);
+	if (G_P.memory_panel != NULL)
+		update_memory(v);
 	update_keyer(v);
 }
 
@@ -375,4 +534,24 @@ void ui_panels_setmode_toggle(void)
 bool ui_panels_setmode_open(void)
 {
 	return G_P.setmode != NULL && !lv_obj_has_flag(G_P.setmode, LV_OBJ_FLAG_HIDDEN);
+}
+
+// Opening Memory reads the channels the first time
+void ui_panels_memory_toggle(void)
+{
+	int first;
+	int count;
+	struct radio_memory m;
+
+	toggle(G_P.memory_panel);
+	if (!ui_panels_memory_open())
+		return;
+	G_P.mem_have_range = false;		/* shown again at the next update */
+	if (link_memory_range(&first, &count) && !link_memory_get(first, &m))
+		link_memory_read_all();
+}
+
+bool ui_panels_memory_open(void)
+{
+	return G_P.memory_panel != NULL && !lv_obj_has_flag(G_P.memory_panel, LV_OBJ_FLAG_HIDDEN);
 }

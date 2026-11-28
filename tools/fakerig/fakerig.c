@@ -33,6 +33,7 @@
 #define C_CONTROLLER		0xe0
 #define C_MAX_VALUES		512
 #define C_VALUE_MAX		32	/* a Send CW frame: 30 characters */
+#define C_MEMORIES		101
 #define C_SCOPE_CHUNK		50		/* data bytes per Scope Wave Data frame, as Icom */
 #define C_AUDIO_PERIOD_MS	20
 #define C_AUDIO_MAX_PAYLOAD	1000
@@ -79,7 +80,12 @@ enum kind {
 	K_TX_METER,
 	K_VD_METER,
 	K_ID_METER,
-	K_TRANSMIT
+	K_TRANSMIT,
+	K_MEM,			/* Memory Contents: read (the channel) or write a channel */
+	K_MEM_MODE,		/* Memory Mode: select a channel */
+	K_MEM_WRITE,
+	K_MEM_TO_VFO,
+	K_MEM_CLEAR
 };
 
 struct stream {
@@ -99,6 +105,15 @@ struct value {
 	int rx;			/* -1: one value for the rig */
 	uint8_t len;
 	uint8_t d[C_VALUE_MAX];
+};
+
+struct mem {
+	bool used;
+	uint64_t freq;
+	uint8_t mode;
+	uint8_t filter;
+	uint8_t data;
+	char name[11];
 };
 
 struct rx_state {
@@ -131,6 +146,12 @@ struct fakerig {
 	bool scope_dual;
 	bool scope_on;
 	bool scope_output;
+
+	//
+	// Memory channels, by channel (1-based as the IC-7610 / 785x / 7760), the selected one
+	//
+	struct mem mem[C_MEMORIES + 1];
+	int mem_sel;
 	size_t n_values;
 	struct value values[C_MAX_VALUES];
 
@@ -306,6 +327,8 @@ static enum kind kind_of(const char *type)
 		{ "Scope Hold", K_RXBYTE }, { "Scope Ref", K_RXBYTE }, { "Scope Speed", K_RXBYTE },
 		{ "Scope VBW", K_RXBYTE }, { "Scope RBW", K_RXBYTE }, { "Scope Center Type", K_RXBYTE },
 		{ "VFO Swap M/S", K_SWAP }, { "VFO Equal MS", K_EQUAL },
+		{ "Memory Contents", K_MEM }, { "Memory Mode", K_MEM_MODE }, { "Memory Write", K_MEM_WRITE },
+		{ "Memory to VFO", K_MEM_TO_VFO }, { "Memory Clear", K_MEM_CLEAR },
 		{ "VFO Dual Watch Off", K_DW_OFF }, { "VFO Dual Watch On", K_DW_ON }, { "VFO Dual Watch", K_DW },
 		{ "VFO Main Select", K_MAIN_SELECT }, { "VFO Sub Select", K_SUB_SELECT },
 		{ "VFO Main/Sub Band", K_SEL_BAND },
@@ -718,6 +741,116 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		civ_ack(f, from, true);
 		return;
 	}
+
+	//
+	// Memory channels: the IC-7610 / 785x / 7760 layout (the rig files' MemFormat):
+	// channel (2 BCD), scan, frequency (5), mode, filter, data / tone mode, tone (3),
+	// TSQL (3), name (10); FF after the channel for an empty one
+	//
+	case K_MEM: {
+		const int ch = dl >= 2 ? unbcd2(d) : 0;
+		struct mem *m;
+		size_t n = 0;
+
+		if (ch < 1 || ch > C_MEMORIES) {
+			civ_ack(f, from, false);
+			return;
+		}
+		m = &f->mem[ch];
+		if (dl > 2) {
+			// A write of the whole channel
+			m->used = d[2] != 0xff && dl >= 2 + 1 + 5 + 3;
+			if (m->used) {
+				m->freq = bcd_freq(d + 3, 5);
+				m->mode = (uint8_t)unbcd1(d[8]);
+				m->filter = d[9];
+				m->data = (uint8_t)(d[10] >> 4);
+				memset(m->name, 0, sizeof(m->name));
+				if (dl >= 27)
+					memcpy(m->name, d + 17, 10);
+			}
+			civ_ack(f, from, true);
+			return;
+		}
+		out[n++] = d[0];
+		out[n++] = d[1];
+		if (!m->used) {
+			out[n++] = 0xff;
+		} else {
+			out[n++] = 0x00;
+			freq_bcd(m->freq, out + n);
+			n += 5;
+			out[n++] = bcd1(m->mode);
+			out[n++] = m->filter;
+			out[n++] = (uint8_t)(m->data << 4);
+			out[n++] = 0x00;
+			out[n++] = 0x08;
+			out[n++] = 0x85;
+			out[n++] = 0x00;
+			out[n++] = 0x08;
+			out[n++] = 0x85;
+			for (size_t i = 0; i < 10; i++)
+				out[n++] = m->name[i] != '\0' ? (uint8_t)m->name[i] : ' ';
+		}
+		civ_reply(f, from, -1, c->bytes, c->n, out, n);
+		return;
+	}
+
+	case K_MEM_MODE: {
+		uint8_t sel[2];
+
+		if (dl >= 2) {
+			const int ch = unbcd2(d);
+
+			if (ch < 1 || ch > C_MEMORIES) {
+				civ_ack(f, from, false);
+				return;
+			}
+			f->mem_sel = ch;
+			civ_ack(f, from, true);
+			return;
+		}
+		bcd2(f->mem_sel, sel);
+		civ_reply(f, from, -1, c->bytes, c->n, sel, 2);
+		return;
+	}
+
+	case K_MEM_WRITE: {
+		struct mem *m = &f->mem[f->mem_sel];
+		const struct rx_state *r = &f->rx[f->selected];
+
+		m->used = true;
+		m->freq = r->freq;
+		m->mode = r->mode;
+		m->filter = r->filter;
+		m->data = r->data;
+		say(f, "memory %d written: %llu Hz", f->mem_sel, (unsigned long long)r->freq);
+		civ_ack(f, from, true);
+		return;
+	}
+
+	case K_MEM_TO_VFO: {
+		const struct mem *m = &f->mem[f->mem_sel];
+		struct rx_state *r = &f->rx[f->selected];
+
+		if (!m->used) {
+			civ_ack(f, from, false);
+			return;
+		}
+		r->freq = m->freq;
+		r->mode = m->mode;
+		r->filter = m->filter;
+		r->data = m->data;
+		say(f, "memory %d to VFO: %llu Hz", f->mem_sel, (unsigned long long)m->freq);
+		civ_ack(f, from, true);
+		return;
+	}
+
+	case K_MEM_CLEAR:
+		f->mem[f->mem_sel].used = false;
+		say(f, "memory %d cleared", f->mem_sel);
+		civ_ack(f, from, true);
+		return;
 
 	case K_SWAP: {
 		const struct rx_state t = f->rx[0];
@@ -1388,6 +1521,35 @@ int fakerig_open(struct fakerig **out, const struct fakerig_opts *o, char *err, 
 		f->rx[rx].s_meter = rx == 0 ? 70 : 45;
 	}
 	f->scope_on = true;
+
+	//
+	// A few memory channels to show; the rest empty
+	//
+	{
+		static const struct {
+			int ch;
+			uint64_t hz;
+			uint8_t mode;
+			uint8_t data;
+			const char *name;
+		} C_MEMS[] = {
+			{ 1, 14074000, 1, 1, "FT8 20M" }, { 2, 7074000, 1, 1, "FT8 40M" },
+			{ 3, 3573000, 1, 1, "FT8 80M" }, { 10, 14200000, 1, 0, "SSB 20M" },
+			{ 11, 7030000, 3, 0, "CW 40M" },
+		};
+
+		for (size_t i = 0; i < sizeof(C_MEMS) / sizeof(C_MEMS[0]); i++) {
+			struct mem *m = &f->mem[C_MEMS[i].ch];
+
+			m->used = true;
+			m->freq = C_MEMS[i].hz;
+			m->mode = C_MEMS[i].mode;
+			m->filter = 1;
+			m->data = C_MEMS[i].data;
+			snprintf(m->name, sizeof(m->name), "%s", C_MEMS[i].name);
+		}
+		f->mem_sel = 1;
+	}
 	*out = f;
 	return 0;
 }
@@ -1542,4 +1704,20 @@ bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, si
 	}
 	pthread_mutex_unlock(&f->lock);
 	return found;
+}
+
+bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, size_t size)
+{
+	bool used = false;
+
+	if (channel < 1 || channel > C_MEMORIES)
+		return false;
+	pthread_mutex_lock(&f->lock);
+	if (f->mem[channel].used) {
+		used = true;
+		*hz = f->mem[channel].freq;
+		snprintf(name, size, "%s", f->mem[channel].name);
+	}
+	pthread_mutex_unlock(&f->lock);
+	return used;
 }

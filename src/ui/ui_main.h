@@ -37,11 +37,12 @@ struct ui_main_events {
 	void (*scope_toggle)(int main_sub);
 
 	//
-	// Toolbar Voice / CW Keyer / Set Mode: their panels
+	// Toolbar Voice / CW Keyer / Set Mode / Memory: their panels
 	//
 	void (*voice_toggle)(void);
 	void (*keyer_toggle)(void);
 	void (*setmode_toggle)(void);
+	void (*memory_toggle)(void);
 };
 
 //

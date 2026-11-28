@@ -9,10 +9,10 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-Status: phases 1 to 5 of `docs/PLAN.md`: the main window with its receiver controls and TX,
-the Connect Set dialog, RX (audio, S meters, tuning) and both scope windows. The memories
-and dialogs (phase 6) are under way: CW Keyer, Voice and Set Mode work, Memory does
-nothing yet. See `docs/GAPS.md` for what
+Status: phases 1 to 6 of `docs/PLAN.md`: the main window with its receiver controls and TX,
+the Connect Set dialog, RX (audio, S meters, tuning), both scope windows, and the Memory,
+Voice, CW Keyer and Set Mode panels. A few keys stay disabled (memo pad, GENE, SET,
+TONE, VSC). Checked against fakerig only. See `docs/GAPS.md` for what
 the core still needs.
 
 ## Building
@@ -78,6 +78,10 @@ build/release/wfba2 --connect --scope both
 - **Set Mode** (toolbar): the rig's level settings, NR, NB and APF level, DIGI-SEL
   shift and filter shape for the selected receiver, COMP level, MONI gain, VOX and
   anti-VOX gain for the rig.
+- **Memory** (toolbar): the rig's memory channels in a table (read when it opens, or
+  **READ ALL**); pick a row for **RECALL** (to the VFO), **WRITE** (the selected
+  receiver's VFO into it) or **CLEAR**. In the MEMORY panel of the main window **MEMO**
+  down / up step through the channels, **MW** writes and **M-CLR** clears the one shown.
 - **Exit**, closing the main window or Ctrl-C disconnect cleanly first. The window
   positions and the scope windows that were open come back at the next start.
 
@@ -93,7 +97,8 @@ program, else the submodule's `rigs/` in the source tree.
 `fakerig` (built with wfba2) is a fake Icom LAN radio on this computer. It speaks the
 RS-BA1 / wfview UDP protocol and answers every CI-V command of a wfview rig file;
 frequency, mode, both receivers, the VFO buttons, meters, transmit and both scopes are
-modelled, and it sends RX audio (noise, CW on MAIN, a tone on SUB).
+modelled, with a few memory channels and the CW and voice memories it would key or
+play, and it sends RX audio (noise, CW on MAIN, a tone on SUB).
 
 ```
 build/release/fakerig --rig IC-785x

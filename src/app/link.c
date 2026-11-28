@@ -30,6 +30,7 @@
 
 #define C_DEV_RATE	48000u
 #define C_PTT_HEARTBEAT_MS	1000
+#define C_MEM_READS_A_POLL	8
 
 struct link {
 	struct session *s;
@@ -65,6 +66,12 @@ struct link {
 	// BAND keys: the last frequency of each receiver on each rig file band
 	//
 	uint64_t band_hz[2][RIG_MAX_BANDS];
+
+	//
+	// Memory read-all in progress: the next channel and the end
+	//
+	int mem_next;
+	int mem_end;
 };
 
 static struct link G_LINK = { .step_hz = 100 };
@@ -145,6 +152,7 @@ int link_rx_index(const struct radio_state *st, int main_sub)
 
 //
 static void scope_apply(void);
+static void memory_read_more(void);
 
 //
 // Background disconnect
@@ -195,6 +203,8 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	G_LINK.capture = false;
 	G_LINK.tx_level = (int)c->mic_gain;
 	G_LINK.test_tone = false;
+	G_LINK.mem_next = 0;
+	G_LINK.mem_end = 0;
 	G_LINK.last_ptt = false;
 	G_LINK.last_tx_notices = 0;
 	memset(&G_LINK.last_radio_state, 0, sizeof(G_LINK.last_radio_state));
@@ -296,6 +306,12 @@ bool link_poll(struct link_view *out)
 	out->reason = info.reason;
 	out->connected = info.state == SESSION_CONNECTED;
 	link_describe(&info, G_LINK.label, out->text, sizeof(out->text));
+
+	//
+	// Memory channels: the next few of a read-all
+	//
+	if (out->connected)
+		memory_read_more();
 
 	//
 	// TX: the state for the window; the heartbeat while keyed; PTT changes and the
@@ -657,4 +673,95 @@ int link_voice(int memory)
 	else
 		log_msg("%s: voice T%d", G_LINK.label, memory);
 	return session_set_value(G_LINK.s, "Voice TX Memory", 0, memory);
+}
+
+//
+// Memory channels
+//
+
+bool link_memory_range(int *first, int *count)
+{
+	const struct rig_def *def = rig_def_now();
+
+	if (def == NULL || def->memories <= 0 || def->n_memfmt == 0)
+		return false;
+	*first = def->mem_start;
+	*count = def->memories;
+	return true;
+}
+
+void link_memory_read_all(void)
+{
+	int first;
+	int count;
+
+	if (G_LINK.s == NULL || !link_memory_range(&first, &count))
+		return;
+	G_LINK.mem_next = first;
+	G_LINK.mem_end = first + count;
+	log_msg("%s: reading %d memory channels", G_LINK.label, count);
+}
+
+// From link_poll: the next few of a read-all, without filling the control queue
+static void memory_read_more(void)
+{
+	for (int i = 0; i < C_MEM_READS_A_POLL && G_LINK.mem_next < G_LINK.mem_end; i++) {
+		if (session_read_memory(G_LINK.s, G_LINK.mem_next) != 0)
+			break;		/* the queue is full: next poll */
+		G_LINK.mem_next++;
+	}
+}
+
+int link_memory_read(int channel)
+{
+	return G_LINK.s != NULL ? session_read_memory(G_LINK.s, channel) : -1;
+}
+
+bool link_memory_get(int channel, struct radio_memory *out)
+{
+	return G_LINK.s != NULL && session_get_memory(G_LINK.s, channel, out);
+}
+
+uint32_t link_memory_seq(void)
+{
+	return G_LINK.s != NULL ? session_memory_seq(G_LINK.s) : 0;
+}
+
+int link_memory_select(int channel)
+{
+	return G_LINK.s != NULL ? session_select_memory(G_LINK.s, channel) : -1;
+}
+
+int link_memory_write(int channel)
+{
+	int rc;
+
+	if (G_LINK.s == NULL)
+		return -1;
+	log_msg("%s: memory %d written", G_LINK.label, channel);
+	rc = session_write_memory(G_LINK.s, channel);
+	if (rc == 0)
+		session_read_memory(G_LINK.s, channel);
+	return rc;
+}
+
+int link_memory_recall(int channel)
+{
+	if (G_LINK.s == NULL)
+		return -1;
+	log_msg("%s: memory %d to VFO", G_LINK.label, channel);
+	return session_recall_memory(G_LINK.s, channel);
+}
+
+int link_memory_clear(int channel)
+{
+	int rc;
+
+	if (G_LINK.s == NULL)
+		return -1;
+	log_msg("%s: memory %d cleared", G_LINK.label, channel);
+	rc = session_clear_memory(G_LINK.s, channel);
+	if (rc == 0)
+		session_read_memory(G_LINK.s, channel);
+	return rc;
 }

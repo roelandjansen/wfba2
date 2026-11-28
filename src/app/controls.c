@@ -323,3 +323,14 @@ uint64_t ctl_band_default(const char *key)
 	}
 	return 0;
 }
+
+const char *ctl_mode_name(const struct rig_def *def, int reg)
+{
+	if (def == NULL)
+		return "";
+	for (size_t i = 0; i < def->n_modes; i++) {
+		if (def->modes[i].reg == reg)
+			return def->modes[i].name;
+	}
+	return "";
+}

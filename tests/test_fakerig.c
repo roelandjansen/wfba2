@@ -300,6 +300,37 @@ static bool p_tx_ready(const struct link_view *v, const void *arg)
 	return v->tx_available;
 }
 
+// A memory channel as the link last read it: arg is a struct want_mem
+struct want_mem {
+	int channel;
+	bool empty;
+	uint64_t hz;
+	const char *name;
+};
+
+static bool p_link_memory(const struct link_view *v, const void *arg)
+{
+	const struct want_mem *w = arg;
+	struct radio_memory m;
+
+	(void)v;
+	if (!link_memory_get(w->channel, &m) || m.empty != w->empty)
+		return false;
+	return w->empty || (m.freq_hz == w->hz && strcmp(m.name, w->name) == 0);
+}
+
+static bool p_rig_memory(const struct fakerig_stats *st, const void *arg)
+{
+	const struct want_mem *w = arg;
+	uint64_t hz = 0;
+	char name[16];
+
+	(void)st;
+	if (!fakerig_memory(G_RIG_FOR_VALUES->f, w->channel, &hz, name, sizeof(name)))
+		return w->empty;
+	return !w->empty && hz == w->hz;
+}
+
 static struct conn rig_conn(const struct rig_thread *r, const char *user, const char *pass)
 {
 	struct conn c;
@@ -637,6 +668,41 @@ static void test_session(void)
 		CHECK(link_voice(3) == 0);
 		CHECK(wait_rig(&r, p_rig_value, &t3, 5.0, &st));
 		CHECK(link_voice(9) != 0);
+		fakerig_get_stats(r.f, &st);
+		CHECK(st.civ_unknown == 0);
+	}
+
+	//
+	// Memory channels (phase 6): read all, a preset and an empty one; MAIN's VFO
+	// written into 20; 10 recalled; 20 cleared and read again
+	//
+	{
+		const struct want_mem ch2 = { 2, false, 7074000, "FT8 40M" };
+		const struct want_mem ch4 = { 4, true, 0, "" };
+		const struct want_mem ch20_empty = { 20, true, 0, "" };
+		int first = 0;
+		int count = 0;
+		uint64_t main_hz;
+
+		CHECK(link_memory_range(&first, &count) && first == 1 && count == 101);
+		link_memory_read_all();
+		CHECK(wait_view(p_link_memory, &ch2, 10.0, &v));
+		CHECK(wait_view(p_link_memory, &ch4, 10.0, &v));
+
+		fakerig_get_stats(r.f, &st);
+		main_hz = st.freq_hz[st.selected];
+		CHECK(link_memory_write(20) == 0);
+		{
+			const struct want_mem ch20 = { 20, false, main_hz, "" };
+
+			CHECK(wait_rig(&r, p_rig_memory, &ch20, 5.0, &st));
+		}
+		CHECK(link_memory_recall(10) == 0);
+		want = 14200000;
+		CHECK(wait_rig(&r, st.selected == 0 ? p_rig_main_freq : p_rig_sub_freq, &want, 5.0, &st));
+		CHECK(link_memory_clear(20) == 0);
+		CHECK(wait_rig(&r, p_rig_memory, &ch20_empty, 5.0, &st));
+		CHECK(wait_view(p_link_memory, &ch20_empty, 5.0, &v));
 		fakerig_get_stats(r.f, &st);
 		CHECK(st.civ_unknown == 0);
 	}

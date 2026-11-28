@@ -72,6 +72,7 @@ struct rx_lcd {
 	lv_obj_t *nb;
 	lv_obj_t *nr;
 	lv_obj_t *vsc;
+	lv_obj_t *memo;		/* the memory channel and its name */
 };
 
 struct ui_main {
@@ -135,6 +136,7 @@ struct ui_main {
 	lv_obj_t *btn_select[2];	/* VFO MAIN / SUB */
 	lv_obj_t *btn_pbt_clr[2];
 	int active;			/* the selected receiver: 0 MAIN, 1 SUB */
+	int mem_channel;		/* the rig's memory channel, 0 unknown */
 	bool connected;
 
 	//
@@ -183,6 +185,60 @@ static void on_setmode(lv_event_t *e)
 	(void)e;
 	if (G_UI.ev != NULL && G_UI.ev->setmode_toggle != NULL)
 		G_UI.ev->setmode_toggle();
+}
+
+//
+// MEMORY keys: MEMO down / up select the next channel, MW writes the selected
+// receiver's VFO into the channel, M-CLR clears it
+//
+
+static int memo_channel(void)
+{
+	int first;
+	int count;
+
+	if (!link_memory_range(&first, &count))
+		return 0;
+	return G_UI.mem_channel >= first && G_UI.mem_channel < first + count ? G_UI.mem_channel : first;
+}
+
+static void on_memo_step(lv_event_t *e)
+{
+	const int dir = (int)(intptr_t)lv_event_get_user_data(e);
+	int first;
+	int count;
+	int ch;
+
+	if (!link_memory_range(&first, &count))
+		return;
+	ch = memo_channel() + dir;
+	if (ch < first)
+		ch = first + count - 1;
+	if (ch >= first + count)
+		ch = first;
+	link_memory_select(ch);
+	link_memory_read(ch);
+}
+
+static void on_mw(lv_event_t *e)
+{
+	(void)e;
+	if (memo_channel() > 0)
+		link_memory_write(memo_channel());
+}
+
+static void on_mclr(lv_event_t *e)
+{
+	(void)e;
+	if (memo_channel() > 0)
+		link_memory_clear(memo_channel());
+}
+
+static void on_memory(lv_event_t *e)
+{
+	(void)e;
+	if (G_UI.ev != NULL && G_UI.ev->memory_toggle != NULL)
+		G_UI.ev->memory_toggle();
 }
 
 static void on_connect_set(lv_event_t *e)
@@ -551,7 +607,7 @@ static void build_toolbar(lv_obj_t *scr)
 
 	G_UI.tool_connect_tile = tool(bar, 10, LV_SYMBOL_POWER, "Connect", on_connect, &G_UI.tool_connect_text);
 	tool(bar, 88, LV_SYMBOL_WIFI, "Remote", NULL, NULL);
-	tool(bar, 166, LV_SYMBOL_LIST, "Memory", NULL, NULL);
+	tool(bar, 166, LV_SYMBOL_LIST, "Memory", on_memory, NULL);
 	tool(bar, 244, LV_SYMBOL_AUDIO, "Voice", on_voice, NULL);
 	tool(bar, 322, LV_SYMBOL_KEYBOARD, "CW Keyer", on_keyer, NULL);
 	G_UI.tool_scope_tile[0] = tool(bar, 400, LV_SYMBOL_IMAGE, "Scope(MAIN)", NULL, NULL);
@@ -734,7 +790,7 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 
 	ui_tag(lcd, x0 + (main_rx ? 10 : 40), 208, 0, "MEMO", UI_TAG_BOX);
 	ui_tag(lcd, x0 + (main_rx ? 10 : 40), 228, 0, "GROUP", UI_TAG_BOX);
-	ui_text(lcd, x0 + (main_rx ? 84 : 112), 210, "1: - BLANK -", UI_F_TAG, UI_C_LCD_TEXT);
+	r->memo = ui_text(lcd, x0 + (main_rx ? 84 : 112), 210, "--", UI_F_TAG, UI_C_LCD_TEXT);
 	ui_text(lcd, x0 + (main_rx ? 84 : 112), 230, "1:", UI_F_TAG, UI_C_LCD_TEXT);
 }
 
@@ -861,14 +917,14 @@ static void build_lower(lv_obj_t *body)
 	later(ui_button(p, 106, 76, 72, 22, "MP-R", false));
 	ui_text(p, 26, 106, "MEMO", UI_F_TEXT, UI_C_PANEL_TITLE);
 	ui_text(p, 116, 106, "GROUP", UI_F_TEXT, UI_C_PANEL_TITLE);
-	later(ui_button(p, 12, 124, 34, 22, LV_SYMBOL_DOWN, false));
-	later(ui_button(p, 52, 124, 34, 22, LV_SYMBOL_UP, false));
+	ui_button_on_click(ui_button(p, 12, 124, 34, 22, LV_SYMBOL_DOWN, false), on_memo_step, (void *)(intptr_t)-1);
+	ui_button_on_click(ui_button(p, 52, 124, 34, 22, LV_SYMBOL_UP, false), on_memo_step, (void *)(intptr_t)1);
 	later(ui_button(p, 106, 124, 34, 22, LV_SYMBOL_DOWN, false));
 	later(ui_button(p, 146, 124, 34, 22, LV_SYMBOL_UP, false));
 	ui_text(p, 12, 148, "DOWN   UP", UI_F_SMALL, UI_C_PANEL_TITLE);
 	ui_text(p, 106, 148, "DOWN   UP", UI_F_SMALL, UI_C_PANEL_TITLE);
-	later(ui_button(p, 12, 172, 72, 22, "MW", false));
-	later(ui_button(p, 106, 172, 72, 22, "M-CLR", false));
+	ui_button_on_click(ui_button(p, 12, 172, 72, 22, "MW", false), on_mw, NULL);
+	ui_button_on_click(ui_button(p, 106, 172, 72, 22, "M-CLR", false), on_mclr, NULL);
 
 	//
 	// VFO: MAIN / SUB, M=S, CHANGE, XFC, 1Hz, TS and the main dial
@@ -1179,6 +1235,26 @@ void ui_main_update(const struct link_view *v)
 
 		ui_button_set_led(G_UI.btn_select[ms], connected && G_UI.active == ms);
 		ui_button_set_led(G_UI.btn_pbt_clr[ms], have && (in != 128 || out != 128));
+	}
+
+	//
+	// MEMO: the rig's memory channel (known once it was selected from here) and its name
+	//
+	{
+		char memo[48];
+		struct radio_memory m;
+
+		G_UI.mem_channel = connected && st->mem_channel.valid ? st->mem_channel.value : 0;
+		if (G_UI.mem_channel <= 0)
+			snprintf(memo, sizeof(memo), "--");
+		else if (!link_memory_get(G_UI.mem_channel, &m))
+			snprintf(memo, sizeof(memo), "%d:", G_UI.mem_channel);
+		else if (m.empty)
+			snprintf(memo, sizeof(memo), "%d: - BLANK -", G_UI.mem_channel);
+		else
+			snprintf(memo, sizeof(memo), "%d: %s", G_UI.mem_channel, m.name);
+		set_label(G_UI.rx[0].memo, memo);
+		set_label(G_UI.rx[1].memo, memo);
 	}
 
 	//

@@ -121,5 +121,6 @@ void ctl_tbw_text(int tbw, char *out, size_t size);		/* "TBW WIDE", "TBW MID", "
 
 const char *ctl_mode_key(const char *key, const char *current, uint64_t hz);
 int ctl_mode_num(const struct rig_def *def, const char *name);	/* -1 none */
+const char *ctl_mode_name(const struct rig_def *def, int reg);	/* "USB"; "" none */
 int ctl_next_filter(int filter);				/* 1 -> 2 -> 3 -> 1 */
 uint64_t ctl_band_default(const char *key);			/* "7" -> 7074000, 0 none */
