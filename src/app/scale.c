@@ -116,11 +116,11 @@ void scale_edge_text(uint64_t hz, char *out, size_t size)
 void scale_span_text(uint32_t half_span_hz, char *out, size_t size)
 {
 	if (half_span_hz >= 1000000u && half_span_hz % 1000000u == 0)
-		snprintf(out, size, "\xc2\xb1%uM", half_span_hz / 1000000u);
+		snprintf(out, size, "+/-%uM", half_span_hz / 1000000u);
 	else if (half_span_hz % 1000u == 0)
-		snprintf(out, size, "\xc2\xb1%uk", half_span_hz / 1000u);
+		snprintf(out, size, "+/-%uk", half_span_hz / 1000u);
 	else
-		snprintf(out, size, "\xc2\xb1%u.%uk", half_span_hz / 1000u, (half_span_hz % 1000u) / 100u);
+		snprintf(out, size, "+/-%u.%uk", half_span_hz / 1000u, (half_span_hz % 1000u) / 100u);
 }
 
 void scale_average(float *avg, const uint8_t *in, size_t len, int n, bool reset)

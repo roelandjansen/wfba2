@@ -112,11 +112,11 @@ static void test_scope(void)
 	check_text(t, "1296.100");
 
 	scale_span_text(25000, t, sizeof(t));
-	check_text(t, "\xc2\xb1" "25k");
+	check_text(t, "+/-25k");
 	scale_span_text(2500, t, sizeof(t));
-	check_text(t, "\xc2\xb1" "2.5k");
+	check_text(t, "+/-2.5k");
 	scale_span_text(1000000, t, sizeof(t));
-	check_text(t, "\xc2\xb1" "1M");
+	check_text(t, "+/-1M");
 
 	scale_average(avg, a, 3, 2, true);
 	CHECK(avg[0] == 0.0f && avg[2] == 200.0f);

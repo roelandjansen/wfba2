@@ -3,7 +3,7 @@
 Every control in the RS-BA1 v2 screenshot (IC-7610), mapped to the IC-7610 rig file
 command in `libx6100_app` and to what the core does with it today.
 
-Checked against libx6100_app `21747a7` (2026-11-27).
+Checked against libx6100_app `21747a7` (2026-11-27); scope rows updated for `7efc20b` (2026-11-28).
 
 Core column:
 
@@ -87,14 +87,14 @@ Core column:
 | Control | Rig file command | Core |
 |---|---|---|
 | Spectrum / waterfall data | Scope Wave Data | yes (rows per receiver) |
-| Both scopes at once | Scope Single/Dual, Scope Data Output | set only; dual output to enable at connect |
+| Both scopes at once | Scope Single/Dual, Scope Main/Sub, Scope Data Output | yes (addition 10); wfba2 sends single or dual to match the open windows |
 | SCROLL-C / CENTER / FIX | Scope Mode | yes |
 | Span / edges | Scope Span, Scope Edge, Scope Fixed Edge Freq | yes |
 | HOLD, MAX HOLD CLEAR | Scope Hold | yes |
-| REF level | Scope Ref | yes |
-| VBW | Scope VBW | decoded, not stored in `radio_scope_cfg` |
-| Averaging | none | missing |
-| ON | Scope On/Off | set only |
+| REF level | Scope Ref | yes (settable in 0.5 dB steps, addition 10; read at start-up, addition 11) |
+| VBW | Scope VBW | yes (addition 10; read at start-up, addition 11) |
+| Averaging | none | done in wfba2 (OFF, 2, 3, 4), as MAX HOLD |
+| ON | Scope On/Off | yes (addition 10; switched on first at start-up, addition 12) |
 | Speed | Scope Speed | yes |
 
 ## Toolbar dialogs
@@ -111,9 +111,11 @@ Core column:
 |---|---|---|
 | C1 | Per-receiver values for Command29 rigs (as `agc_rx`): S meter (polled with the receiver byte for both receivers), ATT, P.AMP, NB, NR, auto / manual notch, PBT inner / outer, filter width, RF gain, SQL, AF, AF mute, antenna, APF, TPF, DIGI-SEL, IP+ where the rig is per receiver | 4 |
 | C2 | Decode into state: Antenna, IP+, DIGI-SEL (+ shift), Manual Notch (+ position), Notch Filter, APF (+ type), Twin Peak, XFC, RIT (freq, on, dTX), SSB TX Bandwidth, Compressor Level, AF Mute, Various Squelch, Memory Mode | 4 |
-| C3 | Dual scope: set Scope Single/Dual and Scope Data Output at connect; store VBW / RBW / On in `radio_scope_cfg` | 3 |
+| C3 | Dual scope: Scope Single/Dual, Scope Data Output and On decoded and settable; VBW / RBW / centre type per receiver; REF settable. Done: libx6100_app `cde6767` (addition 10), with a test | 3 |
+| C8 | REF and VBW read at start-up (REF showed after some ten seconds, VBW never). Found with fakerig. Done: libx6100_app `5148371` (addition 11), with a test | 3 |
+| C9 | Sets at Immediate ahead of the start-up reads, scope switched on first (controls waited some 2.5 s after connect, scope rows came some four seconds in). Found with fakerig. Done: libx6100_app `7efc20b` (addition 12), with a test | 3 |
 | C4 | Memory Contents parser (rig file MemFormat), read / write channels and groups | 6 |
-| C5 | Rig file entries not in wfview's IC-7610.rig: voice TX, keyer memories, scope averaging; memo pad if the rig has it | 6 |
+| C5 | Rig file entries not in wfview's IC-7610.rig: voice TX, keyer memories; memo pad if the rig has it (scope averaging is done in wfba2) | 6 |
 | C7 | Set / tune the unselected receiver (RX Frequency with the receiver byte). Done: libx6100_app `02037dc` (addition 9), with a test | 2 |
 | C6 | Poll VFO Main/Sub Band (no rig file does; MAIN / SUB pressed on the rig went unnoticed and MAIN / SUB showed swapped). Found with fakerig. Done: libx6100_app `24e0a52` (master), with a test; submodule bumped | 2 |
 

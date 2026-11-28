@@ -49,7 +49,7 @@ uint64_t scale_round_step(uint64_t hz, uint32_t step_hz);	/* to the nearest mult
 uint64_t scale_scope_freq(uint64_t low, uint64_t high, int width, int x);
 int scale_scope_x(uint64_t low, uint64_t high, int width, uint64_t hz);	/* -1 outside */
 void scale_edge_text(uint64_t hz, char *out, size_t size);		/* "5.400", "1296.100" */
-void scale_span_text(uint32_t half_span_hz, char *out, size_t size);	/* "±25k", "±2.5k", "±1M" */
+void scale_span_text(uint32_t half_span_hz, char *out, size_t size);	/* "+/-25k", "+/-2.5k", "+/-1M" (the fonts have no ±) */
 
 // Exponential average of a scope row into avg (as floats), n = 1 off, 2-4 the weight
 void scale_average(float *avg, const uint8_t *in, size_t len, int n, bool reset);

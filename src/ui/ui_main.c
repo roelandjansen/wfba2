@@ -48,6 +48,7 @@ struct ui_main {
 	// Toolbar
 	//
 	lv_obj_t *tool_connect_tile;
+	lv_obj_t *tool_scope_tile[2];
 	lv_obj_t *tool_connect_text;
 
 	//
@@ -92,6 +93,14 @@ static void on_connect(lv_event_t *e)
 	(void)e;
 	if (G_UI.ev != NULL && G_UI.ev->connect_toggle != NULL)
 		G_UI.ev->connect_toggle();
+}
+
+static void on_scope(lv_event_t *e)
+{
+	const int main_sub = (int)(intptr_t)lv_event_get_user_data(e);
+
+	if (G_UI.ev != NULL && G_UI.ev->scope_toggle != NULL)
+		G_UI.ev->scope_toggle(main_sub);
 }
 
 static void on_connect_set(lv_event_t *e)
@@ -281,8 +290,10 @@ static void build_toolbar(lv_obj_t *scr)
 	tool(bar, 166, LV_SYMBOL_LIST, "Memory", NULL, NULL);
 	tool(bar, 244, LV_SYMBOL_AUDIO, "Voice", NULL, NULL);
 	tool(bar, 322, LV_SYMBOL_KEYBOARD, "CW Keyer", NULL, NULL);
-	tool(bar, 400, LV_SYMBOL_IMAGE, "Scope(MAIN)", NULL, NULL);
-	tool(bar, 478, LV_SYMBOL_IMAGE, "Scope(SUB)", NULL, NULL);
+	G_UI.tool_scope_tile[0] = tool(bar, 400, LV_SYMBOL_IMAGE, "Scope(MAIN)", NULL, NULL);
+	lv_obj_add_event_cb(G_UI.tool_scope_tile[0], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)0);
+	G_UI.tool_scope_tile[1] = tool(bar, 478, LV_SYMBOL_IMAGE, "Scope(SUB)", NULL, NULL);
+	lv_obj_add_event_cb(G_UI.tool_scope_tile[1], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)1);
 	tool(bar, 556, LV_SYMBOL_SETTINGS, "Set Mode", NULL, NULL);
 	tool(bar, 634, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, NULL);
 	tool(bar, 712, LV_SYMBOL_CLOSE, "Exit", on_quit, NULL);
@@ -725,4 +736,15 @@ void ui_main_update(const struct link_view *v)
 
 	if (v != NULL)
 		ui_main_set_status(v->text);
+}
+
+void ui_main_set_scope_open(int main_sub, bool open)
+{
+	lv_obj_t *tile;
+
+	if (main_sub < 0 || main_sub > 1 || G_UI.tool_scope_tile[main_sub] == NULL)
+		return;
+	tile = G_UI.tool_scope_tile[main_sub];
+	lv_obj_set_style_bg_color(tile, lv_color_hex(open ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
+	lv_obj_set_style_bg_grad_color(tile, lv_color_hex(open ? 0x0c3a78 : UI_C_TOOL_TILE2), 0);
 }

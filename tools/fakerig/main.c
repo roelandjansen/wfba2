@@ -98,6 +98,10 @@ static void print_status(struct fakerig *f)
 	printf("  logins %u (refused %u), CI-V in %u (unknown %u), scope rows %u, audio out %u, TX audio in %u bytes\n",
 		st.logins, st.logins_refused, st.civ_frames_in, st.civ_unknown, st.scope_rows_sent,
 		st.audio_packets_sent, st.audio_bytes_in);
+	printf("  scope %s, %s, REF MAIN %d SUB %d (0.1 dB), HOLD MAIN %s SUB %s, mode MAIN %d SUB %d\n",
+		st.scope_on ? "on" : "off", st.scope_dual ? "dual" : (st.scope_rx == 0 ? "single MAIN" : "single SUB"),
+		st.scope_ref[0], st.scope_ref[1], st.scope_hold[0] ? "on" : "off", st.scope_hold[1] ? "on" : "off",
+		st.scope_mode[0], st.scope_mode[1]);
 	fflush(stdout);
 }
 

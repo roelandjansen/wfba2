@@ -54,7 +54,7 @@ wfba2/
 | 0 | Repo set-up | Branch, submodule, plan and gap list committed. **Done.** |
 | 1 | Skeleton | `make` builds; main window at RS-BA1 layout opens; Connect Set dialog; connect / disconnect with log output. **Done** (frequency and mode shown read-only); to be checked against a real radio. |
 | 2 | RX | MAIN and SUB frequency, mode, filter; RX audio; S meter; tuning with the main dial and mouse wheel. **Done** (S meter of the selected receiver only, see GAPS C1); RX audio to be checked by ear on a real radio. |
-| 3 | Scopes | Both scope windows with live data, span, REF, HOLD, centre / fixed, click to tune. |
+| 3 | Scopes | Both scope windows with live data, span, REF, HOLD, centre / fixed, click to tune. **Done**: single or dual scope to match the open windows, span, REF, HOLD, speed, the four scope modes, VBW, ON, averaging and MAX HOLD (in wfba2), click and wheel to tune; ATT (phase 4) and SET (phase 6) still to come; checked against fakerig only. |
 | 4 | Controls | Every control in the screenshot that the core supports after the GAPS.md core work. |
 | 5 | TX | PTT, mic audio, TUNE, Po / ALC / COMP / SWR meters, the core's PTT guards. |
 | 6 | Extras | Memory, Voice, CW Keyer, Set Mode dialogs; saved profiles; window positions. |

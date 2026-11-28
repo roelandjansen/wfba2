@@ -30,6 +30,11 @@ struct ui_main_events {
 	void (*tune)(int main_sub, int steps);
 	void (*step_next)(void);
 	void (*one_hz)(bool on);
+
+	//
+	// Toolbar Scope(MAIN) / Scope(SUB): open or close that scope window
+	//
+	void (*scope_toggle)(int main_sub);
 };
 
 //
@@ -39,6 +44,7 @@ struct ui_main_events {
 void ui_main_create(lv_obj_t *screen, const struct ui_main_events *ev);
 void ui_main_update(const struct link_view *v);
 void ui_main_set_status(const char *text);
+void ui_main_set_scope_open(int main_sub, bool open);	/* the toolbar tile lit while open */
 
 //
 // Input: the mouse wheel at a window position (dy > 0 away from the user);

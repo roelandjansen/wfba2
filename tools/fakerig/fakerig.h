@@ -74,6 +74,16 @@ struct fakerig_stats {
 	int selected;
 	bool dual_watch;
 	bool transmit;
+
+	//
+	// Scope (receiver 0 = MAIN, 1 = SUB): REF in tenths of a dB
+	//
+	bool scope_on;
+	bool scope_dual;
+	int scope_rx;
+	int scope_ref[2];
+	bool scope_hold[2];
+	int scope_mode[2];
 };
 
 struct fakerig;

@@ -186,6 +186,59 @@ static bool p_ended(const struct link_view *v, const void *arg)
 	return v->state == SESSION_FAILED || v->state == SESSION_LOST;
 }
 
+//
+// Scope predicates: arg is the wanted value
+//
+
+static bool p_rig_scope_single(const struct fakerig_stats *st, const void *arg)
+{
+	return !st->scope_dual && st->scope_rx == *(const int *)arg;
+}
+
+static bool p_rig_scope_dual(const struct fakerig_stats *st, const void *arg)
+{
+	(void)arg;
+	return st->scope_dual;
+}
+
+static bool p_rig_sub_ref(const struct fakerig_stats *st, const void *arg)
+{
+	return st->scope_ref[1] == *(const int *)arg;
+}
+
+static bool p_rig_main_hold(const struct fakerig_stats *st, const void *arg)
+{
+	return st->scope_hold[0] == *(const bool *)arg;
+}
+
+// A row of each receiver newer than the sequence numbers in arg (uint32_t[2])
+static bool p_rows_both(const struct link_view *v, const void *arg)
+{
+	const uint32_t *seq = arg;
+	struct radio_scope_row row;
+
+	(void)v;
+	for (int rx = 0; rx < 2; rx++) {
+		if (!link_scope_row(rx, &row) || row.seq <= seq[rx])
+			return false;
+	}
+	return true;
+}
+
+// MAIN rows span the wanted width in Hz (arg)
+static bool p_main_row_width(const struct link_view *v, const void *arg)
+{
+	struct radio_scope_row row;
+
+	(void)v;
+	return link_scope_row(0, &row) && row.high_hz - row.low_hz == *(const uint64_t *)arg;
+}
+
+static bool p_main_span(const struct link_view *v, const void *arg)
+{
+	return v->radio.rx[0].scope.span_hz.valid && v->radio.rx[0].scope.span_hz.value == *(const int *)arg;
+}
+
 static struct conn rig_conn(const struct rig_thread *r, const char *user, const char *pass)
 {
 	struct conn c;
@@ -324,6 +377,57 @@ static void test_session(void)
 	want = 14098000;
 	CHECK(wait_rig(&r, p_rig_main_freq, &want, 5.0, &st));
 	link_set_step(100);
+
+	//
+	// Scope windows: one gives a single scope on that receiver, both the dual
+	// scope with rows of both receivers (applied by link_poll)
+	//
+	{
+		const int want_main = 0;
+		const int want_sub = 1;
+		const int want_ref = -125;
+		const bool hold_on = true;
+		const bool hold_off = false;
+		uint32_t seq[2] = { 0, 0 };
+		const int want_span = 50000;
+		uint64_t width;
+		struct radio_scope_row srow;
+
+		link_scope_windows(false, true);
+		link_poll(&v);
+		CHECK(wait_rig(&r, p_rig_scope_single, &want_sub, 5.0, &st));
+		link_scope_windows(true, false);
+		link_poll(&v);
+		CHECK(wait_rig(&r, p_rig_scope_single, &want_main, 5.0, &st));
+		link_scope_windows(true, true);
+		link_poll(&v);
+		CHECK(wait_rig(&r, p_rig_scope_dual, NULL, 5.0, &st));
+		for (int rx = 0; rx < 2; rx++) {
+			if (link_scope_row(rx, &srow))
+				seq[rx] = srow.seq;
+		}
+		CHECK(wait_view(p_rows_both, seq, 5.0, &v));
+
+		//
+		// REF -12.5 dB on SUB, HOLD on MAIN, MAIN one span wider (+-25k to +-50k)
+		//
+		CHECK(link_scope_set(1, "Scope Ref", want_ref) == 0);
+		CHECK(wait_rig(&r, p_rig_sub_ref, &want_ref, 5.0, &st));
+		CHECK(link_scope_set(0, "Scope Hold", 1) == 0);
+		CHECK(wait_rig(&r, p_rig_main_hold, &hold_on, 5.0, &st));
+		CHECK(link_scope_set(0, "Scope Hold", 0) == 0);
+		CHECK(wait_rig(&r, p_rig_main_hold, &hold_off, 5.0, &st));
+		CHECK(v.radio.rx[0].scope.span_hz.valid && v.radio.rx[0].scope.span_hz.value == 25000);
+		CHECK(link_scope_span(0, 1) == 0);
+		width = 100000;
+		CHECK(wait_view(p_main_row_width, &width, 5.0, &v));
+		CHECK(wait_view(p_main_span, &want_span, 5.0, &v));
+		CHECK(link_scope_span(0, -1) == 0);
+		width = 50000;
+		CHECK(wait_view(p_main_row_width, &width, 5.0, &v));
+		fakerig_get_stats(r.f, &st);
+		CHECK(st.civ_unknown == 0);
+	}
 
 	//
 	// Disconnect: the rig sees the client go

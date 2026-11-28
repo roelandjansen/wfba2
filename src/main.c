@@ -3,12 +3,14 @@
 // wfba2: RS-BA1 style remote control for Icom LAN radios (Linux, SDL2, LVGL).
 //
 //	wfba2                    the main window
+//	wfba2 --scope main|sub|both  open the scope window(s) at start
 //	wfba2 --connect [NAME]   connect at start: to the saved connection NAME, else the
 //	                         values in use
 //	wfba2 --shot FILE.ppm    render the main window once and exit (no display needed
 //	                         with SDL_VIDEODRIVER=dummy); --dialog adds Connect Set
 //
-// Closing the window, Exit or Ctrl-C disconnect cleanly before the program ends.
+// Closing the main window, Exit or Ctrl-C disconnect cleanly before the program ends;
+// closing a scope window closes only that window.
 //
 
 #include <signal.h>
@@ -27,6 +29,7 @@
 #include "app/scale.h"
 #include "ui/ui_connect.h"
 #include "ui/ui_main.h"
+#include "ui/ui_scope.h"
 
 #define C_POLL_MS	50
 #define C_WHEEL_QUEUE	32
@@ -42,11 +45,21 @@ struct prog {
 	//
 	// Mouse wheel events, from the SDL event filter to the main loop
 	//
-	struct { int32_t x; int32_t y; int dy; } wheel[C_WHEEL_QUEUE];
+	struct { uint32_t win; int32_t x; int32_t y; int dy; } wheel[C_WHEEL_QUEUE];
 	size_t n_wheel;
+
+	//
+	// Windows: the main one quits when closed; scope windows closed (by SDL window
+	// id) or toggled from the toolbar, handled in the main loop
+	//
+	uint32_t main_win;
+	uint32_t closed[4];
+	size_t n_closed;
+	bool scope_toggle[2];
 };
 
 static struct prog G;
+static bool G_START_SCOPE[2];	/* --scope: opened before the main loop */
 
 //
 // Quit: window close, SDL quit, Ctrl-C. The event filter keeps LVGL's SDL driver
@@ -56,8 +69,15 @@ static struct prog G;
 static int SDLCALL event_filter(void *user, SDL_Event *ev)
 {
 	(void)user;
-	if (ev->type == SDL_QUIT || (ev->type == SDL_WINDOWEVENT && ev->window.event == SDL_WINDOWEVENT_CLOSE)) {
+	if (ev->type == SDL_QUIT) {
 		G.quit = 1;
+		return 0;
+	}
+	if (ev->type == SDL_WINDOWEVENT && ev->window.event == SDL_WINDOWEVENT_CLOSE) {
+		if (ev->window.windowID == G.main_win || G.main_win == 0)
+			G.quit = 1;
+		else if (G.n_closed < sizeof(G.closed) / sizeof(G.closed[0]))
+			G.closed[G.n_closed++] = ev->window.windowID;
 		return 0;
 	}
 
@@ -69,6 +89,7 @@ static int SDLCALL event_filter(void *user, SDL_Event *ev)
 		const int dy = ev->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -ev->wheel.y : ev->wheel.y;
 
 		if (dy != 0 && G.n_wheel < C_WHEEL_QUEUE) {
+			G.wheel[G.n_wheel].win = ev->wheel.windowID;
 			G.wheel[G.n_wheel].x = ev->wheel.mouseX;
 			G.wheel[G.n_wheel].y = ev->wheel.mouseY;
 			G.wheel[G.n_wheel].dy = dy;
@@ -82,10 +103,59 @@ static int SDLCALL event_filter(void *user, SDL_Event *ev)
 static void handle_wheel(void)
 {
 	for (size_t i = 0; i < G.n_wheel; i++) {
-		if (!ui_connect_is_open())
+		const int scope = ui_scope_window(G.wheel[i].win);
+
+		if (scope >= 0)
+			ui_scope_wheel(scope, G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
+		else if (!ui_connect_is_open())
 			ui_main_wheel(G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
 	}
 	G.n_wheel = 0;
+}
+
+//
+// Scope windows: opened and closed here, outside any LVGL event of their own;
+// the radio gets single or dual scope to match
+//
+
+static void scope_sync(void)
+{
+	for (int i = 0; i < 2; i++)
+		ui_main_set_scope_open(i, ui_scope_is_open(i));
+	link_scope_windows(ui_scope_is_open(0), ui_scope_is_open(1));
+}
+
+static void handle_windows(void)
+{
+	bool changed = false;
+
+	for (size_t i = 0; i < G.n_closed; i++) {
+		const int scope = ui_scope_window(G.closed[i]);
+
+		if (scope >= 0) {
+			ui_scope_close(scope);
+			changed = true;
+		}
+	}
+	G.n_closed = 0;
+	for (int i = 0; i < 2; i++) {
+		if (!G.scope_toggle[i])
+			continue;
+		G.scope_toggle[i] = false;
+		if (ui_scope_is_open(i))
+			ui_scope_close(i);
+		else if (!ui_scope_open(i))
+			ui_main_set_status("Could not open the scope window");
+		changed = true;
+	}
+	if (changed)
+		scope_sync();
+}
+
+static void on_scope_toggle(int main_sub)
+{
+	if (main_sub >= 0 && main_sub <= 1)
+		G.scope_toggle[main_sub] = true;
 }
 
 static void on_signal(int sig)
@@ -167,7 +237,7 @@ static void on_quit(void)
 }
 
 static const struct ui_main_events C_MAIN_EVENTS = {
-	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz
+	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle
 };
 
 //
@@ -181,6 +251,7 @@ static void poll_timer(lv_timer_t *t)
 	(void)t;
 	link_poll(&v);
 	ui_main_update(&v);
+	ui_scope_update(&v);
 }
 
 //
@@ -256,6 +327,15 @@ int main(int argc, char *argv[])
 	for (int i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) {
 			shot = argv[++i];
+		} else if (strcmp(argv[i], "--scope") == 0 && i + 1 < argc) {
+			const char *which = argv[++i];
+
+			G_START_SCOPE[0] = strcmp(which, "main") == 0 || strcmp(which, "both") == 0;
+			G_START_SCOPE[1] = strcmp(which, "sub") == 0 || strcmp(which, "both") == 0;
+			if (!G_START_SCOPE[0] && !G_START_SCOPE[1]) {
+				fprintf(stderr, "error: --scope main|sub|both\n");
+				return EXIT_FAILURE;
+			}
 		} else if (strcmp(argv[i], "--dialog") == 0) {
 			shot_dialog = true;
 		} else if (strcmp(argv[i], "--connect") == 0) {
@@ -263,7 +343,7 @@ int main(int argc, char *argv[])
 			if (i + 1 < argc && argv[i + 1][0] != '-')
 				connect_name = argv[++i];
 		} else {
-			fprintf(stderr, "usage: %s [--connect [NAME]] [--shot FILE.ppm [--dialog]]\n", argv[0]);
+			fprintf(stderr, "usage: %s [--connect [NAME]] [--scope main|sub|both] [--shot FILE.ppm [--dialog]]\n", argv[0]);
 			return EXIT_FAILURE;
 		}
 	}
@@ -283,6 +363,11 @@ int main(int argc, char *argv[])
 		return EXIT_FAILURE;
 	}
 	lv_sdl_window_set_title(G.display, "wfba2 Remote Control");
+	{
+		SDL_Window *w = SDL_RenderGetWindow(lv_sdl_window_get_renderer(G.display));
+
+		G.main_win = w != NULL ? SDL_GetWindowID(w) : 0;
+	}
 	SDL_SetEventFilter(event_filter, NULL);
 
 	{
@@ -328,10 +413,13 @@ int main(int argc, char *argv[])
 		do_connect(&G.conns.current);
 	}
 
+	G.scope_toggle[0] = G_START_SCOPE[0];
+	G.scope_toggle[1] = G_START_SCOPE[1];
 	lv_timer_create(poll_timer, C_POLL_MS, NULL);
 	while (!G.quit) {
 		uint32_t wait = lv_timer_handler();
 
+		handle_windows();
 		handle_wheel();
 
 		SDL_Delay(wait > 10 ? 10 : (wait == 0 ? 1 : wait));

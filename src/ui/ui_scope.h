@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The Spectrum Scope windows, MAIN and SUB, as RS-BA1 v2: each its own SDL
+// window with the spectrum, a waterfall and the scope controls of that receiver.
+//
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "app/link.h"
+
+#define UI_SCOPE_W	720
+#define UI_SCOPE_H	420
+#define UI_SCOPE_PLOT_W	689	/* one pixel per bin of the IC-7610 / 785x / 7760 */
+
+//
+// Windows: main_sub 0 MAIN, 1 SUB
+//
+
+bool ui_scope_open(int main_sub);
+void ui_scope_close(int main_sub);
+bool ui_scope_is_open(int main_sub);
+int ui_scope_window(uint32_t sdl_window_id);	/* MAIN / SUB of an SDL window, else -1 */
+
+//
+// Data, from the poll timer
+//
+
+void ui_scope_update(const struct link_view *v);
+
+//
+// Input: the mouse wheel at a window position; true when it tuned the receiver
+//
+
+bool ui_scope_wheel(int main_sub, int32_t x, int32_t y, int dy);

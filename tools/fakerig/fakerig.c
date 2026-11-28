@@ -108,6 +108,8 @@ struct rx_state {
 	uint8_t filter;
 	int s_meter;		/* 0-241, wanders */
 	int64_t t_scope;
+	bool have_bins;
+	uint8_t bins[1024];	/* the last row: sent again while HOLD is on */
 };
 
 struct fakerig {
@@ -427,6 +429,27 @@ static size_t scope_setting(struct fakerig *f, const char *type, int rx, uint8_t
 	out[0] = (strcmp(type, "Scope Edge") == 0 || strcmp(type, "Scope Speed") == 0) ? 0x01 : 0x00;
 	return 1;
 }
+
+// Scope Ref as tenths of a dB: 12 50 01 = -12.5 dB (10 / 1 dB, 0.1 / 0.01 dB, sign)
+static int scope_ref_tenths(struct fakerig *f, int rx)
+{
+	uint8_t d[C_VALUE_MAX];
+	int tenths;
+
+	if (scope_setting(f, "Scope Ref", rx, d) < 3)
+		return 0;
+	tenths = unbcd1(d[0]) * 10 + unbcd1(d[1]) / 10;
+	return d[2] != 0 ? -tenths : tenths;
+}
+
+static int scope_byte(struct fakerig *f, const char *type, int rx)
+{
+	uint8_t d[C_VALUE_MAX];
+
+	scope_setting(f, type, rx, d);
+	return d[0];
+}
+
 
 //
 // CI-V out
@@ -1038,22 +1061,32 @@ static void send_scope_row(struct fakerig *f, int rx, int64_t t)
 	fixed = setting[0] != 0;
 
 	//
-	// Noise floor and a few stations around the VFO, one drifting slowly
+	// Noise floor and a few stations around the VFO, one drifting slowly; REF moves
+	// the trace (2 steps per dB on a 200 step scale), HOLD sends the last row again
 	//
-	for (int i = 0; i < len && i < (int)sizeof(bins); i++) {
-		const int64_t off = (int64_t)(((double)i / len - 0.5) * 2.0 * (double)half);
-		const int64_t drift = (t / 40) % 30000 - 15000;
-		int a = 14 + (int)(rnd(f) % 12);
+	if (scope_byte(f, "Scope Hold", rx) == 0 || !f->rx[rx].have_bins) {
+		const int shift = scope_ref_tenths(f, rx) / 5;
 
-		a += station(off, -18000, 1300, 85 + (rx == 1 ? -20 : 0));
-		a += station(off, -6200, 180, 140);
-		a += station(off, 3500, 1200, 110);
-		a += station(off, 11000, 900, 70);
-		a += station(off, drift, 150, 95);
-		if (a > amp_max)
-			a = amp_max;
-		bins[i] = (uint8_t)a;
+		for (int i = 0; i < len && i < (int)sizeof(bins); i++) {
+			const int64_t off = (int64_t)(((double)i / len - 0.5) * 2.0 * (double)half);
+			const int64_t drift = (t / 40) % 30000 - 15000;
+			int a = 14 + (int)(rnd(f) % 12);
+
+			a += station(off, -18000, 1300, 85 + (rx == 1 ? -20 : 0));
+			a += station(off, -6200, 180, 140);
+			a += station(off, 3500, 1200, 110);
+			a += station(off, 11000, 900, 70);
+			a += station(off, drift, 150, 95);
+			a += shift;
+			if (a > amp_max)
+				a = amp_max;
+			if (a < 0)
+				a = 0;
+			f->rx[rx].bins[i] = (uint8_t)a;
+		}
+		f->rx[rx].have_bins = true;
 	}
+	memcpy(bins, f->rx[rx].bins, sizeof(bins));
 
 	for (int seq = 1; seq <= seq_max; seq++) {
 		size_t k = 0;
@@ -1435,6 +1468,14 @@ void fakerig_get_stats(struct fakerig *f, struct fakerig_stats *out)
 	out->selected = f->selected;
 	out->dual_watch = f->dual_watch;
 	out->transmit = f->transmit;
+	out->scope_on = f->scope_on;
+	out->scope_dual = f->scope_dual;
+	out->scope_rx = f->scope_rx;
+	for (int rx = 0; rx < 2; rx++) {
+		out->scope_ref[rx] = scope_ref_tenths(f, rx);
+		out->scope_hold[rx] = scope_byte(f, "Scope Hold", rx) != 0;
+		out->scope_mode[rx] = scope_byte(f, "Scope Mode", rx);
+	}
 	pthread_mutex_unlock(&f->lock);
 }
 

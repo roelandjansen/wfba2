@@ -9,8 +9,8 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-Status: phase 1 of `docs/PLAN.md`: the main window layout, the Connect Set dialog and
-connect / disconnect with the frequency and mode shown. See `docs/GAPS.md` for what
+Status: phases 1 to 3 of `docs/PLAN.md`: the main window, the Connect Set dialog, RX
+(frequency, mode, audio, S meter, tuning) and both scope windows. See `docs/GAPS.md` for what
 the core still needs.
 
 ## Building
@@ -33,6 +33,7 @@ make test
 build/release/wfba2
 build/release/wfba2 --connect
 build/release/wfba2 --connect 'IC-7610 shack'
+build/release/wfba2 --connect --scope both
 ```
 
 - **Connect Set** (toolbar): saved connections, up to 16, as the libx6100_app connect
@@ -44,7 +45,15 @@ build/release/wfba2 --connect 'IC-7610 shack'
   round with the mouse); the mouse wheel over a dial, or over the MAIN or SUB half of
   the display, tunes that receiver. **TS** steps through the tuning steps, **1Hz**
   tunes in 1 Hz steps and shows the 1 Hz digit.
-- **Exit**, closing the window or Ctrl-C disconnect cleanly first.
+- **Scope(MAIN)** / **Scope(SUB)** (toolbar, or `--scope main|sub|both`): the spectrum
+  scope of that receiver in a window of its own, spectrum above, waterfall below. With
+  one window open the radio shows that receiver's scope, with both open it sends both
+  (dual scope). Header: HOLD, speed (FAST / MID / SLOW), span narrower / wider, the
+  scope mode (CENTER, FIX, SCROLL-C, SCROLL-F). Bottom: ON, REF level in 0.5 dB steps,
+  VBW, averaging (OFF, 2, 3, 4) and MAX HOLD / CLEAR (these two in wfba2). A click in
+  the spectrum or waterfall tunes the receiver there (on the tuning step), the wheel
+  over it tunes it by steps. Closing a scope window closes only that window.
+- **Exit**, closing the main window or Ctrl-C disconnect cleanly first.
 
 Settings: `~/.config/wfba2/connections.conf` (mode 0600, it holds passwords), or
 `$WFBA2_CONFIG_DIR`. Rig files: `$WFBA2_RIG_DIR`, else `../share/wfba2/rigs` next to the
@@ -67,7 +76,9 @@ build/release/fakerig --rig IC-7760 --user me --pass secret --port 50001
 Then connect wfba2 to `127.0.0.1`, control port `50001` (any login unless `--user` /
 `--pass` are given). On fakerig's console, as if turned on the radio:
 `freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `status`,
-`quit`. `--trace` prints every CI-V command it receives.
+`quit` (`status` includes the scope state: on, single or dual, REF, HOLD, mode).
+The scope honours REF (the trace moves) and HOLD (the trace stands). `--trace` prints
+every CI-V command it receives.
 
 `make test` runs wfba2's own tests, including a full session against fakerig.
 
