@@ -9,11 +9,13 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "app/conns.h"
 #include "app/controls.h"
 #include "core/session.h"
+#include "platform/native/audio_sdl.h"
 
 struct link_view {
 
@@ -63,6 +65,15 @@ int link_rx_index(const struct radio_state *st, int main_sub);
 //
 
 int link_open(const struct conn *c, const char *rig_dir, bool audio);
+
+//
+// Audio devices (Option > Audio): the SDL names the next connect opens ("" the default),
+// the names there are now, the one in use (NULL: none open)
+//
+
+void link_set_audio_devices(const char *out, const char *in);
+size_t link_audio_devices(bool capture, char names[][AUDIO_SDL_NAME_MAX], size_t max);
+const char *link_audio_opened(bool capture);
 void link_close(void);		/* returns at once; the disconnect finishes in the background */
 void link_wait(void);		/* until a background disconnect has finished */
 bool link_poll(struct link_view *out);	/* true when the connection state changed */

@@ -9,12 +9,11 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-Status: phases 1 to 8 of `docs/PLAN.md`: the main window with its receiver controls and TX,
+Status: phases 1 to 9 of `docs/PLAN.md`: the main window with its receiver controls and TX,
 the Connect Set dialog, RX (audio, S meters, tuning), both scope windows with their SET
-dialog, and the Memory,
-Voice, CW Keyer and Set Mode panels. A few keys stay disabled, the rig has no command for
-them (memo pad, VSC, GROUP). Checked against fakerig only. See `docs/GAPS.md` for what
-the core still needs.
+dialog, the menus, and the Memory, Voice, CW Keyer and Set Mode panels. A few keys stay
+disabled, the rig has no command for them (memo pad, VSC, GROUP). Checked against
+fakerig, and on a real IC-7851. See `docs/GAPS.md` for what the core still needs.
 
 ## Building
 
@@ -52,7 +51,8 @@ build/release/wfba2 --connect --scope both
   page. Pick one to fill the form; Save keeps the form under its name; Delete removes
   the picked one; Connect connects with the form.
 - **Connect** (toolbar): connects with the values last used, or disconnects. RX audio
-  plays on the default output device.
+  plays on the output device picked in **Option > Audio** (the default output unless
+  one is picked).
 - **Tuning**: the big dial tunes MAIN, the small dial lower right tunes SUB (drag them
   round with the mouse); the mouse wheel over a dial, or over the MAIN or SUB half of
   the display, tunes that receiver. **TS** steps through the tuning steps, **1Hz**
@@ -66,9 +66,11 @@ build/release/wfba2 --connect --scope both
   the RIT dial (10 Hz a step) set the RIT. The MODE keys switch the selected receiver
   (SSB toggles LSB / USB, CW, RTTY and PSK their reverse), the BAND keys take it to its
   last frequency on that band (the FT8 frequency the first time). A LED is lit, a tag
-  bright, while the rig reports the function on.
-- **TX**: **TRANSMIT** keys and unkeys (red while keyed); TX audio comes from the
-  default capture device. **TUNE** starts the tuner. **MIC SET** opens a panel with the
+  bright, while the rig reports the function on. **GENE** goes to general coverage
+  (9.600 MHz the first time). **TONE** (FM only) steps the selected receiver through
+  OFF, TONE and TSQL. **SET** in the left column opens Set Mode.
+- **TX**: **TRANSMIT** keys and unkeys (red while keyed); TX audio comes from the input
+  device picked in **Option > Audio**. **TUNE** starts the tuner. **MIC SET** opens a panel with the
   rig's mic gain, the LAN TX level (100-400 %, as in Connect Set) and a 1 kHz **TEST
   TONE** in place of the microphone. In TX the S/Po row shows Po, and ALC, COMP and
   SWR light up. Safeguards from libx6100_app: no PTT without a microphone or while
@@ -96,16 +98,20 @@ build/release/wfba2 --connect --scope both
   speed. **Voice** (toolbar): plays the rig's voice TX memories T1-T8, **STOP** stops.
 - **Set Mode** (toolbar): the rig's level settings, NR, NB and APF level, DIGI-SEL
   shift and filter shape for the selected receiver, COMP level, MONI gain, VOX and
-  anti-VOX gain for the rig.
+  anti-VOX gain for the rig, and the tone and TSQL frequencies (the CTCSS tones).
 - **Memory** (toolbar): the rig's memory channels in a table (read when it opens, or
   **READ ALL**); pick a row for **RECALL** (to the VFO), **WRITE** (the selected
   receiver's VFO into it) or **CLEAR**. In the MEMORY panel of the main window **MEMO**
   down / up step through the channels, **MW** writes and **M-CLR** clears the one shown.
 - **Exit**, closing the main window or Ctrl-C disconnect cleanly first. The window
   positions and the scope windows that were open come back at the next start.
+- **Menus**: File (Connect / Disconnect, Connect Set, Exit), View (the scope windows
+  and panels, ticked while open), Option (**Audio**: the RX output and the microphone
+  from the SDL devices there are, applied at the next connect, a device that is gone
+  falls back to the default; MIC SET), Help (About: the wfba2 and libx6100_app commits).
 
 Settings: `~/.config/wfba2/connections.conf` (mode 0600, it holds passwords) and
-`wfba2.conf` (keyer memories, window positions) there, or
+`wfba2.conf` (keyer memories, window positions, scope look, audio devices) there, or
 `$WFBA2_CONFIG_DIR`. Rig files: `$WFBA2_RIG_DIR`, else `../share/wfba2/rigs` next to the
 program, else the submodule's `rigs/` in the source tree.
 

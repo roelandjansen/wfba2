@@ -46,6 +46,7 @@ int main(void)
 	// Round trip, mode 0600
 	//
 	snprintf(p.keyer[2], sizeof(p.keyer[2]), "%s", "TU 73 = GL");
+	snprintf(p.audio_out, sizeof(p.audio_out), "%s", "USB Audio CODEC Analog Stereo");
 	p.win[PREFS_WIN_MAIN] = (struct prefs_win){ true, 40, 30, false };
 	p.win[PREFS_WIN_SCOPE_SUB] = (struct prefs_win){ true, 1150, 470, true };
 	CHECK(prefs_save(&p, path) == 0);
@@ -54,6 +55,8 @@ int main(void)
 	CHECK(prefs_load(&q, path) == 0);
 	CHECK(strcmp(q.keyer[2], "TU 73 = GL") == 0);
 	CHECK(strcmp(q.keyer[0], "CQ CQ CQ DE") == 0);
+	CHECK(strcmp(q.audio_out, "USB Audio CODEC Analog Stereo") == 0);
+	CHECK(q.audio_in[0] == '\0');
 	CHECK(q.win[PREFS_WIN_MAIN].valid && q.win[PREFS_WIN_MAIN].x == 40 && q.win[PREFS_WIN_MAIN].y == 30);
 	CHECK(q.win[PREFS_WIN_SCOPE_SUB].valid && q.win[PREFS_WIN_SCOPE_SUB].open);
 	CHECK(q.win[PREFS_WIN_SCOPE_SUB].x == 1150 && q.win[PREFS_WIN_SCOPE_SUB].y == 470);

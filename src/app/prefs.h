@@ -12,6 +12,7 @@
 
 #define PREFS_KEYER_N		8
 #define PREFS_KEYER_LEN		71	/* 70 characters */
+#define PREFS_AUDIO_LEN		128	/* an SDL device name, as AUDIO_SDL_NAME_MAX */
 
 enum prefs_window {
 	PREFS_WIN_MAIN,
@@ -87,6 +88,12 @@ struct prefs {
 	// Scope windows
 	//
 	struct prefs_scope scope;
+
+	//
+	// Audio devices (Option > Audio): SDL names, "" the default
+	//
+	char audio_out[PREFS_AUDIO_LEN];	/* RX audio */
+	char audio_in[PREFS_AUDIO_LEN];		/* TX audio, the microphone */
 };
 
 //

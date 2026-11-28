@@ -28,6 +28,8 @@
 #include "app/paths.h"
 #include "app/prefs.h"
 #include "app/scale.h"
+#include "ui/ui_about.h"
+#include "ui/ui_audio.h"
 #include "ui/ui_connect.h"
 #include "ui/ui_main.h"
 #include "ui/ui_panels.h"
@@ -341,6 +343,7 @@ static void poll_timer(lv_timer_t *t)
 	ui_main_update(&v);
 	ui_scope_update(&v);
 	ui_panels_update(&v);
+	ui_audio_update();
 	ui_scope_set_update(&v);
 }
 
@@ -479,6 +482,9 @@ int main(int argc, char *argv[])
 	G.screen = lv_screen_active();
 	ui_main_create(G.screen, &C_MAIN_EVENTS);
 	ui_panels_create(G.screen, &G.prefs, prefs_store);
+	ui_audio_create(G.screen, &G.prefs, prefs_store);
+	ui_about_create(G.screen);
+	link_set_audio_devices(G.prefs.audio_out, G.prefs.audio_in);
 	ui_scope_settings(&G.prefs.scope, ui_scope_set_toggle);
 	ui_scope_set_init(&G.prefs.scope, prefs_store);
 	if (G.prefs.win[PREFS_WIN_MAIN].valid && main_window() != NULL)

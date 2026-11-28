@@ -35,6 +35,10 @@
 struct link {
 	struct session *s;
 	char label[CONN_LABEL_MAX];
+
+	// Option > Audio: the SDL device names the next connect opens, "" the default
+	char audio_out[AUDIO_SDL_NAME_MAX];
+	char audio_in[AUDIO_SDL_NAME_MAX];
 	bool audio;
 	bool capture;		/* TX audio from the capture device */
 	int tx_level;		/* LAN TX level, % */
@@ -184,6 +188,34 @@ static void reap_closer(void)
 }
 
 //
+// Audio devices (Option > Audio): kept for the next connect
+//
+
+static const char *device_text(bool capture)
+{
+	const char *name = audio_sdl_device_opened(capture);
+
+	return name[0] != '\0' ? name : capture ? "the default input" : "the default output";
+}
+
+void link_set_audio_devices(const char *out, const char *in)
+{
+	snprintf(G_LINK.audio_out, sizeof(G_LINK.audio_out), "%s", out != NULL ? out : "");
+	snprintf(G_LINK.audio_in, sizeof(G_LINK.audio_in), "%s", in != NULL ? in : "");
+}
+
+size_t link_audio_devices(bool capture, char names[][AUDIO_SDL_NAME_MAX], size_t max)
+{
+	return audio_sdl_list(capture, names, max);
+}
+
+const char *link_audio_opened(bool capture)
+{
+	if (capture ? !G_LINK.capture : !G_LINK.audio)
+		return NULL;
+	return audio_sdl_device_opened(capture);
+}
+//
 // Lifecycle
 //
 
@@ -217,6 +249,8 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 		c->label[0] != '\0' ? c->label : c->host);
 
 	if (audio) {
+		audio_sdl_set_device(false, G_LINK.audio_out);
+		audio_sdl_set_device(true, G_LINK.audio_in);
 		if (audio_sdl_open(C_DEV_RATE, &dev_rate) != 0) {
 			log_msg("no audio output device: connecting without RX audio");
 			dev_rate = 0;
@@ -226,6 +260,11 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 			cap_rate = 0;
 		}
 	}
+
+	if (dev_rate != 0)
+		log_msg("RX audio on %s", device_text(false));
+	if (cap_rate != 0)
+		log_msg("TX audio from %s", device_text(true));
 
 	link_profile(c, rig_dir, dev_rate, cap_rate, &p);
 	log_msg("connect %s (%s:%u as %s, rig files %s, RX audio %s, TX audio %s)", G_LINK.label, p.host,

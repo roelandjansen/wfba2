@@ -60,6 +60,7 @@ wfba2/
 | 6 | Extras | Memory, Voice, CW Keyer, Set Mode dialogs; saved profiles; window positions. **Done**: CW Keyer (M1-M8 kept in the settings, SEND, STOP, key speed), Voice (T1-T8, STOP), Set Mode (the level settings), Memory (the channels, RECALL / WRITE / CLEAR, MEMO / MW / M-CLR in the main window), window positions with the open scope windows; saved connections from phase 1 (core additions 16 to 19). Still drawn disabled: MP-W / MP-R (no memo pad in the core), GENE, SET, TONE, VSC, GROUP; checked against fakerig only. |
 | 7 | Scope look and SET | The scope windows as RS-BA1: colours (pink fill, yellow line, teal max hold; RS-BA1's palette for the waterfall), the header (ATT, M / S / T, speed arrows), edges as offsets in CENTER and frequencies on the axis, REF as "± 0.0 dB"; the Spectrum Scope Setting dialog (SET): General (scope during TX, max hold OFF / 10 s / ON, CENTER type display, marker position, waveform type, the three colours and Default Colors, waterfall speed, peak colour level, marker auto-hide) and Fixed Edges (four edge pairs per band range, edited); core C15, C16. **Done**: as listed in GAPS.md (core additions 20, 21); colours step through ten presets (no colour picker); checked against fakerig only. |
 | 8 | Leftover keys | The keys still drawn disabled, where the rig has a command: TONE, GENE, the left column's SET; core C18, C19. **Done**: TONE (OFF / TONE / TSQL of the selected receiver in FM), the tone and TSQL frequencies in Set Mode, GENE, SET opens Set Mode (core additions 22, 23). Left disabled, no command for them: MP-W / MP-R, VSC, GROUP down / up (one group); checked against fakerig only. |
+| 9 | Menus and audio devices | The menu bar works: File, View, Option, Help; the RX output and microphone can be picked (core C20). **Done**: File (Connect / Disconnect, Connect Set, Exit), View (scope windows and panels, ticked while open), Option (Audio: devices by name, kept in wfba2.conf, applied at the next connect, the default when a device is gone; MIC SET), Help (About with the wfba2 and libx6100_app commits); core addition 24; the device lists checked on SDL's dummy driver only. |
 
 Core work from GAPS.md is done upstream in `libx6100_app` before the phase that needs it.
 
@@ -67,4 +68,5 @@ Core work from GAPS.md is done upstream in `libx6100_app` before the phase that 
 
 - wfba2: unit tests for the glue (control to command mapping, profile file), `make test`.
 - libx6100_app: every core change comes with tests in its `tests/`, `make TARGET=native test`.
-- By hand against a real IC-7610 on LAN (by the user): connect, RX, scopes, controls, TX.
+- By hand against a real radio on LAN (by the user): connect, RX, scopes, controls, TX.
+  Done on an IC-7851 after phase 8.

@@ -13,7 +13,7 @@ C_WFBA2_FLAGS := $(C_STD_FLAGS) $(C_WARN_FLAGS) $(C_OPT_FLAGS) $(C_SAN_FLAGS) -M
 	-Isrc -Itools -I$(APP)
 
 # UI code also sees LVGL and SDL (as system headers: their warnings are not ours)
-C_WFBA2_UI_FLAGS := -DLV_CONF_INCLUDE_SIMPLE -Isrc/ui -isystem $(APP)/third_party/lvgl $(C_SDL_CFLAGS)
+C_WFBA2_UI_FLAGS := -DLV_CONF_INCLUDE_SIMPLE -Isrc/ui -I$(BUILD)/gen -isystem $(APP)/third_party/lvgl $(C_SDL_CFLAGS)
 
 $(OBJDIR)/src/app/%.o: src/app/%.c
 	@mkdir -p -- $(dir $@)
@@ -27,6 +27,25 @@ $(OBJDIR)/src/main.o: src/main.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_WFBA2_FLAGS) $(C_WFBA2_UI_FLAGS) -c -o $@ $<
 
+
+#
+# Help > About: the wfba2 and libx6100_app commits, in a header rewritten only when
+# they change (so a commit rebuilds the one file that shows them)
+#
+
+C_VERSION_H := $(BUILD)/gen/version.h
+
+.PHONY: FORCE
+FORCE:
+
+$(C_VERSION_H): FORCE
+	@mkdir -p -- $(dir $@)
+	@printf '#define WFBA2_VERSION "%s"\n#define WFBA2_CORE_VERSION "%s"\n' \
+		"$$(git describe --always --dirty 2>/dev/null || printf 'unknown')" \
+		"$$(git -C $(APP) describe --always --dirty 2>/dev/null || printf 'unknown')" > $@.tmp
+	@if cmp -s -- $@.tmp $@; then rm -f -- $@.tmp; else mv -f -- $@.tmp $@; fi
+
+$(OBJDIR)/src/ui/ui_about.o: $(C_VERSION_H)
 OBJS := $(call objs,$(SRC_WFBA2) $(SRC_APP) $(SRC_APP_AUDIO) $(SRC_LVGL))
 DEPS := $(OBJS:.o=.d)
 

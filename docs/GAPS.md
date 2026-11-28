@@ -108,7 +108,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | Averaging | none | missing | done in wfba2 |
 | ON | Scope On/Off | yes (additions 10, 12) | done |
 | Speed | Scope Speed | yes | done |
-| ATT, SET | as the main window; scope menu | | later |
+| ATT, SET | as the main window; scope menu | | done (phase 7) |
 
 ## Scope window look and its SET dialog (phase 7)
 
@@ -166,6 +166,7 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C17 | Scope Center Type read at start-up (it showed unknown until set) | 7 | done, `8ae31f8` (addition 21) |
 | C18 | Repeater Tone, Repeater TSQL and Tone Frequency per receiver (decoded, settable, read at start-up) | 8 | done, `c21229f` (addition 22) |
 | C19 | TSQL Frequency per receiver | 8 | done, `609b5de` (addition 23) |
+| C20 | SDL playback and capture devices by name, listed, with a fall-back to the default (native target) | 9 | done, `062502c` (addition 24) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`

@@ -124,6 +124,12 @@ int prefs_load(struct prefs *p, const char *path)
 				snprintf(p->keyer[i], sizeof(p->keyer[i]), "%.*s", PREFS_KEYER_LEN - 1, eq + 1);
 			continue;
 		}
+		if (strcmp(line, "audio_out") == 0 || strcmp(line, "audio_in") == 0) {
+			char *dst = line[6] == 'o' ? p->audio_out : p->audio_in;
+
+			snprintf(dst, PREFS_AUDIO_LEN, "%.*s", PREFS_AUDIO_LEN - 1, eq + 1);
+			continue;
+		}
 		if (parse_scope(&p->scope, line, eq + 1))
 			continue;
 		for (int w = 0; w < PREFS_WIN_COUNT; w++) {
@@ -170,6 +176,8 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "scope_wf_speed=%d\n", (int)p->scope.wf_speed);
 	fprintf(f, "scope_wf_peak=%d\n", p->scope.wf_peak_grid);
 	fprintf(f, "scope_wf_marker_autohide=%d\n", p->scope.wf_marker_autohide ? 1 : 0);
+	fprintf(f, "audio_out=%s\n", p->audio_out);
+	fprintf(f, "audio_in=%s\n", p->audio_in);
 	for (int w = 0; w < PREFS_WIN_COUNT; w++) {
 		if (!p->win[w].valid)
 			continue;

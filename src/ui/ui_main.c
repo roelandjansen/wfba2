@@ -21,10 +21,14 @@
 
 #include "app/controls.h"
 #include "app/scale.h"
+#include "ui/ui_about.h"
+#include "ui/ui_audio.h"
+#include "ui/ui_panels.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
 
 #define C_MENU_H	20
+#define C_MENU_COUNT	4		/* File, View, Option, Help */
 #define C_TOOLBAR_Y	20
 #define C_TOOLBAR_H	70
 #define C_BODY_Y	90
@@ -83,6 +87,12 @@ struct ui_main {
 	//
 	lv_obj_t *tool_connect_tile;
 	lv_obj_t *tool_scope_tile[2];
+	bool scope_open[2];		/* the scope windows, for View */
+
+	// Menu bar: the titles, the open menu (-1 none) and the click catcher under it
+	lv_obj_t *menu_title[C_MENU_COUNT];
+	lv_obj_t *menu_catcher;
+	int menu_open;
 	lv_obj_t *tool_connect_text;
 
 	//
@@ -556,21 +566,173 @@ bool ui_main_wheel(int32_t x, int32_t y, int dy)
 }
 
 //
-// Menu bar (File / View / Option / Help); only File > Exit works for now
+// Menu bar (File / View / Option / Help): a click on a title drops its menu under it;
+// a click on an item runs it, anywhere else (below the bar) closes the menu. View
+// ticks the windows and panels that are open
 //
+
+#define C_MENU_ITEM_H	24
+#define C_MENU_W	230
+
+struct menu_item {
+	const char *text;
+	const char *text_alt;		/* shown when alt() is true */
+	bool (*alt)(void);
+	bool (*checked)(void);		/* NULL: no tick */
+	void (*act)(void);
+};
+
+static void ev_connect(void) { if (G_UI.ev->connect_toggle != NULL) G_UI.ev->connect_toggle(); }
+static void ev_connect_set(void) { if (G_UI.ev->connect_set != NULL) G_UI.ev->connect_set(); }
+static void ev_quit(void) { if (G_UI.ev->quit != NULL) G_UI.ev->quit(); }
+static void ev_scope_main(void) { if (G_UI.ev->scope_toggle != NULL) G_UI.ev->scope_toggle(0); }
+static void ev_scope_sub(void) { if (G_UI.ev->scope_toggle != NULL) G_UI.ev->scope_toggle(1); }
+static void ev_memory(void) { if (G_UI.ev->memory_toggle != NULL) G_UI.ev->memory_toggle(); }
+static void ev_voice(void) { if (G_UI.ev->voice_toggle != NULL) G_UI.ev->voice_toggle(); }
+static void ev_keyer(void) { if (G_UI.ev->keyer_toggle != NULL) G_UI.ev->keyer_toggle(); }
+static void ev_setmode(void) { if (G_UI.ev->setmode_toggle != NULL) G_UI.ev->setmode_toggle(); }
+static void ev_mic_set(void) { on_mic_set(NULL); }
+static bool is_connected(void) { return G_UI.connected; }
+static bool scope_main_open(void) { return G_UI.scope_open[0]; }
+static bool scope_sub_open(void) { return G_UI.scope_open[1]; }
+static bool mic_set_open(void) { return !lv_obj_has_flag(G_UI.mic_panel, LV_OBJ_FLAG_HIDDEN); }
+
+static const struct menu_item C_MENU_FILE[] = {
+	{ "Connect", "Disconnect", is_connected, NULL, ev_connect },
+	{ "Connect Set...", NULL, NULL, NULL, ev_connect_set },
+	{ "Exit", NULL, NULL, NULL, ev_quit },
+};
+
+static const struct menu_item C_MENU_VIEW[] = {
+	{ "Spectrum Scope (MAIN)", NULL, NULL, scope_main_open, ev_scope_main },
+	{ "Spectrum Scope (SUB)", NULL, NULL, scope_sub_open, ev_scope_sub },
+	{ "Memory", NULL, NULL, ui_panels_memory_open, ev_memory },
+	{ "Voice", NULL, NULL, ui_panels_voice_open, ev_voice },
+	{ "CW Keyer", NULL, NULL, ui_panels_keyer_open, ev_keyer },
+	{ "Set Mode", NULL, NULL, ui_panels_setmode_open, ev_setmode },
+};
+
+static const struct menu_item C_MENU_OPTION[] = {
+	{ "Audio...", NULL, NULL, NULL, ui_audio_toggle },
+	{ "MIC SET", NULL, NULL, mic_set_open, ev_mic_set },
+};
+
+static const struct menu_item C_MENU_HELP[] = {
+	{ "About wfba2", NULL, NULL, NULL, ui_about_toggle },
+};
+
+static const struct {
+	const char *title;
+	const struct menu_item *items;
+	size_t n;
+} C_MENUS[C_MENU_COUNT] = {
+	{ "File", C_MENU_FILE, sizeof(C_MENU_FILE) / sizeof(C_MENU_FILE[0]) },
+	{ "View", C_MENU_VIEW, sizeof(C_MENU_VIEW) / sizeof(C_MENU_VIEW[0]) },
+	{ "Option", C_MENU_OPTION, sizeof(C_MENU_OPTION) / sizeof(C_MENU_OPTION[0]) },
+	{ "Help", C_MENU_HELP, sizeof(C_MENU_HELP) / sizeof(C_MENU_HELP[0]) },
+};
+
+static void menu_close(void)
+{
+	if (G_UI.menu_open < 0)
+		return;
+	lv_obj_set_style_bg_opa(G_UI.menu_title[G_UI.menu_open], LV_OPA_TRANSP, 0);
+	lv_obj_clean(G_UI.menu_catcher);
+	lv_obj_add_flag(G_UI.menu_catcher, LV_OBJ_FLAG_HIDDEN);
+	G_UI.menu_open = -1;
+}
+
+static void on_menu_item(lv_event_t *e)
+{
+	const uintptr_t k = (uintptr_t)lv_event_get_user_data(e);
+	const struct menu_item *it;
+
+	if (G_UI.menu_open < 0)
+		return;
+	if (k >= C_MENUS[G_UI.menu_open].n) {
+		menu_close();
+		return;
+	}
+	it = &C_MENUS[G_UI.menu_open].items[k];
+	menu_close();	/* first: the action may open a panel on top */
+	if (G_UI.ev != NULL && it->act != NULL)
+		it->act();
+}
+
+static void on_menu_outside(lv_event_t *e)
+{
+	if (lv_event_get_target(e) == G_UI.menu_catcher)
+		menu_close();
+}
+
+static void menu_open(int m)
+{
+	const int32_t x = lv_obj_get_x(G_UI.menu_title[m]);
+	lv_obj_t *box;
+
+	menu_close();
+	G_UI.menu_open = m;
+	lv_obj_set_style_bg_color(G_UI.menu_title[m], lv_color_hex(0xcce4f7), 0);
+	lv_obj_set_style_bg_opa(G_UI.menu_title[m], LV_OPA_COVER, 0);
+	box = ui_box(G_UI.menu_catcher, x, 0, C_MENU_W, (int32_t)C_MENUS[m].n * C_MENU_ITEM_H + 6, 0xf8f8f8);
+	lv_obj_set_style_border_width(box, 1, 0);
+	lv_obj_set_style_border_color(box, lv_color_hex(0x9a9a9a), 0);
+	for (size_t i = 0; i < C_MENUS[m].n; i++) {
+		const struct menu_item *it = &C_MENUS[m].items[i];
+		lv_obj_t *row = ui_box(box, 2, 2 + (int32_t)i * C_MENU_ITEM_H, C_MENU_W - 6, C_MENU_ITEM_H, 0xf8f8f8);
+		const char *text = it->alt != NULL && it->alt() ? it->text_alt : it->text;
+
+		lv_obj_set_style_bg_color(row, lv_color_hex(0xcce4f7), LV_STATE_PRESSED);
+		lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_add_event_cb(row, on_menu_item, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+		if (it->checked != NULL && it->checked())
+			ui_text(row, 6, 5, LV_SYMBOL_OK, UI_F_TEXT, UI_C_MENU_TEXT);
+		ui_text(row, 26, 5, text, UI_F_TEXT, UI_C_MENU_TEXT);
+	}
+	lv_obj_remove_flag(G_UI.menu_catcher, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_move_foreground(G_UI.menu_catcher);
+}
+
+static void on_menu_title(lv_event_t *e)
+{
+	const int m = (int)(intptr_t)lv_event_get_user_data(e);
+
+	if (G_UI.menu_open == m)
+		menu_close();
+	else
+		menu_open(m);
+}
 
 static void build_menu(lv_obj_t *scr)
 {
-	static const char *const C_ITEMS[] = { "File", "View", "Option", "Help" };
 	lv_obj_t *bar = ui_box(scr, 0, 0, UI_MAIN_W, C_MENU_H, UI_C_MENU_BG);
-	int32_t x = 6;
+	int32_t x = 2;
 
-	for (size_t i = 0; i < sizeof(C_ITEMS) / sizeof(C_ITEMS[0]); i++) {
-		lv_obj_t *t = ui_text(bar, x, 3, C_ITEMS[i], UI_F_TEXT, UI_C_MENU_TEXT);
+	G_UI.menu_open = -1;
+	for (int i = 0; i < C_MENU_COUNT; i++) {
+		lv_obj_t *t = ui_text(bar, x, 0, C_MENUS[i].title, UI_F_TEXT, UI_C_MENU_TEXT);
 
+		lv_obj_set_height(t, C_MENU_H);
+		lv_obj_set_style_pad_hor(t, 6, 0);
+		lv_obj_set_style_pad_top(t, 3, 0);
 		lv_obj_add_flag(t, LV_OBJ_FLAG_CLICKABLE);
-		x += (int32_t)strlen(C_ITEMS[i]) * 8 + 18;
+		lv_obj_add_event_cb(t, on_menu_title, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+		G_UI.menu_title[i] = t;
+		x += (int32_t)strlen(C_MENUS[i].title) * 8 + 18;
 	}
+}
+
+// Below the bar, over everything else: catches the click that closes a menu
+static void build_menu_catcher(lv_obj_t *scr)
+{
+	G_UI.menu_catcher = lv_obj_create(scr);
+	lv_obj_remove_style_all(G_UI.menu_catcher);
+	lv_obj_set_pos(G_UI.menu_catcher, 0, C_MENU_H);
+	lv_obj_set_size(G_UI.menu_catcher, UI_MAIN_W, UI_MAIN_H - C_MENU_H);
+	lv_obj_add_flag(G_UI.menu_catcher, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_remove_flag(G_UI.menu_catcher, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_add_event_cb(G_UI.menu_catcher, on_menu_outside, LV_EVENT_CLICKED, NULL);
+	lv_obj_add_flag(G_UI.menu_catcher, LV_OBJ_FLAG_HIDDEN);
 }
 
 //
@@ -1006,6 +1168,7 @@ void ui_main_create(lv_obj_t *scr, const struct ui_main_events *ev)
 
 		G_UI.status = ui_text(bar, 8, 3, "Disconnected", UI_F_TEXT, UI_C_STATUS_TEXT);
 	}
+	build_menu_catcher(scr);
 	ui_main_update(NULL);
 }
 
@@ -1310,6 +1473,7 @@ void ui_main_set_scope_open(int main_sub, bool open)
 
 	if (main_sub < 0 || main_sub > 1 || G_UI.tool_scope_tile[main_sub] == NULL)
 		return;
+	G_UI.scope_open[main_sub] = open;
 	tile = G_UI.tool_scope_tile[main_sub];
 	lv_obj_set_style_bg_color(tile, lv_color_hex(open ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
 	lv_obj_set_style_bg_grad_color(tile, lv_color_hex(open ? 0x0c3a78 : UI_C_TOOL_TILE2), 0);
