@@ -47,3 +47,4 @@ void ui_tag_set(lv_obj_t *tag, const char *text, enum ui_tag_style st);
 
 lv_obj_t *ui_slider(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t value);
 lv_obj_t *ui_dial(lv_obj_t *parent, int32_t x, int32_t y, int32_t d);
+void ui_dial_set_angle(lv_obj_t *dial, int32_t deg);

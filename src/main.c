@@ -24,10 +24,12 @@
 #include "app/link.h"
 #include "app/log.h"
 #include "app/paths.h"
+#include "app/scale.h"
 #include "ui/ui_connect.h"
 #include "ui/ui_main.h"
 
-#define C_POLL_MS	100
+#define C_POLL_MS	50
+#define C_WHEEL_QUEUE	32
 
 struct prog {
 	struct conn_store conns;
@@ -36,6 +38,12 @@ struct prog {
 	lv_obj_t *screen;
 	lv_display_t *display;
 	volatile sig_atomic_t quit;
+
+	//
+	// Mouse wheel events, from the SDL event filter to the main loop
+	//
+	struct { int32_t x; int32_t y; int dy; } wheel[C_WHEEL_QUEUE];
+	size_t n_wheel;
 };
 
 static struct prog G;
@@ -52,7 +60,32 @@ static int SDLCALL event_filter(void *user, SDL_Event *ev)
 		G.quit = 1;
 		return 0;
 	}
+
+	//
+	// The mouse wheel tunes where the pointer is (dials, the LCD halves): taken here
+	// and handled in the main loop, not given to LVGL
+	//
+	if (ev->type == SDL_MOUSEWHEEL) {
+		const int dy = ev->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -ev->wheel.y : ev->wheel.y;
+
+		if (dy != 0 && G.n_wheel < C_WHEEL_QUEUE) {
+			G.wheel[G.n_wheel].x = ev->wheel.mouseX;
+			G.wheel[G.n_wheel].y = ev->wheel.mouseY;
+			G.wheel[G.n_wheel].dy = dy;
+			G.n_wheel++;
+		}
+		return 0;
+	}
 	return 1;
+}
+
+static void handle_wheel(void)
+{
+	for (size_t i = 0; i < G.n_wheel; i++) {
+		if (!ui_connect_is_open())
+			ui_main_wheel(G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
+	}
+	G.n_wheel = 0;
 }
 
 static void on_signal(int sig)
@@ -76,8 +109,31 @@ static void do_connect(const struct conn *c)
 		log_msg("no rig files directory found");
 		return;
 	}
-	if (link_open(c, G.rig_dir) != 0)
+	if (link_open(c, G.rig_dir, true) != 0)
 		ui_main_set_status("Could not start the connection");
+}
+
+static void on_tune(int main_sub, int steps)
+{
+	link_tune(main_sub, steps);	/* refused (locked, not connected): nothing happens */
+}
+
+static void on_step_next(void)
+{
+	link_set_step(scale_next_step(link_get_step()));
+}
+
+// 1Hz: 1 Hz steps while on; the step before comes back when off
+static void on_one_hz(bool on)
+{
+	static uint32_t G_SAVED_STEP = 100;
+
+	if (on) {
+		G_SAVED_STEP = link_get_step();
+		link_set_step(1);
+	} else {
+		link_set_step(G_SAVED_STEP);
+	}
 }
 
 static void on_connect_set(void);
@@ -110,7 +166,9 @@ static void on_quit(void)
 	G.quit = 1;
 }
 
-static const struct ui_main_events C_MAIN_EVENTS = { on_connect_toggle, on_connect_set, on_quit };
+static const struct ui_main_events C_MAIN_EVENTS = {
+	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz
+};
 
 //
 // Poll the connection a few times a second
@@ -274,6 +332,8 @@ int main(int argc, char *argv[])
 	while (!G.quit) {
 		uint32_t wait = lv_timer_handler();
 
+		handle_wheel();
+
 		SDL_Delay(wait > 10 ? 10 : (wait == 0 ? 1 : wait));
 	}
 
@@ -281,6 +341,7 @@ int main(int argc, char *argv[])
 	// Leave the radio cleanly: PTT off and disconnect go out before the window closes
 	//
 	link_close();
+	link_wait();
 	log_msg("exit");
 	return EXIT_SUCCESS;
 }

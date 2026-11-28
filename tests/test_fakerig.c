@@ -133,6 +133,18 @@ static bool p_rig_main_freq(const struct fakerig_stats *st, const void *arg)
 	return st->freq_hz[0] == *(const uint64_t *)arg;
 }
 
+static bool p_rig_sub_freq(const struct fakerig_stats *st, const void *arg)
+{
+	return st->freq_hz[1] == *(const uint64_t *)arg;
+}
+
+static bool p_sub_freq(const struct link_view *v, const void *arg)
+{
+	const int i = link_rx_index(&v->radio, 1);
+
+	return v->radio.rx[i].freq_valid[0] && v->radio.rx[i].freq_hz[0] == *(const uint64_t *)arg;
+}
+
 static bool p_rig_sub_selected(const struct fakerig_stats *st, const void *arg)
 {
 	(void)arg;
@@ -208,7 +220,7 @@ static void test_session(void)
 	}
 	CHECK(strcmp(fakerig_model(r.f), "IC-785x") == 0);
 	c = rig_conn(&r, "any", "thing");
-	CHECK(link_open(&c, C_RIG_DIR) == 0);
+	CHECK(link_open(&c, C_RIG_DIR, true) == 0);
 
 	//
 	// Connected, rig identified, both receivers read
@@ -280,9 +292,44 @@ static void test_session(void)
 	CHECK(st.civ_unknown == 0);
 
 	//
+	// RX audio arrives and is decoded (SDL dummy output)
+	//
+	{
+		struct session_info info;
+
+		session_get_info(link_session(), &info);
+		CHECK(info.audio_packets > 0);
+		CHECK(info.audio_decode_errors == 0);
+	}
+
+	//
+	// SUB tuned by steps (100 Hz) and set directly while MAIN is selected
+	// (libx6100_app addition 9); MAIN does not move
+	//
+	CHECK(link_get_step() == 100);
+	CHECK(link_tune(1, 5) == 0);
+	want = 7074500;
+	CHECK(wait_rig(&r, p_rig_sub_freq, &want, 5.0, &st));
+	CHECK(st.freq_hz[0] == 14100000);
+	want = 7080000;
+	CHECK(link_set_freq(1, want) == 0);
+	CHECK(wait_rig(&r, p_rig_sub_freq, &want, 5.0, &st));
+	CHECK(wait_view(p_sub_freq, &want, 5.0, &v));
+
+	//
+	// MAIN tuned with a 1 kHz step
+	//
+	link_set_step(1000);
+	CHECK(link_tune(0, -2) == 0);
+	want = 14098000;
+	CHECK(wait_rig(&r, p_rig_main_freq, &want, 5.0, &st));
+	link_set_step(100);
+
+	//
 	// Disconnect: the rig sees the client go
 	//
 	link_close();
+	link_wait();
 	sleep_ms(100);
 	fakerig_get_stats(r.f, &st);
 	CHECK(!st.client);
@@ -305,10 +352,11 @@ static void test_refused(void)
 		return;
 	}
 	c = rig_conn(&r, "user", "wrong");
-	CHECK(link_open(&c, C_RIG_DIR) == 0);
+	CHECK(link_open(&c, C_RIG_DIR, false) == 0);
 	CHECK(wait_view(p_ended, NULL, 10.0, &v));
 	CHECK(v.reason == SESSION_REASON_AUTH);
 	link_close();
+	link_wait();
 	fakerig_get_stats(r.f, &st);
 	CHECK(st.logins_refused >= 1 && st.logins == 0);
 	rig_stop(&r);
@@ -321,7 +369,7 @@ static void test_refused(void)
 		return;
 	}
 	c = rig_conn(&r, "user", "secret");
-	CHECK(link_open(&c, C_RIG_DIR) == 0);
+	CHECK(link_open(&c, C_RIG_DIR, false) == 0);
 	CHECK(wait_view(p_ready, NULL, 10.0, &v));
 	link_close();
 	rig_stop(&r);
@@ -329,6 +377,8 @@ static void test_refused(void)
 
 int main(void)
 {
+	// RX audio through SDL without a sound card
+	setenv("SDL_AUDIODRIVER", "dummy", 1);
 	test_session();
 	test_refused();
 

@@ -5,6 +5,8 @@
 
 #include "ui/ui_widgets.h"
 
+#include <math.h>
+
 #include "ui/ui_theme.h"
 
 //
@@ -192,5 +194,27 @@ lv_obj_t *ui_dial(lv_obj_t *parent, int32_t x, int32_t y, int32_t d)
 	lv_obj_set_style_border_width(dot, 1, 0);
 	lv_obj_set_style_border_color(dot, lv_color_hex(0x6a6a6a), 0);
 	lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_set_user_data(k, dot);
+
+	//
+	// Dragged round with the mouse: keep the press while the pointer leaves it
+	//
+	lv_obj_add_flag(k, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_PRESS_LOCK);
+	lv_obj_remove_flag(k, LV_OBJ_FLAG_SCROLL_CHAIN | LV_OBJ_FLAG_GESTURE_BUBBLE);
 	return k;
+}
+
+// The dimple at an angle (degrees clockwise from the top)
+void ui_dial_set_angle(lv_obj_t *dial, int32_t deg)
+{
+	lv_obj_t *dot = lv_obj_get_user_data(dial);
+	const int32_t d = lv_obj_get_width(dial);
+	const int32_t dd = d / 4;
+	const float r = (float)(d / 2 - d / 8 - dd / 2);
+	const float rad = (float)deg * 3.14159265f / 180.0f;
+
+	if (dot == NULL)
+		return;
+	lv_obj_set_pos(dot, (d - dd) / 2 + (int32_t)(r * sinf(rad)),
+		(d - dd) / 2 - (int32_t)(r * cosf(rad)));
 }

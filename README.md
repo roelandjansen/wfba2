@@ -38,7 +38,12 @@ build/release/wfba2 --connect 'IC-7610 shack'
 - **Connect Set** (toolbar): saved connections, up to 16, as the libx6100_app connect
   page. Pick one to fill the form; Save keeps the form under its name; Delete removes
   the picked one; Connect connects with the form.
-- **Connect** (toolbar): connects with the values last used, or disconnects.
+- **Connect** (toolbar): connects with the values last used, or disconnects. RX audio
+  plays on the default output device.
+- **Tuning**: the big dial tunes MAIN, the small dial lower right tunes SUB (drag them
+  round with the mouse); the mouse wheel over a dial, or over the MAIN or SUB half of
+  the display, tunes that receiver. **TS** steps through the tuning steps, **1Hz**
+  tunes in 1 Hz steps and shows the 1 Hz digit.
 - **Exit**, closing the window or Ctrl-C disconnect cleanly first.
 
 Settings: `~/.config/wfba2/connections.conf` (mode 0600, it holds passwords), or

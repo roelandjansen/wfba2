@@ -109,11 +109,12 @@ Core column:
 
 | # | Work | Needed for phase |
 |---|---|---|
-| C1 | Per-receiver values for Command29 rigs (as `agc_rx`): ATT, P.AMP, NB, NR, auto / manual notch, PBT inner / outer, filter width, RF gain, SQL, AF, AF mute, antenna, APF, TPF, DIGI-SEL, IP+ where the rig is per receiver | 4 |
+| C1 | Per-receiver values for Command29 rigs (as `agc_rx`): S meter (polled with the receiver byte for both receivers), ATT, P.AMP, NB, NR, auto / manual notch, PBT inner / outer, filter width, RF gain, SQL, AF, AF mute, antenna, APF, TPF, DIGI-SEL, IP+ where the rig is per receiver | 4 |
 | C2 | Decode into state: Antenna, IP+, DIGI-SEL (+ shift), Manual Notch (+ position), Notch Filter, APF (+ type), Twin Peak, XFC, RIT (freq, on, dTX), SSB TX Bandwidth, Compressor Level, AF Mute, Various Squelch, Memory Mode | 4 |
 | C3 | Dual scope: set Scope Single/Dual and Scope Data Output at connect; store VBW / RBW / On in `radio_scope_cfg` | 3 |
 | C4 | Memory Contents parser (rig file MemFormat), read / write channels and groups | 6 |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX, keyer memories, scope averaging; memo pad if the rig has it | 6 |
+| C7 | Set / tune the unselected receiver (RX Frequency with the receiver byte). Done: libx6100_app `02037dc` (addition 9), with a test | 2 |
 | C6 | Poll VFO Main/Sub Band (no rig file does; MAIN / SUB pressed on the rig went unnoticed and MAIN / SUB showed swapped). Found with fakerig. Done: libx6100_app `24e0a52` (master), with a test; submodule bumped | 2 |
 
 All of these keep libx6100_app's `native` and `android-arm64` targets building.

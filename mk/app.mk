@@ -66,3 +66,10 @@ $(OBJDIR)/$(APP)/third_party/lvgl/%.o: $(APP)/third_party/lvgl/%.c
 
 # The core with its codecs: what the wfba2 program and the tests link against
 SRC_APP := $(SRC_CORE) $(SRC_OPUS) $(SRC_ADPCM)
+
+# SDL2 RX / TX audio of the native target: wfba2 and its tests (not fakerig)
+SRC_APP_AUDIO := $(APP)/platform/native/audio_sdl.c
+
+$(OBJDIR)/$(APP)/platform/native/%.o: $(APP)/platform/native/%.c
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_CORE_FLAGS) $(C_SDL_CFLAGS) -c -o $@ $<

@@ -7,9 +7,12 @@
 #include "ui/ui_main.h"
 
 #include <inttypes.h>
+#include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "app/scale.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
 
@@ -57,6 +60,22 @@ struct ui_main {
 	lv_obj_t *rx_lamp;
 
 	//
+	// S meters (MAIN, SUB): tick rows, lit count shown
+	//
+	lv_obj_t *s_ticks[2][C_METER_TICKS];
+	int s_lit[2];
+
+	//
+	// Dials: MAIN (big), SUB (lower right); angle in degrees, drag in progress
+	//
+	lv_obj_t *dial[2];
+	int32_t dial_angle[2];
+	float drag_last[2];
+	float drag_acc[2];
+	bool one_hz;
+	lv_obj_t *btn_1hz;
+
+	//
 	// Status bar
 	//
 	lv_obj_t *status;
@@ -87,6 +106,117 @@ static void on_quit(lv_event_t *e)
 	(void)e;
 	if (G_UI.ev != NULL && G_UI.ev->quit != NULL)
 		G_UI.ev->quit();
+}
+
+//
+// Tuning: dials (drag), the mouse wheel, TS and 1Hz
+//
+
+#define C_DIAL_DEG_PER_STEP	12.0f	/* 30 steps a turn */
+
+static void tune(int main_sub, int steps)
+{
+	if (steps == 0)
+		return;
+	G_UI.dial_angle[main_sub] = (G_UI.dial_angle[main_sub] + steps * (int32_t)C_DIAL_DEG_PER_STEP) % 360;
+	ui_dial_set_angle(G_UI.dial[main_sub], G_UI.dial_angle[main_sub]);
+	if (G_UI.ev != NULL && G_UI.ev->tune != NULL)
+		G_UI.ev->tune(main_sub, steps);
+}
+
+// Angle of the pointer around the dial's centre, in degrees clockwise from the top
+static float pointer_angle(lv_obj_t *dial)
+{
+	lv_area_t a;
+	lv_point_t p;
+	float dx;
+	float dy;
+
+	lv_obj_get_coords(dial, &a);
+	lv_indev_get_point(lv_indev_active(), &p);
+	dx = (float)p.x - (float)(a.x1 + a.x2) / 2.0f;
+	dy = (float)p.y - (float)(a.y1 + a.y2) / 2.0f;
+	return atan2f(dx, -dy) * 180.0f / 3.14159265f;
+}
+
+static void on_dial(lv_event_t *e)
+{
+	const int main_sub = (int)(intptr_t)lv_event_get_user_data(e);
+	lv_obj_t *dial = lv_event_get_target(e);
+	const lv_event_code_t code = lv_event_get_code(e);
+	float now;
+	float d;
+	int steps;
+
+	if (code == LV_EVENT_PRESSED) {
+		G_UI.drag_last[main_sub] = pointer_angle(dial);
+		G_UI.drag_acc[main_sub] = 0.0f;
+		return;
+	}
+	if (code != LV_EVENT_PRESSING)
+		return;
+
+	now = pointer_angle(dial);
+	d = now - G_UI.drag_last[main_sub];
+	if (d > 180.0f)
+		d -= 360.0f;
+	if (d < -180.0f)
+		d += 360.0f;
+	G_UI.drag_last[main_sub] = now;
+	G_UI.drag_acc[main_sub] += d;
+	steps = (int)(G_UI.drag_acc[main_sub] / C_DIAL_DEG_PER_STEP);
+	if (steps != 0) {
+		G_UI.drag_acc[main_sub] -= (float)steps * C_DIAL_DEG_PER_STEP;
+		tune(main_sub, steps);
+	}
+}
+
+static void on_ts(lv_event_t *e)
+{
+	(void)e;
+	if (G_UI.ev != NULL && G_UI.ev->step_next != NULL)
+		G_UI.ev->step_next();
+}
+
+static void on_1hz(lv_event_t *e)
+{
+	(void)e;
+	G_UI.one_hz = !G_UI.one_hz;
+	ui_button_set_led(G_UI.btn_1hz, G_UI.one_hz);
+	if (G_UI.ev != NULL && G_UI.ev->one_hz != NULL)
+		G_UI.ev->one_hz(G_UI.one_hz);
+}
+
+static bool inside(lv_obj_t *o, int32_t x, int32_t y)
+{
+	lv_area_t a;
+
+	if (o == NULL)
+		return false;
+	lv_obj_get_coords(o, &a);
+	return x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2;
+}
+
+bool ui_main_wheel(int32_t x, int32_t y, int dy)
+{
+	lv_area_t lcd;
+
+	//
+	// Over a dial: that receiver. Over the LCD: the half the pointer is in (the
+	// frequency, tags and meter of MAIN or SUB)
+	//
+	for (int rx = 0; rx < 2; rx++) {
+		if (inside(G_UI.dial[rx], x, y)) {
+			tune(rx, dy);
+			return true;
+		}
+	}
+	if (inside(G_UI.lcd, x, y)) {
+		lv_obj_get_coords(G_UI.lcd, &lcd);
+		tune(x - lcd.x1 < C_SUB_X ? 0 : 1, dy);
+		return true;
+	}
+	return false;
 }
 
 //
@@ -188,14 +318,37 @@ static void build_left(lv_obj_t *body)
 // LCD: meters (tick rows with a scale)
 //
 
-static void meter_row(lv_obj_t *lcd, int32_t x, int32_t y, int32_t w)
+// A row of ticks; their objects go into out (if given) so they can be lit
+static void meter_row(lv_obj_t *lcd, int32_t x, int32_t y, int32_t w, lv_obj_t **out)
 {
 	const int32_t step = w / C_METER_TICKS;
 
 	for (int32_t i = 0; i < C_METER_TICKS; i++) {
 		const int32_t h = (i % 5 == 0) ? 9 : 6;
+		lv_obj_t *t = ui_box(lcd, x + i * step, y + 9 - h, step > 2 ? step - 1 : 1, h, UI_C_LCD_DIM);
 
-		ui_box(lcd, x + i * step, y + 9 - h, step > 2 ? step - 1 : 1, h, UI_C_LCD_DIM);
+		if (out != NULL)
+			out[i] = t;
+	}
+}
+
+// The S scale over a 240 px row at x: S1, 3, 5, 7, 9 and +20, +40, +60 dB where they read
+static void s_scale(lv_obj_t *lcd, int32_t x, int32_t y, bool dim)
+{
+	static const struct {
+		const char *text;
+		int s;
+		int db;
+	} C_MARKS[] = {
+		{ "1", 1, 0 }, { "3", 3, 0 }, { "5", 5, 0 }, { "7", 7, 0 }, { "9", 9, 0 },
+		{ "+20", 9, 20 }, { "+40", 9, 40 }, { "+60dB", 9, 60 },
+	};
+
+	for (size_t i = 0; i < sizeof(C_MARKS) / sizeof(C_MARKS[0]); i++) {
+		const int32_t at = x + scale_s_pos(scale_s_raw(C_MARKS[i].s, C_MARKS[i].db), 240);
+		const uint32_t c = dim ? UI_C_LCD_DIM : (C_MARKS[i].db > 0 ? UI_C_LCD_SCALE_HOT : UI_C_LCD_SCALE);
+
+		ui_text(lcd, at - (C_MARKS[i].db > 0 ? 8 : 2), y, C_MARKS[i].text, UI_F_SMALL, c);
 	}
 }
 
@@ -204,27 +357,36 @@ static void build_meters(lv_obj_t *lcd)
 	//
 	// MAIN: S / Po, then ALC, COMP, SWR
 	//
-	ui_text(lcd, 48, 268, "1     3     5     7     9", UI_F_SMALL, UI_C_LCD_SCALE);
-	ui_text(lcd, 196, 268, "+20   +40   +60dB", UI_F_SMALL, UI_C_LCD_SCALE_HOT);
+	s_scale(lcd, 48, 268, false);
 	ui_text(lcd, 12, 285, "S/Po", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 284, 240);
+	meter_row(lcd, 48, 284, 240, G_UI.s_ticks[0]);
 	ui_text(lcd, 48, 296, "0      10      25      50      100%", UI_F_SMALL, UI_C_LCD_SCALE);
 	ui_text(lcd, 12, 309, "ALC", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 309, 120);
+	meter_row(lcd, 48, 309, 120, NULL);
 	ui_text(lcd, 12, 323, "COMP", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 323, 180);
+	meter_row(lcd, 48, 323, 180, NULL);
 	ui_text(lcd, 88, 332, "5      10      15      20", UI_F_SMALL, UI_C_LCD_SCALE);
 	ui_text(lcd, 12, 345, "SWR", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 345, 180);
+	meter_row(lcd, 48, 345, 180, NULL);
 	ui_text(lcd, 56, 354, "1.5    2    2.5    3", UI_F_SMALL, UI_C_LCD_SCALE);
 
 	//
 	// SUB: S only
 	//
-	ui_text(lcd, C_SUB_X + 72, 268, "1     3     5     7     9", UI_F_SMALL, UI_C_LCD_DIM);
-	ui_text(lcd, C_SUB_X + 220, 268, "+20   +40   +60dB", UI_F_SMALL, UI_C_LCD_DIM);
-	ui_text(lcd, C_SUB_X + 58, 285, "S", UI_F_SMALL, UI_C_LCD_DIM);
-	meter_row(lcd, C_SUB_X + 72, 284, 240);
+	s_scale(lcd, C_SUB_X + 48, 268, true);
+	ui_text(lcd, C_SUB_X + 34, 285, "S", UI_F_SMALL, UI_C_LCD_DIM);
+	meter_row(lcd, C_SUB_X + 48, 284, 240, G_UI.s_ticks[1]);
+}
+
+// Light the first n ticks of a receiver's S meter (only what changed)
+static void s_meter_set(int rx, int n)
+{
+	const int from = n < G_UI.s_lit[rx] ? n : G_UI.s_lit[rx];
+	const int to = n > G_UI.s_lit[rx] ? n : G_UI.s_lit[rx];
+
+	for (int i = from; i < to && i < C_METER_TICKS; i++)
+		lv_obj_set_style_bg_color(G_UI.s_ticks[rx][i], lv_color_hex(i < n ? UI_C_LCD_TEXT : UI_C_LCD_DIM), 0);
+	G_UI.s_lit[rx] = n;
 }
 
 //
@@ -408,9 +570,11 @@ static void build_lower(lv_obj_t *body)
 	ui_button(p, 10, 40, 76, 22, "M=S", false);
 	ui_button(p, 116, 40, 76, 22, "CHANGE", false);
 	ui_button(p, 10, 82, 50, 22, "XFC", true);
-	ui_button(p, 10, 146, 50, 22, "1Hz", false);
-	ui_button(p, 10, 180, 50, 22, "TS", false);
-	ui_dial(p, 70, 74, 120);
+	G_UI.btn_1hz = ui_button(p, 10, 146, 50, 22, "1Hz", true);
+	ui_button_on_click(G_UI.btn_1hz, on_1hz, NULL);
+	ui_button_on_click(ui_button(p, 10, 180, 50, 22, "TS", false), on_ts, NULL);
+	G_UI.dial[0] = ui_dial(p, 70, 74, 120);
+	lv_obj_add_event_cb(G_UI.dial[0], on_dial, LV_EVENT_ALL, (void *)(intptr_t)0);
 
 	//
 	// RIT / dTX / CLEAR and the RIT dial
@@ -426,8 +590,9 @@ static void build_lower(lv_obj_t *body)
 	// SUB dial and TS
 	//
 	p = ui_panel(body, 895, 538, 197, 100, NULL);
-	ui_dial(p, 96, 8, 84);
-	ui_button(p, 38, 70, 50, 22, "TS", false);
+	G_UI.dial[1] = ui_dial(p, 96, 8, 84);
+	lv_obj_add_event_cb(G_UI.dial[1], on_dial, LV_EVENT_ALL, (void *)(intptr_t)1);
+	ui_button_on_click(ui_button(p, 38, 70, 50, 22, "TS", false), on_ts, NULL);
 }
 
 //
@@ -469,22 +634,17 @@ void ui_main_set_status(const char *text)
 }
 
 //
-// Frequency as RS-BA1 shows it: MHz.kHz.10Hz ("5.450.00")
+// One receiver half: frequency (RS-BA1 style, 1 Hz digit with 1Hz on), mode,
+// filter and tuning step
 //
 
-static void format_freq(uint64_t hz, char *out, size_t size)
-{
-	snprintf(out, size, "%" PRIu64 ".%03u.%02u", hz / 1000000u, (unsigned int)((hz / 1000u) % 1000u),
-		(unsigned int)((hz / 10u) % 100u));
-}
-
-static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connected, bool active)
+static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connected, bool active, uint32_t step_hz)
 {
 	char text[32];
 	const enum ui_tag_style box = connected ? UI_TAG_BOX : UI_TAG_DIM;
 
 	if (connected && rx != NULL && rx->freq_valid[0]) {
-		format_freq(rx->freq_hz[0], text, sizeof(text));
+		scale_freq_text(rx->freq_hz[0], G_UI.one_hz, text, sizeof(text));
 		lv_label_set_text(r->freq, text);
 	} else {
 		lv_label_set_text(r->freq, "--.---.--");
@@ -498,7 +658,8 @@ static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connecte
 		ui_tag_set(r->mode, "---", UI_TAG_DIM);
 		ui_tag_set(r->filter, "FIL-", UI_TAG_DIM);
 	}
-	ui_tag_set(r->step, "TS-100", box);
+	scale_step_text(step_hz, text, sizeof(text));
+	ui_tag_set(r->step, text, box);
 
 	for (size_t i = 0; i < r->ntags; i++)
 		lv_obj_set_style_opa(r->tags[i], connected ? LV_OPA_COVER : LV_OPA_40, 0);
@@ -510,6 +671,7 @@ void ui_main_update(const struct link_view *v)
 	const bool open = v != NULL && v->open;
 	const int receivers = connected && v->radio.rig_valid ? v->radio.receivers : 1;
 	const int active = connected && v->radio.rx_selected.valid ? v->radio.rx_selected.value : 0;
+	const uint32_t step = v != NULL ? v->step_hz : 100;
 
 	//
 	// Toolbar Connect: cyan caption and a blue tile while connected, amber while connecting
@@ -532,9 +694,21 @@ void ui_main_update(const struct link_view *v)
 	}
 	// The core's rx[0] is the selected receiver: put MAIN and SUB on their own halves
 	update_rx(&G_UI.rx[0], connected ? &v->radio.rx[link_rx_index(&v->radio, 0)] : NULL, connected,
-		active == 0);
+		active == 0, step);
 	update_rx(&G_UI.rx[1], connected && receivers > 1 ? &v->radio.rx[link_rx_index(&v->radio, 1)] : NULL,
-		connected && receivers > 1, active == 1);
+		connected && receivers > 1, active == 1, step);
+
+	//
+	// S meter: the core reads it for the selected receiver (15 02 without a receiver
+	// byte), so it shows in that half; the other half's stays dark
+	//
+	{
+		const struct radio_meter_value *m = connected ? &v->radio.meter[RADIO_METER_S] : NULL;
+		const int lit = m != NULL && m->valid ? scale_s_ticks(m->raw, C_METER_TICKS) : 0;
+
+		s_meter_set(active == 1 ? 1 : 0, lit);
+		s_meter_set(active == 1 ? 0 : 1, 0);
+	}
 
 	{
 		const bool tx = connected && v->radio.transmit.valid && v->radio.transmit.value != 0;

@@ -41,7 +41,7 @@ static void test_profile(void)
 	c.mic_gain = 200;
 	c.lan_mod = false;
 
-	link_profile(&c, "/usr/share/wfba2/rigs", &p);
+	link_profile(&c, "/usr/share/wfba2/rigs", 0, &p);
 	CHECK(strcmp(p.host, "192.168.1.70") == 0);
 	CHECK(p.port_control == 50001);
 	CHECK(strcmp(p.username, "user16charsxxxxx") == 0);
@@ -64,7 +64,7 @@ static void test_profile(void)
 	// An empty client name falls back to wfba2
 	//
 	c.client[0] = '\0';
-	link_profile(&c, "rigs", &p);
+	link_profile(&c, "rigs", 0, &p);
 	CHECK(strcmp(p.client_name, "wfba2") == 0);
 }
 
@@ -108,7 +108,7 @@ static void test_connect_nobody(void)
 	snprintf(c.host, sizeof(c.host), "%s", "127.0.0.1");
 	c.port = 9;	/* discard: nothing answers on UDP */
 
-	CHECK(link_open(&c, "rigs") == 0);
+	CHECK(link_open(&c, "rigs", false) == 0);
 	CHECK(link_session() != NULL);
 	link_poll(&v);
 	CHECK(v.open);
@@ -118,11 +118,20 @@ static void test_connect_nobody(void)
 	link_close();
 	clock_gettime(CLOCK_MONOTONIC, &t1);
 	secs = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
-	CHECK(secs < 3.0);
+	CHECK(secs < 0.5);			/* the disconnect runs in the background */
 	CHECK(link_session() == NULL);
 
 	link_poll(&v);
 	CHECK(!v.open);
+	CHECK(v.closing);
+	CHECK(strcmp(v.text, "Disconnecting...") == 0);
+
+	link_wait();
+	clock_gettime(CLOCK_MONOTONIC, &t1);
+	secs = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
+	CHECK(secs < 3.0);
+	link_poll(&v);
+	CHECK(!v.closing);
 	CHECK(strcmp(v.text, "Disconnected") == 0);
 }
 

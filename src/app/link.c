@@ -1,33 +1,55 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The one connection to a radio. Phase 1: no audio pipelines (dev_rate and
-// cap_rate 0) and PTT disabled; the session still logs in, opens CI-V and
-// reads the radio state.
+// The one connection to a radio.
+//
+// RX audio: the libx6100_app SDL playback (platform/native/audio_sdl.c), opened
+// before the session so its rate goes into the profile, attached once the session
+// exists, and closed first on a disconnect: after audio_sdl_close() its callback no
+// longer touches the session. TX stays off until phase 5 (cap_rate 0, PTT disabled).
+//
+// Disconnect: session_disconnect() takes up to about two seconds (the sockets stay
+// open to answer the radio, the disconnect goes out three times). It runs in a
+// thread of its own; a new connect or the end of the program waits for it.
 //
 
 #include "app/link.h"
 
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "app/log.h"
+#include "platform/native/audio_sdl.h"
+
+#define C_DEV_RATE	48000u
 
 struct link {
 	struct session *s;
 	char label[CONN_LABEL_MAX];
+	bool audio;
+	uint32_t step_hz;
+	struct radio_state last_radio_state;
 	enum session_state last_state;
 	enum session_reason last_reason;
 	char last_status[CONTROL_STATUS_LEN];
 	char last_radio[33];
+
+	//
+	// Background disconnect
+	//
+	pthread_t closer;
+	bool closer_running;
+	atomic_bool closer_done;
 };
 
-static struct link G_LINK;
+static struct link G_LINK = { .step_hz = 100 };
 
 //
 // Mapping
 //
 
-void link_profile(const struct conn *c, const char *rig_dir, struct profile *out)
+void link_profile(const struct conn *c, const char *rig_dir, uint32_t dev_rate, struct profile *out)
 {
 	memset(out, 0, sizeof(*out));
 	snprintf(out->host, sizeof(out->host), "%s", c->host);
@@ -47,10 +69,10 @@ void link_profile(const struct conn *c, const char *rig_dir, struct profile *out
 	out->poll_ms = 0;
 
 	//
-	// Phase 1: receive state only. TX settings are carried so phase 5 only
-	// has to switch them on
+	// RX audio when a playback device is open; TX settings are carried so phase 5
+	// only has to switch them on
 	//
-	out->dev_rate = 0;
+	out->dev_rate = dev_rate;
 	out->cap_rate = 0;
 	out->enable_ptt = false;
 	out->ptt_timeout_enabled = c->ptt_timeout != 0;
@@ -97,40 +119,103 @@ int link_rx_index(const struct radio_state *st, int main_sub)
 }
 
 //
+// Background disconnect
+//
+
+static void *closer_main(void *arg)
+{
+	struct session *s = arg;
+
+	session_disconnect(s);	/* PTT off, disconnect sent, sockets closed */
+	atomic_store(&G_LINK.closer_done, true);
+	return NULL;
+}
+
+void link_wait(void)
+{
+	if (!G_LINK.closer_running)
+		return;
+	pthread_join(G_LINK.closer, NULL);
+	G_LINK.closer_running = false;
+	log_msg("disconnected");
+}
+
+// A finished background disconnect is joined (no waiting)
+static void reap_closer(void)
+{
+	if (G_LINK.closer_running && atomic_load(&G_LINK.closer_done))
+		link_wait();
+}
+
+//
 // Lifecycle
 //
 
-int link_open(const struct conn *c, const char *rig_dir)
+int link_open(const struct conn *c, const char *rig_dir, bool audio)
 {
 	const struct session_hooks hooks = { NULL, NULL, NULL, NULL, NULL, NULL };
 	struct profile p;
+	uint32_t dev_rate = 0;
 
 	if (G_LINK.s != NULL)
 		link_close();
-	memset(&G_LINK, 0, sizeof(G_LINK));
+	link_wait();	/* the radio still closing our last session would refuse us */
+
+	G_LINK.s = NULL;
+	G_LINK.audio = false;
+	memset(&G_LINK.last_radio_state, 0, sizeof(G_LINK.last_radio_state));
+	G_LINK.last_state = SESSION_IDLE;
+	G_LINK.last_reason = SESSION_REASON_NONE;
+	G_LINK.last_status[0] = '\0';
+	G_LINK.last_radio[0] = '\0';
 	snprintf(G_LINK.label, sizeof(G_LINK.label), "%.*s", (int)sizeof(G_LINK.label) - 1,
 		c->label[0] != '\0' ? c->label : c->host);
-	G_LINK.last_state = SESSION_IDLE;
 
-	link_profile(c, rig_dir, &p);
-	log_msg("connect %s (%s:%u as %s, rig files %s)", G_LINK.label, p.host, (unsigned int)p.port_control,
-		p.username, p.rig_dir);
+	if (audio) {
+		if (audio_sdl_open(C_DEV_RATE, &dev_rate) != 0) {
+			log_msg("no audio output device: connecting without RX audio");
+			dev_rate = 0;
+		}
+	}
+
+	link_profile(c, rig_dir, dev_rate, &p);
+	log_msg("connect %s (%s:%u as %s, rig files %s, audio %s)", G_LINK.label, p.host,
+		(unsigned int)p.port_control, p.username, p.rig_dir, dev_rate != 0 ? "on" : "off");
 	if (session_connect(&G_LINK.s, &p, &hooks) != 0) {
 		G_LINK.s = NULL;
+		if (dev_rate != 0)
+			audio_sdl_close();
 		log_msg("connect %s: could not start the session", G_LINK.label);
 		return -1;
+	}
+	session_set_step(G_LINK.s, G_LINK.step_hz);
+	if (dev_rate != 0) {
+		audio_sdl_attach(G_LINK.s);
+		G_LINK.audio = true;
 	}
 	return 0;
 }
 
 void link_close(void)
 {
-	if (G_LINK.s == NULL)
+	struct session *s = G_LINK.s;
+
+	if (s == NULL)
 		return;
 	log_msg("disconnect %s", G_LINK.label);
-	session_disconnect(G_LINK.s);	/* PTT off, disconnect sent, sockets closed */
+	if (G_LINK.audio)
+		audio_sdl_close();	/* first: the callback stops touching the session */
+	G_LINK.audio = false;
 	G_LINK.s = NULL;
-	log_msg("disconnected");
+
+	link_wait();
+	atomic_store(&G_LINK.closer_done, false);
+	if (pthread_create(&G_LINK.closer, NULL, closer_main, s) == 0) {
+		G_LINK.closer_running = true;
+	} else {
+		session_disconnect(s);	/* no thread: wait here */
+		log_msg("disconnected");
+	}
 }
 
 struct session *link_session(void)
@@ -143,10 +228,13 @@ bool link_poll(struct link_view *out)
 	struct session_info info;
 	bool changed;
 
+	reap_closer();
 	memset(out, 0, sizeof(*out));
+	out->step_hz = G_LINK.step_hz;
+	out->closing = G_LINK.closer_running;
 	if (G_LINK.s == NULL) {
 		out->state = SESSION_CLOSED;
-		snprintf(out->text, sizeof(out->text), "%s", "Disconnected");
+		snprintf(out->text, sizeof(out->text), "%s", out->closing ? "Disconnecting..." : "Disconnected");
 		changed = G_LINK.last_state != SESSION_CLOSED;
 		G_LINK.last_state = SESSION_CLOSED;
 		return changed;
@@ -154,12 +242,15 @@ bool link_poll(struct link_view *out)
 
 	session_get_info(G_LINK.s, &info);
 	out->open = true;
+	out->audio = G_LINK.audio;
 	out->state = info.state;
 	out->reason = info.reason;
 	out->connected = info.state == SESSION_CONNECTED;
 	link_describe(&info, G_LINK.label, out->text, sizeof(out->text));
-	if (out->connected)
+	if (out->connected) {
 		session_get_state(G_LINK.s, &out->radio);
+		G_LINK.last_radio_state = out->radio;
+	}
 
 	changed = info.state != G_LINK.last_state || info.reason != G_LINK.last_reason ||
 		strcmp(info.radio_name, G_LINK.last_radio) != 0;
@@ -175,4 +266,34 @@ bool link_poll(struct link_view *out)
 	snprintf(G_LINK.last_status, sizeof(G_LINK.last_status), "%s", info.status);
 	snprintf(G_LINK.last_radio, sizeof(G_LINK.last_radio), "%s", info.radio_name);
 	return changed;
+}
+
+//
+// Tuning: MAIN / SUB to the core's selected / unselected receiver, from the last state
+//
+
+int link_tune(int main_sub, int steps)
+{
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	return session_tune_rx(G_LINK.s, (uint8_t)link_rx_index(&G_LINK.last_radio_state, main_sub), steps);
+}
+
+int link_set_freq(int main_sub, uint64_t hz)
+{
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	return session_set_rx_freq(G_LINK.s, (uint8_t)link_rx_index(&G_LINK.last_radio_state, main_sub), hz);
+}
+
+void link_set_step(uint32_t hz)
+{
+	G_LINK.step_hz = hz == 0 ? 1 : hz;
+	if (G_LINK.s != NULL)
+		session_set_step(G_LINK.s, G_LINK.step_hz);
+}
+
+uint32_t link_get_step(void)
+{
+	return G_LINK.step_hz;
 }

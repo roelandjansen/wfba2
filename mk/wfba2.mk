@@ -27,7 +27,7 @@ $(OBJDIR)/src/main.o: src/main.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_WFBA2_FLAGS) $(C_WFBA2_UI_FLAGS) -c -o $@ $<
 
-OBJS := $(call objs,$(SRC_WFBA2) $(SRC_APP) $(SRC_LVGL))
+OBJS := $(call objs,$(SRC_WFBA2) $(SRC_APP) $(SRC_APP_AUDIO) $(SRC_LVGL))
 DEPS := $(OBJS:.o=.d)
 
 OUT := $(BUILD)/wfba2
@@ -47,9 +47,9 @@ $(OBJDIR)/tests/%.o: tests/%.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
 
-$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(call objs,$(SRC_WFBA2_APP) $(SRC_FAKERIG_LIB) $(SRC_APP))
+$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(call objs,$(SRC_WFBA2_APP) $(SRC_FAKERIG_LIB) $(SRC_APP) $(SRC_APP_AUDIO))
 	@mkdir -p -- $(dir $@)
-	$(CC) $(LDFLAGS_ALL) -o $@ $^ -lm -lpthread
+	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
 
 test: $(TEST_BINS)
 	@if [ -z "$(TEST_BINS)" ]; then printf '%s\n' 'no tests'; fi
@@ -78,6 +78,6 @@ $(OBJDIR)/tools/fakerig/%.o: tools/fakerig/%.c
 	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
 
 $(FAKERIG): $(call objs,$(SRC_FAKERIG) $(SRC_APP))
-	$(CC) $(LDFLAGS_ALL) -o $@ $^ -lm -lpthread
+	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
 
 all: $(FAKERIG)

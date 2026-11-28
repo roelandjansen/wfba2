@@ -16,9 +16,20 @@
 #define UI_MAIN_H	760
 
 struct ui_main_events {
+
+	//
+	// Connection
+	//
 	void (*connect_toggle)(void);	/* toolbar Connect */
 	void (*connect_set)(void);	/* toolbar Connect Set */
 	void (*quit)(void);		/* toolbar Exit, File > Exit */
+
+	//
+	// Tuning: MAIN (0) or SUB (1) by steps (dials, mouse wheel); TS; 1Hz on / off
+	//
+	void (*tune)(int main_sub, int steps);
+	void (*step_next)(void);
+	void (*one_hz)(bool on);
 };
 
 //
@@ -28,3 +39,10 @@ struct ui_main_events {
 void ui_main_create(lv_obj_t *screen, const struct ui_main_events *ev);
 void ui_main_update(const struct link_view *v);
 void ui_main_set_status(const char *text);
+
+//
+// Input: the mouse wheel at a window position (dy > 0 away from the user);
+// true when it tuned a receiver
+//
+
+bool ui_main_wheel(int32_t x, int32_t y, int dy);
