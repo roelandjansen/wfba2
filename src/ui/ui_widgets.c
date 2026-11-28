@@ -106,7 +106,6 @@ lv_obj_t *ui_button(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h
 		lv_obj_t *bar = ui_box(b, 3, 3, 5, h - 8, UI_C_LED_OFF);
 
 		lv_obj_set_style_radius(bar, 1, 0);
-
 		lv_obj_add_flag(bar, LV_OBJ_FLAG_EVENT_BUBBLE);
 		lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
 		lv_obj_set_user_data(b, bar);
