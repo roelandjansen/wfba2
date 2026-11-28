@@ -164,6 +164,20 @@ static void on_scope(lv_event_t *e)
 		G_UI.ev->scope_toggle(main_sub);
 }
 
+static void on_voice(lv_event_t *e)
+{
+	(void)e;
+	if (G_UI.ev != NULL && G_UI.ev->voice_toggle != NULL)
+		G_UI.ev->voice_toggle();
+}
+
+static void on_keyer(lv_event_t *e)
+{
+	(void)e;
+	if (G_UI.ev != NULL && G_UI.ev->keyer_toggle != NULL)
+		G_UI.ev->keyer_toggle();
+}
+
 static void on_connect_set(lv_event_t *e)
 {
 	(void)e;
@@ -531,8 +545,8 @@ static void build_toolbar(lv_obj_t *scr)
 	G_UI.tool_connect_tile = tool(bar, 10, LV_SYMBOL_POWER, "Connect", on_connect, &G_UI.tool_connect_text);
 	tool(bar, 88, LV_SYMBOL_WIFI, "Remote", NULL, NULL);
 	tool(bar, 166, LV_SYMBOL_LIST, "Memory", NULL, NULL);
-	tool(bar, 244, LV_SYMBOL_AUDIO, "Voice", NULL, NULL);
-	tool(bar, 322, LV_SYMBOL_KEYBOARD, "CW Keyer", NULL, NULL);
+	tool(bar, 244, LV_SYMBOL_AUDIO, "Voice", on_voice, NULL);
+	tool(bar, 322, LV_SYMBOL_KEYBOARD, "CW Keyer", on_keyer, NULL);
 	G_UI.tool_scope_tile[0] = tool(bar, 400, LV_SYMBOL_IMAGE, "Scope(MAIN)", NULL, NULL);
 	lv_obj_add_event_cb(G_UI.tool_scope_tile[0], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)0);
 	G_UI.tool_scope_tile[1] = tool(bar, 478, LV_SYMBOL_IMAGE, "Scope(SUB)", NULL, NULL);

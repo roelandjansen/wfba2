@@ -259,7 +259,7 @@ static bool p_rig_value(const struct fakerig_stats *st, const void *arg)
 	size_t len = 0;
 
 	(void)st;
-	return fakerig_value(G_RIG_FOR_VALUES->f, w->type, w->rx, d, &len) && len == w->len &&
+	return fakerig_value(G_RIG_FOR_VALUES->f, w->type, w->rx, d, sizeof(d), &len) && len == w->len &&
 		memcmp(d, w->d, len) == 0;
 }
 
@@ -535,7 +535,7 @@ static void test_session(void)
 				uint8_t d[8];
 				size_t n = 0;
 
-				fakerig_value(r.f, "Preamp Status", 1, d, &n);
+				fakerig_value(r.f, "Preamp Status", 1, d, sizeof(d), &n);
 				fprintf(stderr, "SUB preamp on the rig: %zu bytes, %02x; in the view %d/%d\n", n, n > 0 ? d[0] : 0,
 					v.radio.rx[1].preamp.valid, v.radio.rx[1].preamp.value);
 			}
@@ -602,6 +602,26 @@ static void test_session(void)
 		link_poll(&v);
 		CHECK(!v.ptt);
 		link_set_test_tone(false);
+	}
+
+	//
+	// CW keyer and voice memories (phase 6): a 37 character text goes out as a 30
+	// character frame and the rest (the rig holds the last), STOP, T3
+	//
+	{
+		const struct want_value cw_rest = { "Send CW", -1, { 'D', 'E', ' ', 'T', 'E', 'S', 'T' }, 7 };
+		const struct want_value cw_stop = { "Send CW", -1, { 0xff }, 1 };
+		const struct want_value t3 = { "Voice TX Memory", -1, { 0x03 }, 1 };
+
+		CHECK(link_send_cw("cq cq cq cq cq cq cq cq cq cq de test") == 0);
+		CHECK(wait_rig(&r, p_rig_value, &cw_rest, 5.0, &st));
+		CHECK(link_stop_cw() == 0);
+		CHECK(wait_rig(&r, p_rig_value, &cw_stop, 5.0, &st));
+		CHECK(link_voice(3) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &t3, 5.0, &st));
+		CHECK(link_voice(9) != 0);
+		fakerig_get_stats(r.f, &st);
+		CHECK(st.civ_unknown == 0);
 	}
 
 	//

@@ -763,3 +763,31 @@ bool ui_scope_wheel(int main_sub, int32_t x, int32_t y, int dy)
 		return false;
 	return link_tune(main_sub, dy) == 0;
 }
+
+//
+// Window position
+//
+
+bool ui_scope_position(int main_sub, int *x, int *y)
+{
+	SDL_Window *sw;
+
+	if (!ui_scope_is_open(main_sub))
+		return false;
+	sw = SDL_GetWindowFromID(G_SCOPE[main_sub].win_id);
+	if (sw == NULL)
+		return false;
+	SDL_GetWindowPosition(sw, x, y);
+	return true;
+}
+
+void ui_scope_move(int main_sub, int x, int y)
+{
+	SDL_Window *sw;
+
+	if (!ui_scope_is_open(main_sub))
+		return;
+	sw = SDL_GetWindowFromID(G_SCOPE[main_sub].win_id);
+	if (sw != NULL)
+		SDL_SetWindowPosition(sw, x, y);
+}

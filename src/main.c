@@ -26,9 +26,11 @@
 #include "app/link.h"
 #include "app/log.h"
 #include "app/paths.h"
+#include "app/prefs.h"
 #include "app/scale.h"
 #include "ui/ui_connect.h"
 #include "ui/ui_main.h"
+#include "ui/ui_panels.h"
 #include "ui/ui_scope.h"
 
 #define C_POLL_MS	50
@@ -38,6 +40,8 @@ struct prog {
 	struct conn_store conns;
 	char conns_path[PATHS_MAX];
 	char rig_dir[PATHS_MAX];
+	struct prefs prefs;
+	char prefs_path[PATHS_MAX];
 	lv_obj_t *screen;
 	lv_display_t *display;
 	volatile sig_atomic_t quit;
@@ -107,13 +111,69 @@ static void handle_wheel(void)
 
 		if (scope >= 0)
 			ui_scope_wheel(scope, G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
-		else if (!ui_connect_is_open())
+		else if (!ui_connect_is_open() && !ui_panels_keyer_open() && !ui_panels_voice_open())
 			ui_main_wheel(G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
 	}
 	G.n_wheel = 0;
 }
 
 //
+//
+// Settings: saved when a keyer memory changes and at the end; window positions
+//
+
+static void prefs_store(void)
+{
+	if (G.prefs_path[0] != '\0' && prefs_save(&G.prefs, G.prefs_path) != 0)
+		log_msg("could not write %s", G.prefs_path);
+}
+
+static SDL_Window *main_window(void)
+{
+	return SDL_RenderGetWindow(lv_sdl_window_get_renderer(G.display));
+}
+
+// A scope window's place and state into the settings (before it closes, and at the end)
+static void remember_scope(int ms, bool open)
+{
+	struct prefs_win *w = &G.prefs.win[ms == 0 ? PREFS_WIN_SCOPE_MAIN : PREFS_WIN_SCOPE_SUB];
+	int x;
+	int y;
+
+	if (ui_scope_position(ms, &x, &y)) {
+		w->valid = true;
+		w->x = x;
+		w->y = y;
+	}
+	w->open = open;
+}
+
+static void open_scope(int ms)
+{
+	const struct prefs_win *w = &G.prefs.win[ms == 0 ? PREFS_WIN_SCOPE_MAIN : PREFS_WIN_SCOPE_SUB];
+
+	if (!ui_scope_open(ms)) {
+		ui_main_set_status("Could not open the scope window");
+		return;
+	}
+	if (w->valid)
+		ui_scope_move(ms, w->x, w->y);
+}
+
+static void remember_windows(void)
+{
+	SDL_Window *mw = main_window();
+	int x;
+	int y;
+
+	if (mw != NULL) {
+		SDL_GetWindowPosition(mw, &x, &y);
+		G.prefs.win[PREFS_WIN_MAIN] = (struct prefs_win){ true, x, y, true };
+	}
+	for (int ms = 0; ms < 2; ms++)
+		remember_scope(ms, ui_scope_is_open(ms));
+}
+
 // Scope windows: opened and closed here, outside any LVGL event of their own;
 // the radio gets single or dual scope to match
 //
@@ -133,6 +193,7 @@ static void handle_windows(void)
 		const int scope = ui_scope_window(G.closed[i]);
 
 		if (scope >= 0) {
+			remember_scope(scope, false);
 			ui_scope_close(scope);
 			changed = true;
 		}
@@ -142,10 +203,12 @@ static void handle_windows(void)
 		if (!G.scope_toggle[i])
 			continue;
 		G.scope_toggle[i] = false;
-		if (ui_scope_is_open(i))
+		if (ui_scope_is_open(i)) {
+			remember_scope(i, false);
 			ui_scope_close(i);
-		else if (!ui_scope_open(i))
-			ui_main_set_status("Could not open the scope window");
+		} else {
+			open_scope(i);
+		}
 		changed = true;
 	}
 	if (changed)
@@ -236,8 +299,19 @@ static void on_quit(void)
 	G.quit = 1;
 }
 
+static void on_voice_toggle(void)
+{
+	ui_panels_voice_toggle();
+}
+
+static void on_keyer_toggle(void)
+{
+	ui_panels_keyer_toggle();
+}
+
 static const struct ui_main_events C_MAIN_EVENTS = {
-	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle
+	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle,
+	on_voice_toggle, on_keyer_toggle
 };
 
 //
@@ -252,6 +326,7 @@ static void poll_timer(lv_timer_t *t)
 	link_poll(&v);
 	ui_main_update(&v);
 	ui_scope_update(&v);
+	ui_panels_update(&v);
 }
 
 //
@@ -310,6 +385,11 @@ static void load_settings(void)
 	} else {
 		log_msg("connections: %s (%zu saved)", G.conns_path, G.conns.count);
 	}
+	prefs_init(&G.prefs);
+	if (prefs_file(G.prefs_path, sizeof(G.prefs_path)) != 0)
+		G.prefs_path[0] = '\0';
+	else
+		prefs_load(&G.prefs, G.prefs_path);
 	if (paths_rig_dir(G.rig_dir, sizeof(G.rig_dir)) != 0)
 		G.rig_dir[0] = '\0';
 	else
@@ -383,6 +463,9 @@ int main(int argc, char *argv[])
 
 	G.screen = lv_screen_active();
 	ui_main_create(G.screen, &C_MAIN_EVENTS);
+	ui_panels_create(G.screen, &G.prefs, prefs_store);
+	if (G.prefs.win[PREFS_WIN_MAIN].valid && main_window() != NULL)
+		SDL_SetWindowPosition(main_window(), G.prefs.win[PREFS_WIN_MAIN].x, G.prefs.win[PREFS_WIN_MAIN].y);
 	if (G.conns.current.label[0] != '\0') {
 		char text[CONN_LABEL_MAX + 32];
 
@@ -413,6 +496,11 @@ int main(int argc, char *argv[])
 		do_connect(&G.conns.current);
 	}
 
+	// The scope windows of --scope, else those open at the end of the last run
+	if (!G_START_SCOPE[0] && !G_START_SCOPE[1]) {
+		G_START_SCOPE[0] = G.prefs.win[PREFS_WIN_SCOPE_MAIN].open;
+		G_START_SCOPE[1] = G.prefs.win[PREFS_WIN_SCOPE_SUB].open;
+	}
 	G.scope_toggle[0] = G_START_SCOPE[0];
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	lv_timer_create(poll_timer, C_POLL_MS, NULL);
@@ -426,8 +514,11 @@ int main(int argc, char *argv[])
 	}
 
 	//
-	// Leave the radio cleanly: PTT off and disconnect go out before the window closes
+	// Leave the radio cleanly: PTT off and disconnect go out before the window closes;
+	// the window positions and the open scope windows kept for the next run
 	//
+	remember_windows();
+	prefs_store();
 	link_close();
 	link_wait();
 	log_msg("exit");

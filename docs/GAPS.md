@@ -3,7 +3,7 @@
 Every control in the RS-BA1 v2 screenshot (IC-7610), mapped to the IC-7610 rig file
 command in `libx6100_app` and to what the core does with it today.
 
-Checked against libx6100_app `465e54a` (2026-11-28, additions 13 to 15).
+Checked against libx6100_app `a1f90da` (2026-11-28, additions 13 to 16).
 
 Core column:
 
@@ -112,11 +112,11 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 
 ## Toolbar dialogs
 
-| Dialog | Needs | Core |
-|---|---|---|
-| Voice | voice TX memories (CI-V 28) | missing |
-| CW Keyer | Send CW; keyer memories | Send CW set only; memories missing |
-| Memory | Memory Contents (MemFormat) | missing (parser) |
+| Dialog | Needs | Core | wfba2 |
+|---|---|---|---|
+| Voice | voice TX memories (28 00) | yes (addition 16: a libx6100_app rig file entry for the IC-7610, 785x, 7760) | done (T1-T8, STOP) |
+| CW Keyer | Send CW; keyer memories | Send CW yes (addition 16); the memories are kept by wfba2 | done (M1-M8, SEND, STOP, key speed) |
+| Memory | Memory Contents (MemFormat) | missing (parser, C4) | later |
 
 ## Core work (upstream in libx6100_app, with tests)
 
@@ -132,7 +132,8 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | C10 | CW Pitch (Hz) and Key Speed (WPM) settable (refused before) | 4 | done, `17060ae` (addition 14) |
 | C11 | The unselected receiver's mode through RX Mode on rigs without Unselected Mode (IC-7610, 7760, 785x: SUB's mode could not be set). Found with fakerig | 4 | done, `465e54a` (addition 15) |
 | C4 | Memory Contents parser (rig file MemFormat), read / write channels and groups | 6 | open |
-| C5 | Rig file entries not in wfview's IC-7610.rig: voice TX, keyer memories; memo pad if the rig has it | 6 | open |
+| C12 | CW text (Send CW, 30 characters a frame, stop) and the voice TX memories (a Voice TX Memory rig file entry: 28 00) | 6 | done, `a1f90da` (addition 16) |
+| C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad open |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`
 build is not checked here (no NDK in the build environment).

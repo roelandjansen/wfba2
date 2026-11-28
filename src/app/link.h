@@ -119,3 +119,11 @@ void link_set_tx_level(int percent);		/* LAN TX level, 100-400 % */
 int link_get_tx_level(void);
 void link_set_test_tone(bool on);		/* 1 kHz in place of the microphone */
 bool link_get_test_tone(void);
+
+//
+// CW keyer and voice memories (UI thread)
+//
+
+int link_send_cw(const char *text);	/* keyed by the rig, 30 characters a frame */
+int link_stop_cw(void);
+int link_voice(int memory);		/* play T1-T8, 0 stops */

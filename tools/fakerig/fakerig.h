@@ -113,5 +113,6 @@ void fakerig_select(struct fakerig *f, int receiver);	/* MAIN / SUB button: not 
 void fakerig_get_stats(struct fakerig *f, struct fakerig_stats *out);
 void fakerig_print_values(struct fakerig *f, FILE *out);	/* every stored value: "TYPE [MAIN|SUB]: hex" */
 
-// A stored value of TYPE (rx 0 MAIN, 1 SUB, -1 for the rig): its bytes, false if none
-bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, size_t *len);
+// A stored value of TYPE (rx 0 MAIN, 1 SUB, -1 for the rig): its bytes, at most size
+// of them (len: how many), false if none
+bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, size_t size, size_t *len);

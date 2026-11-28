@@ -35,3 +35,10 @@ void ui_scope_update(const struct link_view *v);
 //
 
 bool ui_scope_wheel(int main_sub, int32_t x, int32_t y, int dy);
+
+//
+// Window position (screen coordinates), for the settings
+//
+
+bool ui_scope_position(int main_sub, int *x, int *y);
+void ui_scope_move(int main_sub, int x, int y);

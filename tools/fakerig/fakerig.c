@@ -32,7 +32,7 @@
 #define C_SRV_ID		0x46524947u	/* "FRIG" */
 #define C_CONTROLLER		0xe0
 #define C_MAX_VALUES		512
-#define C_VALUE_MAX		16
+#define C_VALUE_MAX		32	/* a Send CW frame: 30 characters */
 #define C_SCOPE_CHUNK		50		/* data bytes per Scope Wave Data frame, as Icom */
 #define C_AUDIO_PERIOD_MS	20
 #define C_AUDIO_MAX_PAYLOAD	1000
@@ -809,6 +809,15 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 
 		if (dl > 0) {
 			value_store(f, cmd, key, d, dl);
+			// What the rig would key or play, on the console
+			if (strcmp(c->type, "Send CW") == 0 && !(dl == 1 && d[0] == 0xff))
+				say(f, "CW: %.*s", (int)dl, (const char *)d);
+			else if (strcmp(c->type, "Send CW") == 0)
+				say(f, "CW stopped");
+			else if (strcmp(c->type, "Voice TX Memory") == 0 && d[0] == 0)
+				say(f, "voice TX stopped");
+			else if (strcmp(c->type, "Voice TX Memory") == 0)
+				say(f, "voice TX T%d", unbcd1(d[0]));
 			civ_ack(f, from, true);
 			return;
 		}
@@ -1519,7 +1528,7 @@ void fakerig_print_values(struct fakerig *f, FILE *out)
 	pthread_mutex_unlock(&f->lock);
 }
 
-bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, size_t *len)
+bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, size_t size, size_t *len)
 {
 	const struct value *v;
 	bool found = false;
@@ -1527,8 +1536,8 @@ bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, si
 	pthread_mutex_lock(&f->lock);
 	v = value_find(f, cmd_index(f, type), rx);
 	if (v != NULL) {
-		memcpy(out, v->d, v->len);
-		*len = v->len;
+		*len = v->len < size ? v->len : size;
+		memcpy(out, v->d, *len);
 		found = true;
 	}
 	pthread_mutex_unlock(&f->lock);

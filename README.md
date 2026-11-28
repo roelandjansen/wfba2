@@ -11,7 +11,8 @@ Phil Taylor (M0VSE), GPLv3).
 
 Status: phases 1 to 5 of `docs/PLAN.md`: the main window with its receiver controls and TX,
 the Connect Set dialog, RX (audio, S meters, tuning) and both scope windows. The memories
-and dialogs (phase 6) are still to come, drawn disabled. See `docs/GAPS.md` for what
+and dialogs (phase 6) are under way: CW Keyer and Voice work, Memory and Set Mode do
+nothing yet. See `docs/GAPS.md` for what
 the core still needs.
 
 ## Building
@@ -71,9 +72,14 @@ build/release/wfba2 --connect --scope both
   VBW, averaging (OFF, 2, 3, 4) and MAX HOLD / CLEAR (these two in wfba2). A click in
   the spectrum or waterfall tunes the receiver there (on the tuning step), the wheel
   over it tunes it by steps. Closing a scope window closes only that window.
-- **Exit**, closing the main window or Ctrl-C disconnect cleanly first.
+- **CW Keyer** (toolbar): memories M1-M8, edited in place and kept between runs;
+  **SEND** (or Enter in the field) has the rig key it, **STOP** stops it; the rig's key
+  speed. **Voice** (toolbar): plays the rig's voice TX memories T1-T8, **STOP** stops.
+- **Exit**, closing the main window or Ctrl-C disconnect cleanly first. The window
+  positions and the scope windows that were open come back at the next start.
 
-Settings: `~/.config/wfba2/connections.conf` (mode 0600, it holds passwords), or
+Settings: `~/.config/wfba2/connections.conf` (mode 0600, it holds passwords) and
+`wfba2.conf` (keyer memories, window positions) there, or
 `$WFBA2_CONFIG_DIR`. Rig files: `$WFBA2_RIG_DIR`, else `../share/wfba2/rigs` next to the
 program, else the submodule's `rigs/` in the source tree.
 

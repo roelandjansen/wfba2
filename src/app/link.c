@@ -628,3 +628,33 @@ bool link_get_test_tone(void)
 {
 	return G_LINK.test_tone;
 }
+
+//
+// CW keyer and voice memories
+//
+
+int link_send_cw(const char *text)
+{
+	if (G_LINK.s == NULL || text == NULL || text[0] == '\0')
+		return -1;
+	log_msg("%s: CW %s", G_LINK.label, text);
+	return session_send_cw(G_LINK.s, text);
+}
+
+int link_stop_cw(void)
+{
+	if (G_LINK.s == NULL)
+		return -1;
+	return session_stop_cw(G_LINK.s);
+}
+
+int link_voice(int memory)
+{
+	if (G_LINK.s == NULL || memory < 0 || memory > 8)
+		return -1;
+	if (memory == 0)
+		log_msg("%s: voice stop", G_LINK.label);
+	else
+		log_msg("%s: voice T%d", G_LINK.label, memory);
+	return session_set_value(G_LINK.s, "Voice TX Memory", 0, memory);
+}

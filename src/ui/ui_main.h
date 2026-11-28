@@ -35,6 +35,12 @@ struct ui_main_events {
 	// Toolbar Scope(MAIN) / Scope(SUB): open or close that scope window
 	//
 	void (*scope_toggle)(int main_sub);
+
+	//
+	// Toolbar Voice / CW Keyer: their panels
+	//
+	void (*voice_toggle)(void);
+	void (*keyer_toggle)(void);
 };
 
 //

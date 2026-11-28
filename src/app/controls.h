@@ -57,6 +57,7 @@ enum ctl_id {
 	CTL_RIT_HZ,
 	CTL_SELECT,		/* VFO Main/Sub Band: 0 MAIN, 1 SUB */
 	CTL_MIC_GAIN,
+	CTL_KEY_SPEED,		/* WPM */
 
 	CTL_COUNT
 };
