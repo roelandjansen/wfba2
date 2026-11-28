@@ -11,7 +11,8 @@
 # The submodule itself is never modified.
 #
 
-APP := third_party/libx6100_app
+# Override to build against another libx6100_app checkout: make APP=../libx6100_app BUILD=build/dev
+APP ?= third_party/libx6100_app
 
 ifeq ($(wildcard $(APP)/core/session.h),)
 $(error $(APP) is missing: run git submodule update --init)

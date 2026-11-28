@@ -6,10 +6,11 @@
 SRC_WFBA2_APP := $(wildcard src/app/*.c)
 SRC_WFBA2_UI  := $(wildcard src/ui/*.c)
 SRC_WFBA2     := src/main.c $(SRC_WFBA2_APP) $(SRC_WFBA2_UI)
+SRC_FAKERIG_LIB := tools/fakerig/fakerig.c
 
 # wfba2 code: "app/...", "ui/..." from src/, the core from the submodule root
 C_WFBA2_FLAGS := $(C_STD_FLAGS) $(C_WARN_FLAGS) $(C_OPT_FLAGS) $(C_SAN_FLAGS) -MMD -MP \
-	-Isrc -I$(APP)
+	-Isrc -Itools -I$(APP)
 
 # UI code also sees LVGL and SDL (as system headers: their warnings are not ours)
 C_WFBA2_UI_FLAGS := -DLV_CONF_INCLUDE_SIMPLE -Isrc/ui -isystem $(APP)/third_party/lvgl $(C_SDL_CFLAGS)
@@ -46,7 +47,7 @@ $(OBJDIR)/tests/%.o: tests/%.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
 
-$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(call objs,$(SRC_WFBA2_APP) $(SRC_APP))
+$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(call objs,$(SRC_WFBA2_APP) $(SRC_FAKERIG_LIB) $(SRC_APP))
 	@mkdir -p -- $(dir $@)
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ -lm -lpthread
 
@@ -63,3 +64,20 @@ shot: $(OUT)
 		$(OUT) --shot $(BUILD)/shot.ppm
 	pnmtopng $(BUILD)/shot.ppm > $(BUILD)/shot.png
 	@printf 'wrote %s\n' "$(BUILD)/shot.png"
+
+#
+# fakerig: a fake Icom LAN radio (tools/fakerig), also linked into the tests
+#
+
+SRC_FAKERIG     := tools/fakerig/main.c $(SRC_FAKERIG_LIB)
+FAKERIG         := $(BUILD)/fakerig
+DEPS            += $(patsubst %.o,%.d,$(call objs,$(SRC_FAKERIG)))
+
+$(OBJDIR)/tools/fakerig/%.o: tools/fakerig/%.c
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
+
+$(FAKERIG): $(call objs,$(SRC_FAKERIG) $(SRC_APP))
+	$(CC) $(LDFLAGS_ALL) -o $@ $^ -lm -lpthread
+
+all: $(FAKERIG)

@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// End to end: wfba2's link layer and the libx6100_app core against fakerig as an
+// IC-785x on loopback. Login, rig identification, both receivers' frequency and
+// mode, a frequency set from the client, a change on the rig (transceive), SUB
+// selected (MAIN / SUB mapping), scope rows, RX audio, a refused login.
+//
+
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "app/conns.h"
+#include "app/link.h"
+#include "fakerig/fakerig.h"
+
+#define C_RIG_DIR	"third_party/libx6100_app/rigs"
+
+static int G_FAILS;
+
+#define CHECK(cond) do { \
+	if (!(cond)) { \
+		fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond); \
+		G_FAILS++; \
+	} \
+} while (0)
+
+//
+// fakerig in its own thread
+//
+
+struct rig_thread {
+	struct fakerig *f;
+	pthread_t t;
+	atomic_int stop;
+};
+
+static void *rig_main(void *arg)
+{
+	struct rig_thread *r = arg;
+
+	while (!atomic_load(&r->stop))
+		fakerig_step(r->f, 5);
+	return NULL;
+}
+
+static int rig_start(struct rig_thread *r, const char *user, const char *pass)
+{
+	struct fakerig_opts o;
+	char err[256];
+
+	memset(r, 0, sizeof(*r));
+	memset(&o, 0, sizeof(o));
+	o.rig_path = C_RIG_DIR "/IC-785x.rig";
+	o.port = 0;	/* any free ports */
+	o.trace = getenv("FAKERIG_TRACE") != NULL;
+	o.user = user;
+	o.pass = pass;
+	if (fakerig_open(&r->f, &o, err, sizeof(err)) != 0) {
+		fprintf(stderr, "fakerig: %s\n", err);
+		return -1;
+	}
+	return pthread_create(&r->t, NULL, rig_main, r);
+}
+
+static void rig_stop(struct rig_thread *r)
+{
+	atomic_store(&r->stop, 1);
+	pthread_join(r->t, NULL);
+	fakerig_close(r->f);
+}
+
+//
+// Waiting for a condition on the link view, polled every 20 ms
+//
+
+static double secs_since(const struct timespec *t0)
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (double)(t.tv_sec - t0->tv_sec) + (double)(t.tv_nsec - t0->tv_nsec) / 1e9;
+}
+
+static void sleep_ms(long ms)
+{
+	struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+
+	nanosleep(&ts, NULL);
+}
+
+typedef bool (*view_pred)(const struct link_view *v, const void *arg);
+
+static bool wait_view(view_pred pred, const void *arg, double timeout_s, struct link_view *out)
+{
+	struct timespec t0;
+
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+	while (secs_since(&t0) < timeout_s) {
+		link_poll(out);
+		if (pred(out, arg))
+			return true;
+		sleep_ms(20);
+	}
+	return false;
+}
+
+//
+// Waiting for a condition on the rig's own state
+//
+
+typedef bool (*rig_pred)(const struct fakerig_stats *st, const void *arg);
+
+static bool wait_rig(struct rig_thread *r, rig_pred pred, const void *arg, double timeout_s, struct fakerig_stats *out)
+{
+	struct timespec t0;
+
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+	while (secs_since(&t0) < timeout_s) {
+		fakerig_get_stats(r->f, out);
+		if (pred(out, arg))
+			return true;
+		sleep_ms(10);
+	}
+	return false;
+}
+
+static bool p_rig_main_freq(const struct fakerig_stats *st, const void *arg)
+{
+	return st->freq_hz[0] == *(const uint64_t *)arg;
+}
+
+static bool p_rig_sub_selected(const struct fakerig_stats *st, const void *arg)
+{
+	(void)arg;
+	return st->selected == 1;
+}
+
+static bool p_ready(const struct link_view *v, const void *arg)
+{
+	(void)arg;
+	return v->connected && v->radio.rig_valid && v->radio.rx[0].freq_valid[0] && v->radio.rx[1].freq_valid[0] &&
+		v->radio.rx[0].mode[0].valid;
+}
+
+static bool p_main_freq(const struct link_view *v, const void *arg)
+{
+	const uint64_t want = *(const uint64_t *)arg;
+	const int i = link_rx_index(&v->radio, 0);
+
+	return v->radio.rx[i].freq_valid[0] && v->radio.rx[i].freq_hz[0] == want;
+}
+
+static bool p_sub_selected(const struct link_view *v, const void *arg)
+{
+	(void)arg;
+	return v->radio.rx_selected.valid && v->radio.rx_selected.value == 1 &&
+		v->radio.rx[0].freq_hz[0] == 7074000 && v->radio.rx[1].freq_hz[0] == 14100000;
+}
+
+static bool p_ended(const struct link_view *v, const void *arg)
+{
+	(void)arg;
+	return v->state == SESSION_FAILED || v->state == SESSION_LOST;
+}
+
+static struct conn rig_conn(const struct rig_thread *r, const char *user, const char *pass)
+{
+	struct conn c;
+
+	conn_defaults(&c);
+	snprintf(c.label, sizeof(c.label), "%s", "fake 785x");
+	snprintf(c.host, sizeof(c.host), "%s", "127.0.0.1");
+	c.port = fakerig_port(r->f, 0);
+	snprintf(c.user, sizeof(c.user), "%s", user);
+	snprintf(c.pass, sizeof(c.pass), "%s", pass);
+	return c;
+}
+
+//
+// The session
+//
+
+static void test_session(void)
+{
+	struct rig_thread r;
+	struct conn c;
+	struct link_view v;
+	struct fakerig_stats st;
+	struct radio_scope_row row;
+	uint64_t want;
+	bool have_row = false;
+	struct timespec t0;
+
+	if (rig_start(&r, NULL, NULL) != 0) {
+		G_FAILS++;
+		return;
+	}
+	CHECK(strcmp(fakerig_model(r.f), "IC-785x") == 0);
+	c = rig_conn(&r, "any", "thing");
+	CHECK(link_open(&c, C_RIG_DIR) == 0);
+
+	//
+	// Connected, rig identified, both receivers read
+	//
+	CHECK(wait_view(p_ready, NULL, 10.0, &v));
+	CHECK(strcmp(v.radio.model, "IC-785x") == 0);
+	CHECK(v.radio.receivers == 2);
+	CHECK(!v.radio.rx_selected.valid || v.radio.rx_selected.value == 0);
+	CHECK(link_rx_index(&v.radio, 0) == 0 && link_rx_index(&v.radio, 1) == 1);
+	CHECK(v.radio.rx[0].freq_hz[0] == 14074000);
+	CHECK(v.radio.rx[1].freq_hz[0] == 7074000);
+	CHECK(strcmp(v.radio.rx[0].mode[0].name, "USB") == 0);
+
+	//
+	// A frequency from the client reaches the rig and comes back
+	//
+	// The core shows a set at once (before it is sent): wait for the rig as well
+	want = 14075500;
+	CHECK(session_set_freq(link_session(), 0, want) == 0);
+	CHECK(wait_rig(&r, p_rig_main_freq, &want, 5.0, &st));
+	CHECK(wait_view(p_main_freq, &want, 5.0, &v));
+
+	//
+	// The rig's own knob (CI-V transceive)
+	//
+	want = 14100000;
+	fakerig_set_freq(r.f, 0, want);
+	CHECK(wait_view(p_main_freq, &want, 5.0, &v));
+
+	//
+	// SUB selected: the core's rx[0] becomes SUB, link_rx_index keeps MAIN on MAIN
+	//
+	CHECK(session_set_value(link_session(), "VFO Main/Sub Band", 0, 1) == 0);
+	CHECK(wait_rig(&r, p_rig_sub_selected, NULL, 5.0, &st));
+	CHECK(wait_view(p_sub_selected, NULL, 5.0, &v));
+	CHECK(link_rx_index(&v.radio, 0) == 1 && link_rx_index(&v.radio, 1) == 0);
+	CHECK(v.radio.rx[link_rx_index(&v.radio, 0)].freq_hz[0] == 14100000);
+	CHECK(v.radio.rx[link_rx_index(&v.radio, 1)].freq_hz[0] == 7074000);
+	fakerig_get_stats(r.f, &st);
+	CHECK(st.selected == 1);
+
+	//
+	// Scope rows and RX audio flow
+	//
+	clock_gettime(CLOCK_MONOTONIC, &t0);
+	while (!have_row && secs_since(&t0) < 5.0) {
+		have_row = session_get_scope_row(link_session(), 0, &row) ||
+			session_get_scope_row(link_session(), 1, &row);
+		sleep_ms(20);
+	}
+	CHECK(have_row);
+	if (have_row) {
+		CHECK(row.len == 689);
+		CHECK(row.high_hz > row.low_hz);
+	}
+	fakerig_get_stats(r.f, &st);
+	CHECK(st.scope_rows_sent > 0);
+	CHECK(st.audio_packets_sent > 0);
+	CHECK(st.civ_unknown == 0);
+
+	//
+	// Disconnect: the rig sees the client go
+	//
+	link_close();
+	sleep_ms(100);
+	fakerig_get_stats(r.f, &st);
+	CHECK(!st.client);
+	rig_stop(&r);
+}
+
+//
+// Wrong password: refused, the session ends as an authentication failure
+//
+
+static void test_refused(void)
+{
+	struct rig_thread r;
+	struct conn c;
+	struct link_view v;
+	struct fakerig_stats st;
+
+	if (rig_start(&r, "user", "secret") != 0) {
+		G_FAILS++;
+		return;
+	}
+	c = rig_conn(&r, "user", "wrong");
+	CHECK(link_open(&c, C_RIG_DIR) == 0);
+	CHECK(wait_view(p_ended, NULL, 10.0, &v));
+	CHECK(v.reason == SESSION_REASON_AUTH);
+	link_close();
+	fakerig_get_stats(r.f, &st);
+	CHECK(st.logins_refused >= 1 && st.logins == 0);
+	rig_stop(&r);
+
+	//
+	// The right password is let in
+	//
+	if (rig_start(&r, "user", "secret") != 0) {
+		G_FAILS++;
+		return;
+	}
+	c = rig_conn(&r, "user", "secret");
+	CHECK(link_open(&c, C_RIG_DIR) == 0);
+	CHECK(wait_view(p_ready, NULL, 10.0, &v));
+	link_close();
+	rig_stop(&r);
+}
+
+int main(void)
+{
+	test_session();
+	test_refused();
+
+	if (G_FAILS != 0) {
+		fprintf(stderr, "test_fakerig: %d failed\n", G_FAILS);
+		return EXIT_FAILURE;
+	}
+	printf("test_fakerig: ok\n");
+	return EXIT_SUCCESS;
+}

@@ -11,9 +11,9 @@
 DEBUG ?= 0
 
 ifeq ($(DEBUG),1)
-BUILD := build/debug
+BUILD ?= build/debug
 else
-BUILD := build/release
+BUILD ?= build/release
 endif
 
 .DEFAULT_GOAL := all

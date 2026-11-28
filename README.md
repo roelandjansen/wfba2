@@ -47,6 +47,31 @@ program, else the submodule's `rigs/` in the source tree.
 
 `make shot` renders the main window to `build/release/shot.png` without a display.
 
+## Testing without a radio: fakerig
+
+`fakerig` (built with wfba2) is a fake Icom LAN radio on this computer. It speaks the
+RS-BA1 / wfview UDP protocol and answers every CI-V command of a wfview rig file;
+frequency, mode, both receivers, the VFO buttons, meters, transmit and both scopes are
+modelled, and it sends RX audio (noise, CW on MAIN, a tone on SUB).
+
+```
+build/release/fakerig --rig IC-785x
+build/release/fakerig --rig IC-7760 --user me --pass secret --port 50001
+```
+
+Then connect wfba2 to `127.0.0.1`, control port `50001` (any login unless `--user` /
+`--pass` are given). On fakerig's console, as if turned on the radio:
+`freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `status`,
+`quit`. `--trace` prints every CI-V command it receives.
+
+`make test` runs wfba2's own tests, including a full session against fakerig.
+
+To try wfba2 against a libx6100_app checkout with changes not yet in the submodule:
+
+```
+make APP=../libx6100_app BUILD=build/dev
+```
+
 ## Licence
 
 GPL-3.0-or-later. See `LICENSE`.

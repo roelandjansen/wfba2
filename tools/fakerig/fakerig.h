@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// fakerig: a fake Icom LAN radio for testing wfba2 (and any RS-BA1 / wfview UDP
+// client) without hardware. One client at a time.
+//
+// The CI-V side is driven by a wfview .rig file (IC-785x, IC-7760, ...): every
+// command the file defines is answered. Sets are stored and acknowledged (FB),
+// gets return the stored value or a default. Frequency, mode, the VFO actions,
+// meters, transmit and the scope (both receivers) are modelled; RX audio is
+// noise with a tone per receiver, in PCM16, PCM8 or u-law as Icom radios send.
+//
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define FAKERIG_STREAMS		3	/* control, CI-V, audio */
+
+struct fakerig_opts {
+
+	//
+	// Rig
+	//
+	const char *rig_path;	/* a .rig file */
+
+	//
+	// Network: the control port; CI-V and audio use the next two (0 = any free ports)
+	//
+	const char *bind_addr;	/* NULL = 127.0.0.1 */
+	uint16_t port;
+
+	//
+	// Login: NULL = any username / password is accepted
+	//
+	const char *user;
+	const char *pass;
+
+	//
+	// Logging to stderr; trace: every CI-V command received, in hex
+	//
+	bool verbose;
+	bool trace;
+};
+
+struct fakerig_stats {
+
+	//
+	// Connection
+	//
+	bool client;		/* a client is logged in */
+	bool civ_open;
+	bool audio_open;
+	uint8_t rx_codec;
+	uint32_t rx_rate;
+
+	//
+	// Traffic
+	//
+	uint32_t logins;
+	uint32_t logins_refused;
+	uint32_t civ_frames_in;
+	uint32_t civ_unknown;
+	uint32_t scope_rows_sent;
+	uint32_t audio_packets_sent;
+	uint32_t audio_bytes_in;
+
+	//
+	// Rig state (receiver 0 = MAIN, 1 = SUB)
+	//
+	uint64_t freq_hz[2];
+	int mode_reg[2];
+	int selected;
+	bool dual_watch;
+	bool transmit;
+};
+
+struct fakerig;
+
+//
+// Lifecycle
+//
+
+int fakerig_open(struct fakerig **out, const struct fakerig_opts *o, char *err, size_t err_size);
+void fakerig_close(struct fakerig *f);
+uint16_t fakerig_port(const struct fakerig *f, int stream);
+const char *fakerig_model(const struct fakerig *f);
+
+// One pass: wait up to timeout_ms for packets, handle them, run the timers
+void fakerig_step(struct fakerig *f, int timeout_ms);
+
+//
+// The rig's own controls (any thread): as if turned on the radio. A change of
+// the selected receiver is sent out as CI-V transceive
+//
+
+void fakerig_set_freq(struct fakerig *f, int receiver, uint64_t hz);
+void fakerig_set_mode(struct fakerig *f, int receiver, int mode_reg);
+void fakerig_set_transmit(struct fakerig *f, bool on);
+void fakerig_select(struct fakerig *f, int receiver);	/* MAIN / SUB button: not sent, clients poll it */
+void fakerig_get_stats(struct fakerig *f, struct fakerig_stats *out);

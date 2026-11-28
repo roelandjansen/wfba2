@@ -1,0 +1,1448 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// fakerig: a fake Icom LAN radio. See fakerig.h.
+//
+// Protocol side as the libx6100_app core expects it (core/control.c, civ_stream.c,
+// audio_stream.c, udp_stream.c): are-you-there / I-am-here / ready on each stream,
+// login, token confirm / renew / remove, one radio in the capabilities list,
+// connection info "available", stream request answered with the CI-V and audio
+// ports, pings both ways (stamped with the time of day in ms), disconnect.
+//
+
+#include "fakerig.h"
+
+#include <arpa/inet.h>
+#include <errno.h>
+#include <math.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "core/passcode.h"
+#include "core/proto.h"
+#include "core/rigfile.h"
+
+#define C_SRV_ID		0x46524947u	/* "FRIG" */
+#define C_CONTROLLER		0xe0
+#define C_MAX_VALUES		512
+#define C_VALUE_MAX		16
+#define C_SCOPE_CHUNK		50		/* data bytes per Scope Wave Data frame, as Icom */
+#define C_AUDIO_PERIOD_MS	20
+#define C_AUDIO_MAX_PAYLOAD	1000
+#define C_PING_MS		500
+#define C_METER_MS		100
+#define C_COMMONCAP		0x8010
+#define C_PI			3.14159265358979323846
+
+enum stream_id {
+	ST_CONTROL,
+	ST_CIV,
+	ST_AUDIO
+};
+
+//
+// CI-V command kinds the fake models; everything else is a stored value
+//
+
+enum kind {
+	K_GENERIC,
+	K_IGNORE,
+	K_ID,
+	K_FREQ_GET,
+	K_FREQ_SET,
+	K_MODE_GET,
+	K_MODE_SET,
+	K_FREQ_RX,
+	K_MODE_RX,
+	K_DATA_FILTER,
+	K_RXBYTE,		/* scope settings: the first data byte is the receiver */
+	K_SWAP,
+	K_EQUAL,
+	K_DW_OFF,
+	K_DW_ON,
+	K_DW,
+	K_MAIN_SELECT,
+	K_SUB_SELECT,
+	K_SEL_BAND,
+	K_SCOPE_RX,
+	K_SCOPE_DUAL,
+	K_SCOPE_ON,
+	K_SCOPE_OUTPUT,
+	K_S_METER,
+	K_TX_METER,
+	K_VD_METER,
+	K_ID_METER,
+	K_TRANSMIT
+};
+
+struct stream {
+	int fd;
+	uint16_t port;
+	struct sockaddr_in peer;
+	bool have_peer;
+	uint16_t seq;		/* tracked packets */
+	uint16_t ping_seq;
+	uint16_t send_seq_b;	/* CI-V / audio inner sequence (big endian on the wire) */
+	uint32_t client_id;
+	int64_t t_ping;
+};
+
+struct value {
+	int cmd;
+	int rx;			/* -1: one value for the rig */
+	uint8_t len;
+	uint8_t d[C_VALUE_MAX];
+};
+
+struct rx_state {
+	uint64_t freq;
+	uint8_t mode;		/* mode register */
+	uint8_t data;
+	uint8_t filter;
+	int s_meter;		/* 0-241, wanders */
+	int64_t t_scope;
+};
+
+struct fakerig {
+	pthread_mutex_t lock;
+	struct fakerig_opts o;
+	struct rig_def def;
+	enum kind kind[RIG_MAX_CMDS];
+	struct stream st[FAKERIG_STREAMS];
+	struct fakerig_stats stats;
+
+	//
+	// Rig state
+	//
+	struct rx_state rx[2];
+	int selected;
+	bool dual_watch;
+	bool transmit;
+	int scope_rx;
+	bool scope_dual;
+	bool scope_on;
+	bool scope_output;
+	size_t n_values;
+	struct value values[C_MAX_VALUES];
+
+	//
+	// Client session
+	//
+	bool client;
+	uint32_t token;
+	uint8_t rx_codec;
+	uint8_t tx_codec;
+	uint32_t rx_rate;
+	bool audio_ok;
+	uint64_t audio_pos;	/* samples sent */
+	int64_t t_audio;
+	int64_t t_meter;
+	uint32_t rand_state;
+	int unknown_logged;
+};
+
+//
+// Time, logging, small helpers
+//
+
+static int64_t now_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static uint32_t day_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_REALTIME, &ts);
+	return (uint32_t)((ts.tv_sec % 86400) * 1000 + ts.tv_nsec / 1000000);
+}
+
+static void say(const struct fakerig *f, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+
+static void say(const struct fakerig *f, const char *fmt, ...)
+{
+	va_list ap;
+
+	if (!f->o.verbose)
+		return;
+	va_start(ap, fmt);
+	fprintf(stderr, "fakerig: ");
+	vfprintf(stderr, fmt, ap);
+	fprintf(stderr, "\n");
+	va_end(ap);
+}
+
+static uint32_t rnd(struct fakerig *f)
+{
+	f->rand_state = f->rand_state * 1103515245u + 12345u;
+	return (f->rand_state >> 8) & 0xffffu;
+}
+
+static uint8_t bcd1(int v)
+{
+	return (uint8_t)(((v / 10) % 10) << 4 | (v % 10));
+}
+
+static int unbcd1(uint8_t b)
+{
+	return (b >> 4) * 10 + (b & 0x0f);
+}
+
+// 0-255 as Icom levels: two BCD bytes, 0x01 0x28 = 128
+static void bcd2(int v, uint8_t out[2])
+{
+	out[0] = bcd1(v / 100);
+	out[1] = bcd1(v % 100);
+}
+
+static int unbcd2(const uint8_t *d)
+{
+	return unbcd1(d[0]) * 100 + unbcd1(d[1]);
+}
+
+static void freq_bcd(uint64_t hz, uint8_t out[5])
+{
+	for (int i = 0; i < 5; i++) {
+		out[i] = (uint8_t)((hz % 10) | ((hz / 10) % 10) << 4);
+		hz /= 100;
+	}
+}
+
+static uint64_t bcd_freq(const uint8_t *d, size_t n)
+{
+	uint64_t hz = 0;
+	uint64_t m = 1;
+
+	for (size_t i = 0; i < n; i++) {
+		hz += (uint64_t)(d[i] & 0x0f) * m;
+		m *= 10;
+		hz += (uint64_t)(d[i] >> 4) * m;
+		m *= 10;
+	}
+	return hz;
+}
+
+//
+// Sockets and packets
+//
+
+static int open_socket(struct stream *s, const char *addr, uint16_t port)
+{
+	struct sockaddr_in sa;
+	socklen_t sl = sizeof(sa);
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sin_family = AF_INET;
+	sa.sin_port = htons(port);
+	if (inet_pton(AF_INET, addr, &sa.sin_addr) != 1)
+		return -1;
+	s->fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (s->fd < 0)
+		return -1;
+	if (bind(s->fd, (struct sockaddr *)(void *)&sa, sizeof(sa)) != 0) {
+		close(s->fd);
+		s->fd = -1;
+		return -1;
+	}
+	getsockname(s->fd, (struct sockaddr *)(void *)&sa, &sl);
+	s->port = ntohs(sa.sin_port);
+	return 0;
+}
+
+static void hdr(struct fakerig *f, int sid, uint8_t *p, size_t len, uint16_t type)
+{
+	memset(p, 0, len);
+	proto_put_le32(p + PROTO_OFF_LEN, (uint32_t)len);
+	proto_put_le16(p + PROTO_OFF_TYPE, type);
+	proto_put_le32(p + PROTO_OFF_SENTID, C_SRV_ID + (uint32_t)sid);
+	proto_put_le32(p + PROTO_OFF_RCVDID, f->st[sid].client_id);
+}
+
+static void send_raw(struct fakerig *f, int sid, uint8_t *p, size_t len, bool tracked)
+{
+	struct stream *s = &f->st[sid];
+
+	if (!s->have_peer)
+		return;
+	if (tracked) {
+		s->seq++;
+		proto_put_le16(p + PROTO_OFF_SEQ, s->seq);
+	}
+	sendto(s->fd, p, len, 0, (struct sockaddr *)(void *)&s->peer, sizeof(s->peer));
+}
+
+//
+// Rig file: kinds and defaults
+//
+
+static enum kind kind_of(const char *type)
+{
+	static const struct {
+		const char *type;
+		enum kind kind;
+	} C_KINDS[] = {
+		{ "Freq (TRX)", K_IGNORE }, { "Mode (TRX)", K_IGNORE }, { "Scope Wave Data", K_IGNORE },
+		{ "Transceiver ID", K_ID },
+		{ "Freq Get", K_FREQ_GET }, { "Selected Freq", K_FREQ_GET },
+		{ "Freq Set", K_FREQ_SET },
+		{ "Mode Get", K_MODE_GET }, { "Selected Mode", K_MODE_GET },
+		{ "Mode Set", K_MODE_SET },
+		{ "RX Frequency", K_FREQ_RX }, { "RX Mode", K_MODE_RX },
+		{ "Data Mode Filter", K_DATA_FILTER },
+		{ "Scope Mode", K_RXBYTE }, { "Scope Span", K_RXBYTE }, { "Scope Edge", K_RXBYTE },
+		{ "Scope Hold", K_RXBYTE }, { "Scope Ref", K_RXBYTE }, { "Scope Speed", K_RXBYTE },
+		{ "Scope VBW", K_RXBYTE }, { "Scope RBW", K_RXBYTE }, { "Scope Center Type", K_RXBYTE },
+		{ "VFO Swap M/S", K_SWAP }, { "VFO Equal MS", K_EQUAL },
+		{ "VFO Dual Watch Off", K_DW_OFF }, { "VFO Dual Watch On", K_DW_ON }, { "VFO Dual Watch", K_DW },
+		{ "VFO Main Select", K_MAIN_SELECT }, { "VFO Sub Select", K_SUB_SELECT },
+		{ "VFO Main/Sub Band", K_SEL_BAND },
+		{ "Scope Main/Sub", K_SCOPE_RX }, { "Scope Single/Dual", K_SCOPE_DUAL },
+		{ "Scope On/Off", K_SCOPE_ON }, { "Scope Data Output", K_SCOPE_OUTPUT },
+		{ "S Meter", K_S_METER },
+		{ "Power Meter", K_TX_METER }, { "SWR Meter", K_TX_METER }, { "ALC Meter", K_TX_METER },
+		{ "Comp Meter", K_TX_METER }, { "Vd Meter", K_VD_METER }, { "Id Meter", K_ID_METER },
+		{ "Transceiver Status", K_TRANSMIT },
+	};
+
+	for (size_t i = 0; i < sizeof(C_KINDS) / sizeof(C_KINDS[0]); i++) {
+		if (strcmp(C_KINDS[i].type, type) == 0)
+			return C_KINDS[i].kind;
+	}
+	return K_GENERIC;
+}
+
+// The value a get returns before anything was set (as a rig fresh from reset)
+static size_t default_value(const struct fakerig *f, const char *type, const uint8_t *cmd, size_t n, uint8_t *out)
+{
+	static const struct {
+		const char *type;
+		int level;		/* -1: one byte below */
+		uint8_t byte;
+	} C_DEFAULTS[] = {
+		{ "AF Gain", 100, 0 }, { "RF Gain", 255, 0 }, { "Squelch", 0, 0 }, { "RF Power", 128, 0 },
+		{ "Mic Gain", 128, 0 }, { "NR Level", 128, 0 }, { "NB Level", 128, 0 }, { "PBT Inner", 128, 0 },
+		{ "PBT Outer", 128, 0 }, { "CW Pitch", 128, 0 }, { "Key Speed", 128, 0 },
+		{ "Monitor Gain", 128, 0 }, { "Compressor Level", 64, 0 }, { "Manual Notch", 128, 0 },
+		{ "AGC Status", -1, 0x02 }, { "Tuning Step", -1, 0x03 }, { "Filter Width", -1, 0x28 },
+		{ "Split/Duplex", -1, 0x00 }, { "Antenna", -1, 0x00 },
+	};
+
+	(void)f;
+	for (size_t i = 0; i < sizeof(C_DEFAULTS) / sizeof(C_DEFAULTS[0]); i++) {
+		if (strcmp(C_DEFAULTS[i].type, type) != 0)
+			continue;
+		if (C_DEFAULTS[i].level < 0) {
+			out[0] = C_DEFAULTS[i].byte;
+			return 1;
+		}
+		bcd2(C_DEFAULTS[i].level, out);
+		return 2;
+	}
+
+	//
+	// Unknown: levels (14 xx) and meters (15 xx) are two bytes, the rest one
+	//
+	if (n >= 1 && (cmd[0] == 0x14 || cmd[0] == 0x15)) {
+		out[0] = 0;
+		out[1] = 0;
+		return 2;
+	}
+	out[0] = 0;
+	return 1;
+}
+
+static struct value *value_find(struct fakerig *f, int cmd, int rx)
+{
+	for (size_t i = 0; i < f->n_values; i++) {
+		if (f->values[i].cmd == cmd && f->values[i].rx == rx)
+			return &f->values[i];
+	}
+	return NULL;
+}
+
+static void value_store(struct fakerig *f, int cmd, int rx, const uint8_t *d, size_t len)
+{
+	struct value *v = value_find(f, cmd, rx);
+
+	if (v == NULL) {
+		if (f->n_values >= C_MAX_VALUES)
+			return;
+		v = &f->values[f->n_values++];
+		v->cmd = cmd;
+		v->rx = rx;
+	}
+	if (len > C_VALUE_MAX)
+		len = C_VALUE_MAX;
+	v->len = (uint8_t)len;
+	memcpy(v->d, d, len);
+}
+
+static int cmd_index(const struct fakerig *f, const char *type)
+{
+	for (size_t i = 0; i < f->def.n_cmds; i++) {
+		if (strcmp(f->def.cmds[i].type, type) == 0)
+			return (int)i;
+	}
+	return -1;
+}
+
+// A stored value of a receiver-byte scope setting (receiver 0 / 1), else its default
+static size_t scope_setting(struct fakerig *f, const char *type, int rx, uint8_t *out)
+{
+	const int cmd = cmd_index(f, type);
+	const struct value *v = cmd >= 0 ? value_find(f, cmd, rx) : NULL;
+
+	if (v != NULL) {
+		memcpy(out, v->d, v->len);
+		return v->len;
+	}
+	if (strcmp(type, "Scope Span") == 0) {
+		// +-25 kHz if the rig has it, else its first span
+		uint32_t hz = f->def.n_spans > 0 ? f->def.spans[0].freq : 25000;
+
+		for (size_t i = 0; i < f->def.n_spans; i++) {
+			if (f->def.spans[i].freq == 25000)
+				hz = 25000;
+		}
+		freq_bcd(hz, out);
+		return 5;
+	}
+	if (strcmp(type, "Scope Ref") == 0) {
+		out[0] = 0;
+		out[1] = 0;
+		out[2] = 0;
+		return 3;
+	}
+	out[0] = (strcmp(type, "Scope Edge") == 0 || strcmp(type, "Scope Speed") == 0) ? 0x01 : 0x00;
+	return 1;
+}
+
+//
+// CI-V out
+//
+
+static void civ_send(struct fakerig *f, const uint8_t *frame, size_t len)
+{
+	uint8_t p[0x15 + 1024];
+
+	if (!f->stats.civ_open || len > 1024)
+		return;
+	hdr(f, ST_CIV, p, 0x15 + len, 0);
+	p[0x10] = 0xc1;
+	proto_put_le16(p + 0x11, (uint16_t)len);
+	proto_put_be16(p + 0x13, ++f->st[ST_CIV].send_seq_b);
+	memcpy(p + 0x15, frame, len);
+	send_raw(f, ST_CIV, p, 0x15 + len, true);
+}
+
+// FE FE to civ [29 rx] cmd... data... FD
+static void civ_reply(struct fakerig *f, uint8_t to, int prefix_rx, const uint8_t *cmd, size_t n,
+		const uint8_t *d, size_t dl)
+{
+	uint8_t fr[64];
+	size_t k = 0;
+
+	if (n + dl + 8 > sizeof(fr))
+		return;
+	fr[k++] = 0xfe;
+	fr[k++] = 0xfe;
+	fr[k++] = to;
+	fr[k++] = (uint8_t)f->def.civ_address;
+	if (prefix_rx >= 0) {
+		fr[k++] = 0x29;
+		fr[k++] = (uint8_t)prefix_rx;
+	}
+	memcpy(fr + k, cmd, n);
+	k += n;
+	if (dl > 0)
+		memcpy(fr + k, d, dl);
+	k += dl;
+	fr[k++] = 0xfd;
+	civ_send(f, fr, k);
+}
+
+static void civ_ack(struct fakerig *f, uint8_t to, bool ok)
+{
+	const uint8_t c = ok ? 0xfb : 0xfa;
+
+	civ_reply(f, to, -1, &c, 1, NULL, 0);
+}
+
+// The selected receiver's frequency as CI-V transceive (the rig's own knob)
+static void civ_transceive_freq(struct fakerig *f)
+{
+	const uint8_t cmd = 0x00;
+	uint8_t d[5];
+
+	freq_bcd(f->rx[f->selected].freq, d);
+	civ_reply(f, 0x00, -1, &cmd, 1, d, 5);
+}
+
+static void civ_transceive_mode(struct fakerig *f)
+{
+	const uint8_t cmd = 0x01;
+	const uint8_t d[2] = { bcd1(f->rx[f->selected].mode), f->rx[f->selected].filter };
+
+	civ_reply(f, 0x00, -1, &cmd, 1, d, 2);
+}
+
+//
+// CI-V in: one command (after FE FE to from, FD removed)
+//
+
+static int meter_value(struct fakerig *f, enum kind k, const char *type, int rx)
+{
+	if (k == K_S_METER)
+		return f->transmit && rx == f->selected ? 0 : f->rx[rx].s_meter;
+	if (k == K_VD_METER)
+		return 210;
+	if (k == K_ID_METER)
+		return f->transmit ? 140 : 12;
+	if (!f->transmit)
+		return 0;
+	if (strcmp(type, "Power Meter") == 0)
+		return 120 + (int)(rnd(f) % 8);
+	if (strcmp(type, "SWR Meter") == 0)
+		return 20;
+	if (strcmp(type, "ALC Meter") == 0)
+		return 60 + (int)(rnd(f) % 30);
+	return 40 + (int)(rnd(f) % 40);	/* Comp */
+}
+
+static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, size_t len)
+{
+	int prefix = -1;
+	int cmd = -1;
+	size_t used;
+	const uint8_t *d;
+	size_t dl;
+	const struct rig_cmd *c;
+	enum kind k;
+	int rx;
+	uint8_t out[C_VALUE_MAX + 8];
+
+	f->stats.civ_frames_in++;
+	if (len == 0)
+		return;
+	if (f->o.trace) {
+		char hex[3 * 32 + 1];
+		size_t pos = 0;
+
+		for (size_t i = 0; i < len && i < 32; i++)
+			pos += (size_t)snprintf(hex + pos, sizeof(hex) - pos, "%02x ", p[i]);
+		fprintf(stderr, "fakerig: civ in %s\n", hex);
+	}
+
+	if (f->def.has_command29 && len >= 2 && p[0] == 0x29) {
+		prefix = p[1] <= 1 ? p[1] : 0;
+		p += 2;
+		len -= 2;
+	}
+
+	for (used = len < 4 ? len : 4; used > 0 && cmd < 0; used--) {
+		for (size_t i = 0; i < f->def.n_cmds; i++) {
+			if (f->def.cmds[i].n == used && memcmp(f->def.cmds[i].bytes, p, used) == 0) {
+				cmd = (int)i;
+				break;
+			}
+		}
+		if (cmd >= 0)
+			break;
+	}
+	if (cmd < 0) {
+		f->stats.civ_unknown++;
+		if (f->unknown_logged++ < 10)
+			say(f, "unknown CI-V command %02x%s", p[0], len > 1 ? " ..." : "");
+		civ_ack(f, from, false);
+		return;
+	}
+
+	c = &f->def.cmds[cmd];
+	if (f->o.trace)
+		fprintf(stderr, "fakerig:   = %s (kind %d)\n", c->type, (int)f->kind[cmd]);
+	k = f->kind[cmd];
+	d = p + c->n;
+	dl = len - c->n;
+	rx = prefix >= 0 ? prefix : f->selected;
+
+	switch (k) {
+	case K_IGNORE:
+		return;
+
+	case K_ID:
+		out[0] = (uint8_t)f->def.civ_address;
+		civ_reply(f, from, -1, c->bytes, c->n, out, 1);
+		return;
+
+	case K_FREQ_GET:
+		freq_bcd(f->rx[f->selected].freq, out);
+		civ_reply(f, from, -1, c->bytes, c->n, out, 5);
+		return;
+
+	case K_FREQ_SET:
+		if (dl >= 5)
+			f->rx[f->selected].freq = bcd_freq(d, 5);
+		civ_ack(f, from, dl >= 5);
+		return;
+
+	case K_MODE_GET:
+		out[0] = bcd1(f->rx[f->selected].mode);
+		out[1] = f->rx[f->selected].filter;
+		civ_reply(f, from, -1, c->bytes, c->n, out, 2);
+		return;
+
+	case K_MODE_SET:
+		if (dl >= 1) {
+			f->rx[f->selected].mode = (uint8_t)unbcd1(d[0]);
+			if (dl >= 2)
+				f->rx[f->selected].filter = d[1];
+		}
+		civ_ack(f, from, dl >= 1);
+		return;
+
+	case K_FREQ_RX:
+	case K_MODE_RX: {
+		// 25 / 26: 00 the selected receiver, 01 the other one
+		int r;
+
+		if (dl < 1) {
+			civ_ack(f, from, false);
+			return;
+		}
+		r = d[0] == 0 ? f->selected : 1 - f->selected;
+		if (dl == 1) {
+			out[0] = d[0];
+			if (k == K_FREQ_RX) {
+				freq_bcd(f->rx[r].freq, out + 1);
+				civ_reply(f, from, -1, c->bytes, c->n, out, 6);
+			} else {
+				out[1] = bcd1(f->rx[r].mode);
+				out[2] = f->rx[r].data;
+				out[3] = f->rx[r].filter;
+				civ_reply(f, from, -1, c->bytes, c->n, out, 4);
+			}
+			return;
+		}
+		if (k == K_FREQ_RX && dl >= 6) {
+			f->rx[r].freq = bcd_freq(d + 1, 5);
+		} else if (k == K_MODE_RX) {
+			f->rx[r].mode = (uint8_t)unbcd1(d[1]);
+			if (dl >= 3)
+				f->rx[r].data = d[2];
+			if (dl >= 4)
+				f->rx[r].filter = d[3];
+		}
+		civ_ack(f, from, true);
+		return;
+	}
+
+	case K_DATA_FILTER:
+		if (dl == 0) {
+			out[0] = f->rx[f->selected].data;
+			out[1] = f->rx[f->selected].filter;
+			civ_reply(f, from, -1, c->bytes, c->n, out, 2);
+			return;
+		}
+		f->rx[f->selected].data = d[0];
+		if (dl >= 2 && d[1] != 0)
+			f->rx[f->selected].filter = d[1];
+		civ_ack(f, from, true);
+		return;
+
+	case K_RXBYTE: {
+		int r;
+		size_t n;
+
+		if (dl < 1) {
+			civ_ack(f, from, false);
+			return;
+		}
+		r = d[0] <= 1 ? d[0] : 0;
+		if (dl == 1) {
+			out[0] = (uint8_t)r;
+			n = scope_setting(f, c->type, r, out + 1);
+			civ_reply(f, from, -1, c->bytes, c->n, out, n + 1);
+			return;
+		}
+		value_store(f, cmd, r, d + 1, dl - 1);
+		civ_ack(f, from, true);
+		return;
+	}
+
+	case K_SWAP: {
+		const struct rx_state t = f->rx[0];
+
+		f->rx[0].freq = f->rx[1].freq;
+		f->rx[0].mode = f->rx[1].mode;
+		f->rx[0].filter = f->rx[1].filter;
+		f->rx[1].freq = t.freq;
+		f->rx[1].mode = t.mode;
+		f->rx[1].filter = t.filter;
+		civ_ack(f, from, true);
+		return;
+	}
+
+	case K_EQUAL:
+		f->rx[1 - f->selected].freq = f->rx[f->selected].freq;
+		f->rx[1 - f->selected].mode = f->rx[f->selected].mode;
+		f->rx[1 - f->selected].filter = f->rx[f->selected].filter;
+		civ_ack(f, from, true);
+		return;
+
+	case K_DW_OFF:
+	case K_DW_ON:
+		f->dual_watch = k == K_DW_ON;
+		civ_ack(f, from, true);
+		return;
+
+	case K_MAIN_SELECT:
+	case K_SUB_SELECT:
+		f->selected = k == K_SUB_SELECT ? 1 : 0;
+		civ_ack(f, from, true);
+		return;
+
+	case K_DW:
+	case K_SEL_BAND:
+	case K_SCOPE_RX:
+	case K_SCOPE_DUAL:
+	case K_SCOPE_ON:
+	case K_SCOPE_OUTPUT: {
+		int *ip = NULL;
+		bool *bp = NULL;
+
+		switch (k) {
+		case K_DW: bp = &f->dual_watch; break;
+		case K_SEL_BAND: ip = &f->selected; break;
+		case K_SCOPE_RX: ip = &f->scope_rx; break;
+		case K_SCOPE_DUAL: bp = &f->scope_dual; break;
+		case K_SCOPE_ON: bp = &f->scope_on; break;
+		default: bp = &f->scope_output; break;
+		}
+		if (dl == 0) {
+			out[0] = (uint8_t)(ip != NULL ? *ip : (*bp ? 1 : 0));
+			civ_reply(f, from, -1, c->bytes, c->n, out, 1);
+			return;
+		}
+		if (ip != NULL)
+			*ip = d[0] != 0 ? 1 : 0;
+		else
+			*bp = d[0] != 0;
+		civ_ack(f, from, true);
+		return;
+	}
+
+	case K_S_METER:
+	case K_TX_METER:
+	case K_VD_METER:
+	case K_ID_METER:
+		bcd2(meter_value(f, k, c->type, rx), out);
+		civ_reply(f, from, prefix, c->bytes, c->n, out, 2);
+		return;
+
+	case K_TRANSMIT:
+		if (dl == 0) {
+			out[0] = f->transmit ? 1 : 0;
+			civ_reply(f, from, -1, c->bytes, c->n, out, 1);
+			return;
+		}
+		if (f->transmit != (d[0] != 0))
+			say(f, "PTT %s", d[0] != 0 ? "on" : "off");
+		f->transmit = d[0] != 0;
+		civ_ack(f, from, true);
+		return;
+
+	case K_GENERIC:
+	default: {
+		const int key = c->cmd29 ? rx : -1;
+		const struct value *v;
+		size_t n;
+
+		if (dl > 0) {
+			value_store(f, cmd, key, d, dl);
+			civ_ack(f, from, true);
+			return;
+		}
+		if (!c->get) {
+			civ_ack(f, from, true);	/* an action without a value */
+			return;
+		}
+		v = value_find(f, cmd, key);
+		if (v != NULL) {
+			memcpy(out, v->d, v->len);
+			n = v->len;
+		} else {
+			n = default_value(f, c->type, c->bytes, c->n, out);
+		}
+		civ_reply(f, from, c->cmd29 ? prefix : -1, c->bytes, c->n, out, n);
+		return;
+	}
+	}
+}
+
+// One UDP payload of CI-V: split on FD, check FE FE and the address
+static void handle_civ_data(struct fakerig *f, const uint8_t *b, size_t len)
+{
+	size_t start = 0;
+
+	for (size_t i = 0; i < len; i++) {
+		size_t n;
+
+		if (b[i] != 0xfd)
+			continue;
+		n = i + 1 - start;
+		if (n >= 5 && b[start] == 0xfe && b[start + 1] == 0xfe &&
+				(b[start + 2] == (uint8_t)f->def.civ_address || b[start + 2] == 0x00))
+			handle_command(f, b[start + 3], b + start + 4, n - 5);
+		start = i + 1;
+	}
+}
+
+//
+// Control stream
+//
+
+static void reset_client(struct fakerig *f, const char *why)
+{
+	if (f->client)
+		say(f, "client gone (%s)", why);
+	f->client = false;
+	f->stats.civ_open = false;
+	f->stats.audio_open = false;
+	f->audio_ok = false;
+	f->stats.client = false;
+	for (int i = 0; i < FAKERIG_STREAMS; i++) {
+		f->st[i].have_peer = false;
+		f->st[i].seq = 0;
+		f->st[i].ping_seq = 0;
+		f->st[i].send_seq_b = 0;
+		f->st[i].t_ping = 0;
+	}
+}
+
+static bool login_ok(const struct fakerig *f, const uint8_t *b)
+{
+	uint8_t want[PASSCODE_MAX];
+	size_t n;
+
+	if (f->o.user == NULL && f->o.pass == NULL)
+		return true;
+	memset(want, 0, sizeof(want));
+	n = passcode_encode(f->o.user != NULL ? f->o.user : "", want);
+	if (memcmp(b + 0x40, want, n) != 0 || (n < PASSCODE_MAX && b[0x40 + n] != 0))
+		return false;
+	memset(want, 0, sizeof(want));
+	n = passcode_encode(f->o.pass != NULL ? f->o.pass : "", want);
+	return memcmp(b + 0x50, want, n) == 0 && (n == PASSCODE_MAX || b[0x50 + n] == 0);
+}
+
+static void send_capabilities(struct fakerig *f)
+{
+	uint8_t p[PROTO_CAPABILITIES_SIZE + PROTO_RADIO_CAP_SIZE];
+	uint8_t *e = p + PROTO_CAPABILITIES_SIZE;
+	uint8_t q[PROTO_CONNINFO_SIZE];
+
+	hdr(f, ST_CONTROL, p, sizeof(p), 0);
+	proto_put_le16(p + 0x40, 1);
+	proto_put_le16(e + 0x07, C_COMMONCAP);
+	memcpy(e + 0x0a, "\x00\x90\xc7\x46\x52\x47", 6);	/* MAC */
+	memcpy(e + 0x10, f->def.model, strnlen(f->def.model, 32));
+	memcpy(e + 0x30, "ICOM_VAUDIO", 11);
+	e[0x52] = (uint8_t)f->def.civ_address;
+	proto_put_le16(e + 0x53, 0x8b);		/* RX sample rates */
+	proto_put_le16(e + 0x55, 0x8b);		/* TX sample rates: TX available */
+	proto_put_be32(e + 0x5a, 115200);
+	send_raw(f, ST_CONTROL, p, sizeof(p), true);
+
+	hdr(f, ST_CONTROL, q, sizeof(q), 0);
+	proto_put_le16(q + 0x27, C_COMMONCAP);
+	memcpy(q + 0x2a, "\x00\x90\xc7\x46\x52\x47", 6);
+	memcpy(q + 0x40, f->def.model, strnlen(f->def.model, 32));
+	send_raw(f, ST_CONTROL, q, sizeof(q), true);	/* busy = 0: available */
+}
+
+static void handle_control(struct fakerig *f, const uint8_t *b, size_t len)
+{
+	uint8_t p[PROTO_CONNINFO_SIZE];
+
+	if (len == PROTO_LOGIN_SIZE) {
+		const bool ok = login_ok(f, b);
+
+		hdr(f, ST_CONTROL, p, PROTO_LOGIN_RESPONSE_SIZE, 0);
+		memcpy(p + 0x1a, b + 0x1a, 2);
+		f->token = 0x10000000u + (uint32_t)rnd(f);
+		proto_put_le32(p + 0x1c, f->token);
+		memcpy(p + 0x40, "FTTH", 4);
+		if (!ok) {
+			proto_put_le32(p + 0x30, 0xfeffffffu);
+			f->stats.logins_refused++;
+			say(f, "login refused (wrong username or password)");
+		} else {
+			f->stats.logins++;
+			say(f, "login");
+		}
+		send_raw(f, ST_CONTROL, p, PROTO_LOGIN_RESPONSE_SIZE, true);
+	} else if (len == PROTO_TOKEN_SIZE && b[0x15] == 0x02) {
+		send_capabilities(f);
+	} else if (len == PROTO_TOKEN_SIZE && b[0x15] == 0x05) {
+		hdr(f, ST_CONTROL, p, PROTO_TOKEN_SIZE, 0);
+		p[0x14] = 0x02;
+		p[0x15] = 0x05;
+		memcpy(p + 0x1a, b + 0x1a, 2);
+		proto_put_le32(p + 0x1c, f->token);
+		send_raw(f, ST_CONTROL, p, PROTO_TOKEN_SIZE, true);
+	} else if (len == PROTO_TOKEN_SIZE && b[0x15] == 0x01) {
+		reset_client(f, "token removed");
+	} else if (len == PROTO_CONNINFO_SIZE && b[0x15] == 0x03) {
+		f->rx_codec = b[0x72];
+		f->tx_codec = b[0x73];
+		f->rx_rate = proto_get_be32(b + 0x74);
+		f->audio_ok = f->rx_codec == 0x01 || f->rx_codec == 0x02 || f->rx_codec == 0x04 ||
+			f->rx_codec == 0x08 || f->rx_codec == 0x10 || f->rx_codec == 0x20;
+		if (f->rx_rate != 8000 && f->rx_rate != 16000 && f->rx_rate != 24000 && f->rx_rate != 48000)
+			f->audio_ok = false;
+		f->stats.rx_codec = f->rx_codec;
+		f->stats.rx_rate = f->rx_rate;
+		f->client = true;
+		f->stats.client = true;
+		say(f, "streams requested: RX codec 0x%02x at %u Hz, TX codec 0x%02x%s", f->rx_codec,
+			(unsigned int)f->rx_rate, f->tx_codec, f->audio_ok ? "" : " (RX codec not one an Icom radio sends: no audio)");
+
+		hdr(f, ST_CONTROL, p, PROTO_STATUS_SIZE, 0);
+		proto_put_be16(p + 0x42, f->st[ST_CIV].port);
+		proto_put_be16(p + 0x46, f->st[ST_AUDIO].port);
+		send_raw(f, ST_CONTROL, p, PROTO_STATUS_SIZE, true);
+	}
+}
+
+//
+// Packets common to all streams; the rest per stream
+//
+
+static void handle_packet(struct fakerig *f, int sid, const uint8_t *b, size_t len)
+{
+	const uint16_t type = proto_get_le16(b + PROTO_OFF_TYPE);
+	struct stream *s = &f->st[sid];
+	uint8_t p[PROTO_PING_SIZE];
+
+	s->client_id = proto_get_le32(b + PROTO_OFF_SENTID);
+
+	if (len == PROTO_CONTROL_SIZE && type == PROTO_TYPE_AREYOUTHERE) {
+		hdr(f, sid, p, PROTO_CONTROL_SIZE, PROTO_TYPE_IAMHERE);
+		send_raw(f, sid, p, PROTO_CONTROL_SIZE, false);
+		if (s->t_ping == 0)
+			s->t_ping = now_ms() + C_PING_MS;
+		if (sid == ST_AUDIO)
+			f->stats.audio_open = true;
+		return;
+	}
+	if (len == PROTO_CONTROL_SIZE && type == PROTO_TYPE_READY) {
+		hdr(f, sid, p, PROTO_CONTROL_SIZE, PROTO_TYPE_READY);
+		send_raw(f, sid, p, PROTO_CONTROL_SIZE, false);
+		return;
+	}
+	if (len == PROTO_CONTROL_SIZE && type == PROTO_TYPE_DISCONNECT) {
+		if (sid == ST_CONTROL)
+			reset_client(f, "disconnect");
+		else
+			s->have_peer = false;
+		if (sid == ST_CIV)
+			f->stats.civ_open = false;
+		if (sid == ST_AUDIO)
+			f->stats.audio_open = false;
+		return;
+	}
+	if (len == PROTO_PING_SIZE && type == PROTO_TYPE_PING) {
+		if (b[PROTO_OFF_PING_REPLY] == 0) {
+			memcpy(p, b, PROTO_PING_SIZE);
+			proto_put_le32(p + PROTO_OFF_SENTID, C_SRV_ID + (uint32_t)sid);
+			proto_put_le32(p + PROTO_OFF_RCVDID, s->client_id);
+			p[PROTO_OFF_PING_REPLY] = 0x01;
+			send_raw(f, sid, p, PROTO_PING_SIZE, false);
+		}
+		return;
+	}
+	if (type == PROTO_TYPE_RETRANSMIT || len == PROTO_CONTROL_SIZE)
+		return;	/* retransmit requests and idles: nothing is ever lost on loopback */
+
+	switch (sid) {
+	case ST_CONTROL:
+		handle_control(f, b, len);
+		break;
+	case ST_CIV:
+		if (len == PROTO_OPENCLOSE_SIZE) {
+			// The client repeats "open" until CI-V data flows: log changes only
+			const bool open = b[0x15] == 0x04;
+
+			if (open != f->stats.civ_open)
+				say(f, "CI-V %s", open ? "open" : "closed");
+			f->stats.civ_open = open;
+		} else if (len > 0x15 && b[0x10] == 0xc1) {
+			size_t n = proto_get_le16(b + 0x11);
+
+			if (n > len - 0x15)
+				n = len - 0x15;
+			handle_civ_data(f, b + 0x15, n);
+		}
+		break;
+	case ST_AUDIO:
+		if (len > 0x18)
+			f->stats.audio_bytes_in += (uint32_t)(len - 0x18);
+		break;
+	default:
+		break;
+	}
+}
+
+//
+// Scope: one row of the receiver's spectrum, sent as Scope Wave Data sequences
+//
+
+static int station(int64_t off_hz, int64_t at_hz, int width_hz, int level)
+{
+	const int64_t d = off_hz > at_hz ? off_hz - at_hz : at_hz - off_hz;
+
+	if (d >= width_hz)
+		return 0;
+	return (int)(level - level * d / width_hz);
+}
+
+static void send_scope_row(struct fakerig *f, int rx, int64_t t)
+{
+	const int len = f->def.spect_len_max > 0 ? f->def.spect_len_max : 689;
+	const int amp_max = f->def.spect_amp_max > 0 ? f->def.spect_amp_max : 200;
+	const int chunks = (len + C_SCOPE_CHUNK - 1) / C_SCOPE_CHUNK;
+	const int seq_max = chunks + 1;
+	uint8_t setting[C_VALUE_MAX];
+	uint8_t bins[1024];
+	uint8_t fr[16 + C_SCOPE_CHUNK + 32];
+	uint64_t half;
+	uint64_t center = f->rx[rx].freq;
+	bool fixed;
+
+	scope_setting(f, "Scope Span", rx, setting);
+	half = bcd_freq(setting, 5);
+	if (half == 0)
+		half = 25000;
+	scope_setting(f, "Scope Mode", rx, setting);
+	fixed = setting[0] != 0;
+
+	//
+	// Noise floor and a few stations around the VFO, one drifting slowly
+	//
+	for (int i = 0; i < len && i < (int)sizeof(bins); i++) {
+		const int64_t off = (int64_t)(((double)i / len - 0.5) * 2.0 * (double)half);
+		const int64_t drift = (t / 40) % 30000 - 15000;
+		int a = 14 + (int)(rnd(f) % 12);
+
+		a += station(off, -18000, 1300, 85 + (rx == 1 ? -20 : 0));
+		a += station(off, -6200, 180, 140);
+		a += station(off, 3500, 1200, 110);
+		a += station(off, 11000, 900, 70);
+		a += station(off, drift, 150, 95);
+		if (a > amp_max)
+			a = amp_max;
+		bins[i] = (uint8_t)a;
+	}
+
+	for (int seq = 1; seq <= seq_max; seq++) {
+		size_t k = 0;
+
+		fr[k++] = 0xfe;
+		fr[k++] = 0xfe;
+		fr[k++] = C_CONTROLLER;
+		fr[k++] = (uint8_t)f->def.civ_address;
+		fr[k++] = 0x27;
+		fr[k++] = 0x00;
+		fr[k++] = (uint8_t)rx;
+		fr[k++] = bcd1(seq);
+		fr[k++] = bcd1(seq_max);
+		if (seq == 1) {
+			fr[k++] = fixed ? 0x01 : 0x00;
+			if (fixed) {
+				freq_bcd(center - half, fr + k);
+				freq_bcd(center + half, fr + k + 5);
+			} else {
+				freq_bcd(center, fr + k);
+				freq_bcd(half, fr + k + 5);
+			}
+			k += 10;
+			fr[k++] = 0x00;	/* in range */
+		} else {
+			const int from = (seq - 2) * C_SCOPE_CHUNK;
+			const int n = len - from < C_SCOPE_CHUNK ? len - from : C_SCOPE_CHUNK;
+
+			memcpy(fr + k, bins + from, (size_t)n);
+			k += (size_t)n;
+		}
+		fr[k++] = 0xfd;
+		civ_send(f, fr, k);
+	}
+	f->stats.scope_rows_sent++;
+}
+
+static void run_scope(struct fakerig *f, int64_t t)
+{
+	if (!f->stats.civ_open || !f->scope_on || !f->scope_output)
+		return;
+	for (int rx = 0; rx < 2 && rx < (f->def.receivers > 0 ? f->def.receivers : 1); rx++) {
+		uint8_t speed[C_VALUE_MAX];
+		int64_t period;
+
+		if (!f->scope_dual && rx != f->scope_rx)
+			continue;
+		scope_setting(f, "Scope Speed", rx, speed);
+		period = speed[0] == 0 ? 50 : (speed[0] == 1 ? 100 : 200);
+		if (t < f->rx[rx].t_scope)
+			continue;
+		f->rx[rx].t_scope = t + period;
+		send_scope_row(f, rx, t);
+	}
+}
+
+//
+// RX audio: noise plus CW on MAIN (700 Hz, "CQ" keyed), a 500 Hz tone on SUB
+//
+
+static float cw_key(uint64_t sample, uint32_t rate)
+{
+	// "-.-. --.-" at about 18 WPM (66 ms per dot), then a pause
+	static const char C_PATTERN[] = "111010111010000011101110101110000000000";
+	const uint64_t dot = rate / 15;
+	const size_t at = (size_t)((sample / dot) % (sizeof(C_PATTERN) - 1));
+
+	return C_PATTERN[at] == '1' ? 1.0f : 0.0f;
+}
+
+static float noise(struct fakerig *f)
+{
+	return ((float)(rnd(f) % 2001) - 1000.0f) / 1000.0f;
+}
+
+static float af_gain(struct fakerig *f, int rx)
+{
+	const int cmd = cmd_index(f, "AF Gain");
+	const struct value *v = cmd >= 0 ? value_find(f, cmd, rx) : NULL;
+
+	if (cmd >= 0 && v == NULL)
+		v = value_find(f, cmd, -1);
+	return v != NULL && v->len >= 2 ? (float)unbcd2(v->d) / 128.0f : 100.0f / 128.0f;
+}
+
+static uint8_t ulaw_encode(int16_t s)
+{
+	const int bias = 0x84;
+	int sign = (s >> 8) & 0x80;
+	int v = sign != 0 ? -(int)s : (int)s;
+	int exp = 7;
+
+	if (v > 32635)
+		v = 32635;
+	v += bias;
+	for (int mask = 0x4000; (v & mask) == 0 && exp > 0; mask >>= 1)
+		exp--;
+	return (uint8_t)~(sign | exp << 4 | ((v >> (exp + 3)) & 0x0f));
+}
+
+static size_t put_sample(uint8_t codec, float v, uint8_t *out)
+{
+	int16_t s;
+
+	if (v > 1.0f)
+		v = 1.0f;
+	if (v < -1.0f)
+		v = -1.0f;
+	s = (int16_t)(v * 32767.0f);
+	switch (codec) {
+	case 0x04:
+	case 0x10:
+		out[0] = (uint8_t)(s & 0xff);
+		out[1] = (uint8_t)((uint16_t)s >> 8);
+		return 2;
+	case 0x02:
+	case 0x08:
+		out[0] = (uint8_t)(128 + (int)(v * 127.0f));
+		return 1;
+	default:
+		out[0] = ulaw_encode(s);
+		return 1;
+	}
+}
+
+static void send_audio_block(struct fakerig *f)
+{
+	const uint32_t rate = f->rx_rate;
+	const size_t frames = rate * C_AUDIO_PERIOD_MS / 1000;
+	const bool stereo = f->rx_codec == 0x08 || f->rx_codec == 0x10 || f->rx_codec == 0x20;
+	const size_t bps = (f->rx_codec == 0x04 || f->rx_codec == 0x10) ? 2 : 1;
+	const float g_main = af_gain(f, 0);
+	const float g_sub = af_gain(f, 1);
+	uint8_t block[48000 / 50 * 2 * 2];
+	size_t n = 0;
+
+	for (size_t i = 0; i < frames; i++) {
+		const uint64_t at = f->audio_pos + i;
+		const double t = (double)at / rate;
+		float m = 0.03f * noise(f) + 0.25f * cw_key(at, rate) * (float)sin(2.0 * C_PI * 700.0 * t);
+		float s = 0.03f * noise(f) + 0.15f * (float)sin(2.0 * C_PI * 500.0 * t);
+
+		m *= g_main;
+		s *= g_sub;
+		if (f->transmit) {
+			m = 0.0f;
+			s = 0.0f;
+		}
+		if (stereo) {
+			n += put_sample(f->rx_codec, m, block + n);
+			n += put_sample(f->rx_codec, f->dual_watch ? s : 0.0f, block + n);
+		} else {
+			n += put_sample(f->rx_codec, f->selected == 0 ? m : s, block + n);
+		}
+	}
+	f->audio_pos += frames;
+
+	//
+	// Out in packets of whole frames, each at most C_AUDIO_MAX_PAYLOAD bytes
+	//
+	{
+		const size_t frame_bytes = bps * (stereo ? 2 : 1);
+		const size_t per = C_AUDIO_MAX_PAYLOAD / frame_bytes * frame_bytes;
+
+		for (size_t off = 0; off < n; off += per) {
+			const size_t len = n - off < per ? n - off : per;
+			uint8_t p[0x18 + C_AUDIO_MAX_PAYLOAD];
+
+			hdr(f, ST_AUDIO, p, 0x18 + len, 0);
+			proto_put_le16(p + 0x10, len == 0xa0 ? 0x9781 : 0x0080);
+			proto_put_be16(p + 0x12, ++f->st[ST_AUDIO].send_seq_b);
+			proto_put_be16(p + 0x16, (uint16_t)len);
+			memcpy(p + 0x18, block + off, len);
+			send_raw(f, ST_AUDIO, p, 0x18 + len, true);
+			f->stats.audio_packets_sent++;
+		}
+	}
+}
+
+static void run_audio(struct fakerig *f, int64_t t)
+{
+	if (!f->client || !f->audio_ok || !f->st[ST_AUDIO].have_peer)
+		return;
+	if (f->t_audio == 0)
+		f->t_audio = t;
+	for (int catch_up = 0; t >= f->t_audio && catch_up < 5; catch_up++) {
+		send_audio_block(f);
+		f->t_audio += C_AUDIO_PERIOD_MS;
+	}
+	if (t >= f->t_audio)
+		f->t_audio = t + C_AUDIO_PERIOD_MS;	/* too far behind: skip ahead */
+}
+
+//
+// Timers
+//
+
+static void run_timers(struct fakerig *f, int64_t t)
+{
+	for (int i = 0; i < FAKERIG_STREAMS; i++) {
+		struct stream *s = &f->st[i];
+		uint8_t p[PROTO_PING_SIZE];
+
+		if (!s->have_peer || s->t_ping == 0 || t < s->t_ping)
+			continue;
+		hdr(f, i, p, PROTO_PING_SIZE, PROTO_TYPE_PING);
+		proto_put_le16(p + PROTO_OFF_SEQ, s->ping_seq++);
+		p[PROTO_OFF_PING_REPLY] = 0x00;
+		proto_put_le32(p + PROTO_OFF_PING_TIME, day_ms());
+		send_raw(f, i, p, PROTO_PING_SIZE, false);
+		s->t_ping = t + C_PING_MS;
+	}
+
+	if (t >= f->t_meter) {
+		f->t_meter = t + C_METER_MS;
+		for (int rx = 0; rx < 2; rx++) {
+			const int base = rx == 0 ? 70 : 45;
+			int v = f->rx[rx].s_meter + (int)(rnd(f) % 21) - 10;
+
+			v += (base - v) / 4;
+			f->rx[rx].s_meter = v < 0 ? 0 : (v > 241 ? 241 : v);
+		}
+	}
+
+	run_scope(f, t);
+	run_audio(f, t);
+}
+
+//
+// Public
+//
+
+int fakerig_open(struct fakerig **out, const struct fakerig_opts *o, char *err, size_t err_size)
+{
+	struct fakerig *f = calloc(1, sizeof(*f));
+	const char *addr = o->bind_addr != NULL ? o->bind_addr : "127.0.0.1";
+
+	*out = NULL;
+	if (f == NULL) {
+		snprintf(err, err_size, "out of memory");
+		return -1;
+	}
+	f->o = *o;
+	pthread_mutex_init(&f->lock, NULL);
+	for (int i = 0; i < FAKERIG_STREAMS; i++)
+		f->st[i].fd = -1;
+
+	if (rigfile_load(&f->def, o->rig_path, err, err_size) != 0) {
+		fakerig_close(f);
+		return -1;
+	}
+	for (size_t i = 0; i < f->def.n_cmds; i++)
+		f->kind[i] = kind_of(f->def.cmds[i].type);
+
+	for (int i = 0; i < FAKERIG_STREAMS; i++) {
+		const uint16_t port = o->port != 0 ? (uint16_t)(o->port + i) : 0;
+
+		if (open_socket(&f->st[i], addr, port) != 0) {
+			snprintf(err, err_size, "cannot bind %s:%u: %s", addr, (unsigned int)port, strerror(errno));
+			fakerig_close(f);
+			return -1;
+		}
+	}
+
+	//
+	// A rig fresh from reset: MAIN on 20 m FT8, SUB on 40 m, both USB FIL1
+	//
+	f->rand_state = (uint32_t)now_ms();
+	f->rx[0].freq = 14074000;
+	f->rx[1].freq = 7074000;
+	for (int rx = 0; rx < 2; rx++) {
+		f->rx[rx].mode = 1;
+		f->rx[rx].filter = 1;
+		f->rx[rx].s_meter = rx == 0 ? 70 : 45;
+	}
+	f->scope_on = true;
+	*out = f;
+	return 0;
+}
+
+void fakerig_close(struct fakerig *f)
+{
+	if (f == NULL)
+		return;
+	for (int i = 0; i < FAKERIG_STREAMS; i++) {
+		if (f->st[i].fd >= 0)
+			close(f->st[i].fd);
+	}
+	pthread_mutex_destroy(&f->lock);
+	free(f);
+}
+
+uint16_t fakerig_port(const struct fakerig *f, int stream)
+{
+	return stream >= 0 && stream < FAKERIG_STREAMS ? f->st[stream].port : 0;
+}
+
+const char *fakerig_model(const struct fakerig *f)
+{
+	return f->def.model;
+}
+
+void fakerig_step(struct fakerig *f, int timeout_ms)
+{
+	struct pollfd pfd[FAKERIG_STREAMS];
+	int64_t t;
+
+	for (int i = 0; i < FAKERIG_STREAMS; i++) {
+		pfd[i].fd = f->st[i].fd;
+		pfd[i].events = POLLIN;
+		pfd[i].revents = 0;
+	}
+	if (timeout_ms > 10)
+		timeout_ms = 10;	/* audio and scope timers run at 10 ms resolution */
+
+	if (poll(pfd, FAKERIG_STREAMS, timeout_ms) > 0) {
+		pthread_mutex_lock(&f->lock);
+		for (int i = 0; i < FAKERIG_STREAMS; i++) {
+			uint8_t b[PROTO_MAX_PACKET];
+			struct sockaddr_in from;
+			socklen_t fl = sizeof(from);
+			ssize_t n;
+
+			if (!(pfd[i].revents & POLLIN))
+				continue;
+			n = recvfrom(f->st[i].fd, b, sizeof(b), 0, (struct sockaddr *)(void *)&from, &fl);
+			if (n < PROTO_CONTROL_SIZE)
+				continue;
+			f->st[i].peer = from;
+			f->st[i].have_peer = true;
+			handle_packet(f, i, b, (size_t)n);
+		}
+		pthread_mutex_unlock(&f->lock);
+	}
+
+	t = now_ms();
+	pthread_mutex_lock(&f->lock);
+	run_timers(f, t);
+	pthread_mutex_unlock(&f->lock);
+}
+
+void fakerig_set_freq(struct fakerig *f, int receiver, uint64_t hz)
+{
+	if (receiver < 0 || receiver > 1)
+		return;
+	pthread_mutex_lock(&f->lock);
+	f->rx[receiver].freq = hz;
+	if (receiver == f->selected)
+		civ_transceive_freq(f);
+	pthread_mutex_unlock(&f->lock);
+}
+
+void fakerig_set_mode(struct fakerig *f, int receiver, int mode_reg)
+{
+	if (receiver < 0 || receiver > 1)
+		return;
+	pthread_mutex_lock(&f->lock);
+	f->rx[receiver].mode = (uint8_t)mode_reg;
+	if (receiver == f->selected)
+		civ_transceive_mode(f);
+	pthread_mutex_unlock(&f->lock);
+}
+
+void fakerig_set_transmit(struct fakerig *f, bool on)
+{
+	pthread_mutex_lock(&f->lock);
+	f->transmit = on;
+	pthread_mutex_unlock(&f->lock);
+}
+
+void fakerig_get_stats(struct fakerig *f, struct fakerig_stats *out)
+{
+	pthread_mutex_lock(&f->lock);
+	*out = f->stats;
+	for (int rx = 0; rx < 2; rx++) {
+		out->freq_hz[rx] = f->rx[rx].freq;
+		out->mode_reg[rx] = f->rx[rx].mode;
+	}
+	out->selected = f->selected;
+	out->dual_watch = f->dual_watch;
+	out->transmit = f->transmit;
+	pthread_mutex_unlock(&f->lock);
+}
+
+void fakerig_select(struct fakerig *f, int receiver)
+{
+	if (receiver < 0 || receiver > 1)
+		return;
+	pthread_mutex_lock(&f->lock);
+	f->selected = receiver;
+	pthread_mutex_unlock(&f->lock);
+}

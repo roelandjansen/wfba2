@@ -255,14 +255,15 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 	rx_tag(r, lcd, x0 + 272, 78, 0, "NR", UI_TAG_DIM);
 	rx_tag(r, lcd, x0 + 120, 102, 0, "VSC", UI_TAG_DIM);
 
-	r->mode = ui_tag(lcd, x0 + (main_rx ? 52 : 92), 128, 92, "---", UI_TAG_FILL);
+	r->mode = ui_tag(lcd, x0 + (main_rx ? 52 : 72), 128, 92, "---", UI_TAG_FILL);
 	lv_obj_set_style_text_font(r->mode, UI_F_MODE, 0);
-	r->filter = ui_tag(lcd, x0 + (main_rx ? 150 : 190), 130, 0, "FIL-", UI_TAG_BOX);
-	r->step = ui_tag(lcd, x0 + (main_rx ? 196 : 236), 130, 0, "TS-100", UI_TAG_BOX);
+	r->filter = ui_tag(lcd, x0 + (main_rx ? 150 : 170), 130, 66, "FIL-", UI_TAG_BOX);
+	lv_label_set_long_mode(r->filter, LV_LABEL_LONG_CLIP);
+	r->step = ui_tag(lcd, x0 + (main_rx ? 222 : 242), 130, 0, "TS-100", UI_TAG_BOX);
 
 	if (main_rx) {
-		ui_tag(lcd, x0 + 290, 130, 0, "RIT", UI_TAG_DIM);
-		ui_tag(lcd, x0 + 332, 130, 0, "dTX", UI_TAG_DIM);
+		ui_tag(lcd, x0 + 306, 130, 0, "RIT", UI_TAG_DIM);
+		ui_tag(lcd, x0 + 348, 130, 0, "dTX", UI_TAG_DIM);
 	}
 
 	r->freq = ui_text(lcd, x0 + (main_rx ? 76 : 120), main_rx ? 160 : 168, "--.---.--",
@@ -529,9 +530,11 @@ void ui_main_update(const struct link_view *v)
 	} else {
 		lv_label_set_text(G_UI.model, "REMOTE CONTROL SOFTWARE");
 	}
-	update_rx(&G_UI.rx[0], connected ? &v->radio.rx[0] : NULL, connected, active == 0);
-	update_rx(&G_UI.rx[1], connected && receivers > 1 ? &v->radio.rx[1] : NULL, connected && receivers > 1,
-		active == 1);
+	// The core's rx[0] is the selected receiver: put MAIN and SUB on their own halves
+	update_rx(&G_UI.rx[0], connected ? &v->radio.rx[link_rx_index(&v->radio, 0)] : NULL, connected,
+		active == 0);
+	update_rx(&G_UI.rx[1], connected && receivers > 1 ? &v->radio.rx[link_rx_index(&v->radio, 1)] : NULL,
+		connected && receivers > 1, active == 1);
 
 	{
 		const bool tx = connected && v->radio.transmit.valid && v->radio.transmit.value != 0;

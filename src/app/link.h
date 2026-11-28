@@ -35,6 +35,10 @@ struct link_view {
 void link_profile(const struct conn *c, const char *rig_dir, struct profile *out);
 void link_describe(const struct session_info *info, const char *label, char *out, size_t size);
 
+// The core keeps rx[0] as the selected receiver and rx[1] as the other one (CI-V
+// 25 00 / 25 01). For MAIN (0) or SUB (1): its index in radio_state.rx[]
+int link_rx_index(const struct radio_state *st, int main_sub);
+
 //
 // Lifecycle (UI thread)
 //

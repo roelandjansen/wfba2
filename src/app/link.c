@@ -87,6 +87,15 @@ void link_describe(const struct session_info *info, const char *label, char *out
 	}
 }
 
+int link_rx_index(const struct radio_state *st, int main_sub)
+{
+	const bool sub_selected = st->rx_selected.valid && st->rx_selected.value == 1;
+
+	if (st->receivers < 2)
+		return 0;
+	return sub_selected ? 1 - main_sub : main_sub;
+}
+
 //
 // Lifecycle
 //

@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// fakerig: a fake Icom LAN radio on this computer, for testing wfba2.
+//
+//	fakerig [--rig FILE|MODEL] [--bind ADDR] [--port N] [--user U --pass P] [--trace] [--quiet]
+//
+// MODEL is a rig file name without .rig (IC-785x, IC-7760, ...), looked up in the
+// libx6100_app rigs/ next to this program's source tree, or $WFBA2_RIG_DIR. The
+// default is IC-785x on 127.0.0.1:50001 (CI-V 50002, audio 50003), any login.
+//
+// Console (stdin), as if turned on the radio:
+//	freq main|sub HZ    mode main|sub REG (1 USB, 0 LSB, 3 CW, 2 AM, 5 FM)
+//	select main|sub     tx on|off       status           quit
+//
+
+#include <errno.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "fakerig.h"
+
+static volatile sig_atomic_t G_STOP;
+
+static void on_signal(int sig)
+{
+	(void)sig;
+	G_STOP = 1;
+}
+
+//
+// Rig file: a path, or a model looked up in the rig directory
+//
+
+static int rig_path(const char *arg, char *out, size_t size)
+{
+	static const char *const C_DIRS[] = {
+		"%s/../../third_party/libx6100_app/rigs",	/* build/<variant>/fakerig */
+		"%s/../share/wfba2/rigs",
+	};
+	const char *env = getenv("WFBA2_RIG_DIR");
+	char exe[512];
+	char *slash;
+	ssize_t n;
+
+	if (strchr(arg, '/') != NULL || strstr(arg, ".rig") != NULL)
+		return snprintf(out, size, "%s", arg) < (int)size ? 0 : -1;
+
+	if (env != NULL && env[0] != '\0') {
+		snprintf(out, size, "%s/%s.rig", env, arg);
+		return access(out, R_OK) == 0 ? 0 : -1;
+	}
+	n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+	if (n <= 0)
+		return -1;
+	exe[n] = '\0';
+	slash = strrchr(exe, '/');
+	if (slash == NULL)
+		return -1;
+	*slash = '\0';
+	for (size_t i = 0; i < sizeof(C_DIRS) / sizeof(C_DIRS[0]); i++) {
+		char dir[600];
+
+		snprintf(dir, sizeof(dir), C_DIRS[i], exe);
+		if (snprintf(out, size, "%s/%s.rig", dir, arg) < (int)size && access(out, R_OK) == 0)
+			return 0;
+	}
+	return -1;
+}
+
+//
+// Console
+//
+
+static int receiver_of(const char *s)
+{
+	if (strcmp(s, "main") == 0 || strcmp(s, "0") == 0)
+		return 0;
+	if (strcmp(s, "sub") == 0 || strcmp(s, "1") == 0)
+		return 1;
+	return -1;
+}
+
+static void print_status(struct fakerig *f)
+{
+	struct fakerig_stats st;
+
+	fakerig_get_stats(f, &st);
+	printf("%s: client %s, CI-V %s, audio %s (codec 0x%02x %u Hz)\n", fakerig_model(f),
+		st.client ? "yes" : "no", st.civ_open ? "open" : "closed", st.audio_open ? "open" : "closed",
+		st.rx_codec, (unsigned int)st.rx_rate);
+	printf("  MAIN %llu Hz mode %d, SUB %llu Hz mode %d, selected %s, dual watch %s, %s\n",
+		(unsigned long long)st.freq_hz[0], st.mode_reg[0], (unsigned long long)st.freq_hz[1], st.mode_reg[1],
+		st.selected == 0 ? "MAIN" : "SUB", st.dual_watch ? "on" : "off", st.transmit ? "TX" : "RX");
+	printf("  logins %u (refused %u), CI-V in %u (unknown %u), scope rows %u, audio out %u, TX audio in %u bytes\n",
+		st.logins, st.logins_refused, st.civ_frames_in, st.civ_unknown, st.scope_rows_sent,
+		st.audio_packets_sent, st.audio_bytes_in);
+	fflush(stdout);
+}
+
+static void console_line(struct fakerig *f, char *line)
+{
+	char *cmd = strtok(line, " \t\r\n");
+	char *a = strtok(NULL, " \t\r\n");
+	char *b = strtok(NULL, " \t\r\n");
+
+	if (cmd == NULL)
+		return;
+	if (strcmp(cmd, "freq") == 0 && a != NULL && b != NULL && receiver_of(a) >= 0) {
+		fakerig_set_freq(f, receiver_of(a), strtoull(b, NULL, 10));
+	} else if (strcmp(cmd, "mode") == 0 && a != NULL && b != NULL && receiver_of(a) >= 0) {
+		fakerig_set_mode(f, receiver_of(a), (int)strtol(b, NULL, 10));
+	} else if (strcmp(cmd, "select") == 0 && a != NULL && receiver_of(a) >= 0) {
+		fakerig_select(f, receiver_of(a));
+	} else if (strcmp(cmd, "tx") == 0 && a != NULL) {
+		fakerig_set_transmit(f, strcmp(a, "on") == 0);
+	} else if (strcmp(cmd, "status") == 0) {
+		print_status(f);
+	} else if (strcmp(cmd, "quit") == 0) {
+		G_STOP = 1;
+	} else {
+		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, status, quit\n");
+		fflush(stdout);
+	}
+}
+
+static void usage(const char *prog)
+{
+	fprintf(stderr, "usage: %s [--rig FILE|MODEL] [--bind ADDR] [--port N] [--user U --pass P] [--trace] [--quiet]\n", prog);
+}
+
+int main(int argc, char *argv[])
+{
+	struct fakerig_opts o;
+	struct fakerig *f;
+	struct sigaction sa;
+	const char *rig = "IC-785x";
+	char path[700];
+	char err[256];
+	bool stdin_open = true;
+
+	memset(&o, 0, sizeof(o));
+	o.bind_addr = "127.0.0.1";
+	o.port = 50001;
+	o.verbose = true;
+
+	for (int i = 1; i < argc; i++) {
+		const bool more = i + 1 < argc;
+
+		if (strcmp(argv[i], "--rig") == 0 && more) {
+			rig = argv[++i];
+		} else if (strcmp(argv[i], "--bind") == 0 && more) {
+			o.bind_addr = argv[++i];
+		} else if (strcmp(argv[i], "--port") == 0 && more) {
+			o.port = (uint16_t)strtoul(argv[++i], NULL, 10);
+		} else if (strcmp(argv[i], "--user") == 0 && more) {
+			o.user = argv[++i];
+		} else if (strcmp(argv[i], "--pass") == 0 && more) {
+			o.pass = argv[++i];
+		} else if (strcmp(argv[i], "--trace") == 0) {
+			o.trace = true;
+		} else if (strcmp(argv[i], "--quiet") == 0) {
+			o.verbose = false;
+		} else {
+			usage(argv[0]);
+			return EXIT_FAILURE;
+		}
+	}
+
+	if (rig_path(rig, path, sizeof(path)) != 0) {
+		fprintf(stderr, "error: no rig file for %s (set WFBA2_RIG_DIR or give a path)\n", rig);
+		return EXIT_FAILURE;
+	}
+	o.rig_path = path;
+	if (fakerig_open(&f, &o, err, sizeof(err)) != 0) {
+		fprintf(stderr, "error: %s\n", err);
+		return EXIT_FAILURE;
+	}
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = on_signal;
+	sigaction(SIGINT, &sa, NULL);
+	sigaction(SIGTERM, &sa, NULL);
+
+	printf("fakerig: %s on %s:%u (CI-V %u, audio %u), %s; type 'status' or 'quit'\n", fakerig_model(f),
+		o.bind_addr, (unsigned int)fakerig_port(f, 0), (unsigned int)fakerig_port(f, 1),
+		(unsigned int)fakerig_port(f, 2), o.user != NULL ? "login checked" : "any login");
+	fflush(stdout);
+
+	while (!G_STOP) {
+		struct pollfd in = { STDIN_FILENO, POLLIN, 0 };
+
+		fakerig_step(f, 5);
+		if (stdin_open && poll(&in, 1, 0) > 0) {
+			char line[256];
+
+			if (fgets(line, sizeof(line), stdin) == NULL)
+				stdin_open = false;	/* run on without a console (background) */
+			else
+				console_line(f, line);
+		}
+	}
+	fakerig_close(f);
+	return EXIT_SUCCESS;
+}
