@@ -110,6 +110,31 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | Speed | Scope Speed | yes | done |
 | ATT, SET | as the main window; scope menu | | later |
 
+## Scope window look and its SET dialog (phase 7)
+
+From the RS-BA1 screenshots (Spectrum Scope (MAIN), Spectrum Scope Setting). "wfba2"
+here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
+
+| Item | Rig file command | Core | wfba2 |
+|---|---|---|---|
+| Header: ATT OFF / ATT-n | Attenuator Status | per receiver | missing |
+| Header: M / S / T (scope on MAIN, SUB, or TX) | Scope Main/Sub, Scope During TX | Main/Sub yes; During TX missing (C15) | missing |
+| Header: speed as arrows (one to three) | Scope Speed | yes | text (FAST / MID / SLOW) |
+| Header: CENTER blue / MAIN red / SUB green, "Grid 10k/10dB" | Scope Mode | yes | done |
+| Edges as offsets (-50k / +50k) in CENTER, frequencies in FIX / SCROLL | | | edges as frequencies always |
+| Axis under the waterfall: frequencies (14.00 ... 14.08) | | | offsets in kHz |
+| REF Level "± 0.0 dB" | Scope Ref | yes | "0.0 dB" |
+| SET: Scope during TX (CENTER type) ON / OFF | Scope During TX (27 1B) | missing (C15) | missing |
+| SET: Max Hold OFF / 10 s Hold / ON | | | ON / OFF only (MAX HOLD button) |
+| SET: CENTER Type Display (filter centre, carrier point, carrier point abs. freq.) | Scope Center Type | yes (addition 10) | missing |
+| SET: Marker Position (FIX / SCROLL): filter centre / carrier point | | | missing (marker at the carrier) |
+| SET: Waveform Type: Fill, Line, Fill+Line | | | Fill+Line only |
+| SET: Waveform colours (current, line, max hold), Default Colors | | | missing (fixed blue / white / orange; RS-BA1 defaults pink / yellow / teal) |
+| SET: Waterfall Speed (Slow / Mid / Fast) | | | missing (every row) |
+| SET: Waterfall Peak Color Level (Grid 1-10) | | | missing (a fixed palette; RS-BA1 dark blue to cyan) |
+| SET: Waterfall Marker Auto-hide ON / OFF | | | missing (no marker in the waterfall) |
+| SET, Fixed Edges: per band range, four low / high edge pairs, edited | Scope Fixed Edge Freq (27 1E), Scope Edge (27 16) | Edge yes; Fixed Edge Freq missing (C16) | missing (FIX uses the rig's edges) |
+
 ## Toolbar dialogs
 
 | Dialog | Needs | Core | wfba2 |
@@ -136,6 +161,8 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | C14 | Memory Write / to VFO / Clear queued after their select, in order (session_send_cmd went past the queue; a later select took the place of an earlier one) | 6 | done, `f6e3946` (addition 19) |
 | C12 | CW text (Send CW, 30 characters a frame, stop) and the voice TX memories (a Voice TX Memory rig file entry: 28 00) | 6 | done, `a1f90da` (addition 16) |
 | C13 | Vox Gain and Anti-Vox Gain decoded and settable, read at start-up with Monitor Gain | 6 | done, `7467c38` (addition 17) |
+| C15 | Scope During TX (27 1B) decoded and settable | 7 | open |
+| C16 | Scope Fixed Edge Freq (27 1E: band range, edge, low, high) decoded and settable, read for the ranges at start-up or on demand | 7 | open |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad open |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`
