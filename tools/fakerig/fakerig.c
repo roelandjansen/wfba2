@@ -62,6 +62,8 @@ enum kind {
 	K_MODE_GET,
 	K_MODE_SET,
 	K_FREQ_RX,
+	K_FREQ_UNSEL,		/* IC-9700 / 705: Unselected Freq / Mode (25 01 / 26 01): the VFO not selected */
+	K_MODE_UNSEL,
 	K_MODE_RX,
 	K_DATA_FILTER,
 	K_RXBYTE,		/* scope settings: the first data byte is the receiver */
@@ -324,9 +326,9 @@ static enum kind kind_of(const char *type)
 	} C_KINDS[] = {
 		{ "Freq (TRX)", K_IGNORE }, { "Mode (TRX)", K_IGNORE }, { "Scope Wave Data", K_IGNORE },
 		{ "Transceiver ID", K_ID },
-		{ "Freq Get", K_FREQ_GET }, { "Selected Freq", K_FREQ_GET },
+		{ "Freq Get", K_FREQ_GET }, { "Selected Freq", K_FREQ_GET }, { "Unselected Freq", K_FREQ_UNSEL },
 		{ "Freq Set", K_FREQ_SET },
-		{ "Mode Get", K_MODE_GET }, { "Selected Mode", K_MODE_GET },
+		{ "Mode Get", K_MODE_GET }, { "Selected Mode", K_MODE_GET }, { "Unselected Mode", K_MODE_UNSEL },
 		{ "Mode Set", K_MODE_SET },
 		{ "RX Frequency", K_FREQ_RX }, { "RX Mode", K_MODE_RX },
 		{ "Data Mode Filter", K_DATA_FILTER },
@@ -721,6 +723,38 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 				f->rx[r].filter = d[3];
 		}
 		civ_ack(f, from, true);
+		return;
+	}
+
+	case K_FREQ_UNSEL:
+	case K_MODE_UNSEL: {
+		// 25 01 / 26 01: the unselected VFO of the selected receiver. fakerig keeps no
+		// VFO B: it answers with the other receiver's, a plausible value (before: a
+		// one-byte default the core could not decode)
+		const int r = 1 - f->selected;
+
+		if (dl == 0) {
+			if (k == K_FREQ_UNSEL) {
+				freq_bcd(f->rx[r].freq, out);
+				civ_reply(f, from, -1, c->bytes, c->n, out, 5);
+			} else {
+				out[0] = bcd1(f->rx[r].mode);
+				out[1] = f->rx[r].data;
+				out[2] = f->rx[r].filter;
+				civ_reply(f, from, -1, c->bytes, c->n, out, 3);
+			}
+			return;
+		}
+		if (k == K_FREQ_UNSEL && dl >= 5) {
+			f->rx[r].freq = bcd_freq(d, 5);
+		} else if (k == K_MODE_UNSEL) {
+			f->rx[r].mode = (uint8_t)unbcd1(d[0]);
+			if (dl >= 2)
+				f->rx[r].data = d[1];
+			if (dl >= 3)
+				f->rx[r].filter = d[2];
+		}
+		civ_ack(f, from, k == K_MODE_UNSEL || dl >= 5);
 		return;
 	}
 
