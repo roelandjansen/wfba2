@@ -9,8 +9,9 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-Status: phases 1 to 6 of `docs/PLAN.md`: the main window with its receiver controls and TX,
-the Connect Set dialog, RX (audio, S meters, tuning), both scope windows, and the Memory,
+Status: phases 1 to 7 of `docs/PLAN.md`: the main window with its receiver controls and TX,
+the Connect Set dialog, RX (audio, S meters, tuning), both scope windows with their SET
+dialog, and the Memory,
 Voice, CW Keyer and Set Mode panels. A few keys stay disabled (memo pad, GENE, SET,
 TONE, VSC). Checked against fakerig only. See `docs/GAPS.md` for what
 the core still needs.
@@ -65,13 +66,22 @@ build/release/wfba2 --connect --scope both
   another client holds TX, the PTT time-out from Connect Set (the status bar counts
   down), and PTT drops within a second if wfba2 stops (heartbeat).
 - **Scope(MAIN)** / **Scope(SUB)** (toolbar, or `--scope main|sub|both`): the spectrum
-  scope of that receiver in a window of its own, spectrum above, waterfall below. With
-  one window open the radio shows that receiver's scope, with both open it sends both
-  (dual scope). Header: HOLD, speed (FAST / MID / SLOW), span narrower / wider, the
-  scope mode (CENTER, FIX, SCROLL-C, SCROLL-F). Bottom: ON, REF level in 0.5 dB steps,
-  VBW, averaging (OFF, 2, 3, 4) and MAX HOLD / CLEAR (these two in wfba2). A click in
-  the spectrum or waterfall tunes the receiver there (on the tuning step), the wheel
-  over it tunes it by steps. Closing a scope window closes only that window.
+  scope of that receiver in a window of its own, as RS-BA1's: spectrum above,
+  waterfall below. With one window open the radio shows that receiver's scope, with
+  both open it sends both (dual scope). Header: ATT, M / S / T, HOLD, the speed
+  arrows and the scope mode (click each to step it), MAIN / SUB and the grid. The
+  edges show the span in CENTER (-25k / +25k) and the edge frequencies in FIX /
+  SCROLL; a click on an edge or the wheel over them narrows or widens the span.
+  Bottom: ON, REF level (wheel, or click its left / right half: 0.5 dB), VBW and
+  Averaging (click), MAX HOLD CLEAR and **SET**. A click in the spectrum or waterfall
+  tunes the receiver there (on the tuning step), the wheel over it tunes it by steps.
+  Closing a scope window closes only that window.
+- **SET** in a scope window (RS-BA1's Spectrum Scope Setting): General has scope
+  during TX and the CENTER type display (the rig's), max hold (OFF / 10 s / ON),
+  marker position, waveform type and colours (click a colour to step it; Default
+  Colors), waterfall speed, peak colour level and marker auto-hide, kept in
+  `wfba2.conf` for both windows. Fixed Edges lists the rig's four edges for each band
+  range; pick a row, type low and high in MHz, SET.
 - **CW Keyer** (toolbar): memories M1-M8, edited in place and kept between runs;
   **SEND** (or Enter in the field) has the rig key it, **STOP** stops it; the rig's key
   speed. **Voice** (toolbar): plays the rig's voice TX memories T1-T8, **STOP** stops.

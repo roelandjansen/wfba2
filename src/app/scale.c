@@ -230,3 +230,37 @@ int scale_filter_centre(const char *mode, int width_hz)
 		return -off;
 	return 0;	/* CW, RTTY, AM, FM: the carrier is the centre */
 }
+
+bool scale_parse_mhz(const char *text, uint64_t *hz)
+{
+	uint64_t mhz = 0;
+	uint64_t frac = 0;
+	int digits = 0;
+	int frac_digits = 0;
+	const char *p = text;
+
+	while (*p == ' ')
+		p++;
+	for (; *p >= '0' && *p <= '9'; p++, digits++) {
+		if (mhz > 100000u)
+			return false;
+		mhz = mhz * 10u + (uint64_t)(*p - '0');
+	}
+	if (*p == '.') {
+		for (p++; *p >= '0' && *p <= '9'; p++) {
+			if (frac_digits < 6) {
+				frac = frac * 10u + (uint64_t)(*p - '0');
+				frac_digits++;
+			}
+			digits++;
+		}
+	}
+	while (*p == ' ')
+		p++;
+	if (*p != '\0' || digits == 0)
+		return false;
+	for (; frac_digits < 6; frac_digits++)
+		frac *= 10u;
+	*hz = mhz * 1000000u + frac;
+	return true;
+}

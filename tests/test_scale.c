@@ -183,6 +183,21 @@ static void test_scope_labels(void)
 	CHECK(scale_filter_centre("USB", 0) == 0);
 }
 
+static void test_parse_mhz(void)
+{
+	uint64_t hz = 0;
+
+	CHECK(scale_parse_mhz("14.350", &hz) && hz == 14350000);
+	CHECK(scale_parse_mhz("7", &hz) && hz == 7000000);
+	CHECK(scale_parse_mhz(" 0.475 ", &hz) && hz == 475000);
+	CHECK(scale_parse_mhz("1296.1234567", &hz) && hz == 1296123456);
+	CHECK(scale_parse_mhz(".5", &hz) && hz == 500000);
+	CHECK(!scale_parse_mhz("", &hz));
+	CHECK(!scale_parse_mhz("14.3a", &hz));
+	CHECK(!scale_parse_mhz("abc", &hz));
+	CHECK(!scale_parse_mhz(".", &hz));
+}
+
 int main(void)
 {
 	test_freq();
@@ -191,6 +206,7 @@ int main(void)
 	test_scope();
 	test_tx_meters();
 	test_scope_labels();
+	test_parse_mhz();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_scale: %d failed\n", G_FAILS);

@@ -32,6 +32,7 @@
 #include "ui/ui_main.h"
 #include "ui/ui_panels.h"
 #include "ui/ui_scope.h"
+#include "ui/ui_scope_set.h"
 
 #define C_POLL_MS	50
 #define C_WHEEL_QUEUE	32
@@ -195,6 +196,7 @@ static void handle_windows(void)
 
 		if (scope >= 0) {
 			remember_scope(scope, false);
+			ui_scope_set_forget(scope);
 			ui_scope_close(scope);
 			changed = true;
 		}
@@ -206,6 +208,7 @@ static void handle_windows(void)
 		G.scope_toggle[i] = false;
 		if (ui_scope_is_open(i)) {
 			remember_scope(i, false);
+			ui_scope_set_forget(i);
 			ui_scope_close(i);
 		} else {
 			open_scope(i);
@@ -338,6 +341,7 @@ static void poll_timer(lv_timer_t *t)
 	ui_main_update(&v);
 	ui_scope_update(&v);
 	ui_panels_update(&v);
+	ui_scope_set_update(&v);
 }
 
 //
@@ -475,7 +479,8 @@ int main(int argc, char *argv[])
 	G.screen = lv_screen_active();
 	ui_main_create(G.screen, &C_MAIN_EVENTS);
 	ui_panels_create(G.screen, &G.prefs, prefs_store);
-	ui_scope_settings(&G.prefs.scope, NULL);	/* SET: phase 7b */
+	ui_scope_settings(&G.prefs.scope, ui_scope_set_toggle);
+	ui_scope_set_init(&G.prefs.scope, prefs_store);
 	if (G.prefs.win[PREFS_WIN_MAIN].valid && main_window() != NULL)
 		SDL_SetWindowPosition(main_window(), G.prefs.win[PREFS_WIN_MAIN].x, G.prefs.win[PREFS_WIN_MAIN].y);
 	if (G.conns.current.label[0] != '\0') {

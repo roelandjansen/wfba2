@@ -78,3 +78,6 @@ void scale_axis_text(uint64_t hz, uint64_t step_hz, char *out, size_t size);
 void scale_ref_text(int tenths, char *out, size_t size);
 int scale_wf_level(int v, int amp_max, int peak_grid);
 int scale_filter_centre(const char *mode, int width_hz);
+
+// A frequency typed in MHz ("14.350", "7", " 0.475 "), to 1 Hz: false if it is none
+bool scale_parse_mhz(const char *text, uint64_t *hz);

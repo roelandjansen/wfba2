@@ -78,6 +78,8 @@ struct scope_win {
 	int ms;
 	lv_display_t *disp;
 	lv_indev_t *mouse;
+	lv_indev_t *kbd;	/* the SET dialog's text fields */
+	lv_group_t *group;
 	uint32_t win_id;
 
 	//
@@ -788,6 +790,12 @@ bool ui_scope_open(int main_sub)
 	w->mouse = lv_sdl_mouse_create();
 	if (w->mouse != NULL)
 		lv_indev_set_display(w->mouse, w->disp);
+	w->group = lv_group_create();
+	w->kbd = lv_sdl_keyboard_create();
+	if (w->kbd != NULL) {
+		lv_indev_set_display(w->kbd, w->disp);
+		lv_indev_set_group(w->kbd, w->group);
+	}
 
 	scr = lv_display_get_screen_active(w->disp);
 	lv_obj_set_style_bg_color(scr, lv_color_hex(UI_C_LCD_BG), 0);
@@ -815,6 +823,10 @@ void ui_scope_close(int main_sub)
 	w = &G_SCOPE[main_sub];
 	if (w->mouse != NULL)
 		lv_indev_delete(w->mouse);
+	if (w->kbd != NULL)
+		lv_indev_delete(w->kbd);
+	if (w->group != NULL)
+		lv_group_delete(w->group);
 	lv_display_delete(w->disp);	/* the SDL window and the screen go with it */
 	free(w->spec_px);
 	free(w->wf_px);
@@ -960,4 +972,9 @@ void ui_scope_move(int main_sub, int x, int y)
 	sw = SDL_GetWindowFromID(G_SCOPE[main_sub].win_id);
 	if (sw != NULL)
 		SDL_SetWindowPosition(sw, x, y);
+}
+
+lv_group_t *ui_scope_group(int main_sub)
+{
+	return ui_scope_is_open(main_sub) ? G_SCOPE[main_sub].group : NULL;
 }

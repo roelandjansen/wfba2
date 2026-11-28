@@ -54,3 +54,4 @@ void ui_scope_move(int main_sub, int x, int y);
 void ui_scope_settings(struct prefs_scope *s, void (*set_click)(int main_sub));
 void ui_scope_redraw(void);
 lv_obj_t *ui_scope_screen(int main_sub);
+lv_group_t *ui_scope_group(int main_sub);	/* its keyboard's group, for text fields */
