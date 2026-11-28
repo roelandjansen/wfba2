@@ -12,8 +12,8 @@ Phil Taylor (M0VSE), GPLv3).
 Status: phases 1 to 7 of `docs/PLAN.md`: the main window with its receiver controls and TX,
 the Connect Set dialog, RX (audio, S meters, tuning), both scope windows with their SET
 dialog, and the Memory,
-Voice, CW Keyer and Set Mode panels. A few keys stay disabled (memo pad, GENE, SET,
-TONE, VSC). Checked against fakerig only. See `docs/GAPS.md` for what
+Voice, CW Keyer and Set Mode panels. A few keys stay disabled (memo pad, GENE, the main
+window's SET, TONE, VSC). Checked against fakerig only. See `docs/GAPS.md` for what
 the core still needs.
 
 ## Building
