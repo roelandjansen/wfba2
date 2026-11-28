@@ -43,20 +43,21 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 
 | Control | Rig file command | Core | wfba2 |
 |---|---|---|---|
-| TRANSMIT | PTT (`tx_ptt`) | yes | later (5) |
+| TRANSMIT | PTT (`tx_ptt`), heartbeat, time-out | yes | done (click to key / unkey) |
 | TUNER | Tuner/ATU Status | yes | done |
-| TUNE | `tx_tune` | yes | later (5) |
+| TUNE | `tx_tune` | yes | done |
 | ANT | Antenna | per receiver | done (selected receiver) |
 | MONI | Monitor Status | yes | done |
 | BK-IN | Break-In Status | yes | done (OFF, BKIN, F-BKIN) |
 | P.AMP, ATT, IP+, AGC, NB, NR | as above, IP Plus Status | per receiver | done (selected receiver) |
 | COMP | Compressor Status, Compressor Level | yes | status done; level later (6, SET) |
 | TBW | SSB TX Bandwidth | yes | done |
-| MIC SET, SET | Mic Gain; menu settings | yes | later (6) |
+| MIC SET | Mic Gain; the LAN TX level and test tone (`tx_set_mic_gain`, `tx_set_test_tone`) | yes | done (a panel) |
+| SET | menu settings | | later (6) |
 | RF POWER | RF Power | yes | done |
 | CW PITCH | CW Pitch (Hz) | yes (settable since addition 14) | done |
 | Meters S | S Meter | per receiver | done |
-| Meters Po, ALC, COMP, SWR | meters | yes | later (5) |
+| Meters Po, ALC, COMP, SWR | Power / ALC / Comp / SWR Meter (polled while transmitting) | yes | done (Po on the S/Po row in TX) |
 
 ## FILTER / NOTCH panel (per receiver)
 

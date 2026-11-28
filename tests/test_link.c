@@ -41,7 +41,7 @@ static void test_profile(void)
 	c.mic_gain = 200;
 	c.lan_mod = false;
 
-	link_profile(&c, "/usr/share/wfba2/rigs", 0, &p);
+	link_profile(&c, "/usr/share/wfba2/rigs", 0, 0, &p);
 	CHECK(strcmp(p.host, "192.168.1.70") == 0);
 	CHECK(p.port_control == 50001);
 	CHECK(strcmp(p.username, "user16charsxxxxx") == 0);
@@ -54,17 +54,28 @@ static void test_profile(void)
 	CHECK(!p.lan_mod);
 
 	//
-	// Phase 1: no audio pipelines, PTT off; the time-out stays as set (0 = off)
+	// No audio devices: no pipelines. PTT is enabled with a heartbeat (the core
+	// refuses it without a TX path); the time-out stays as set (0 = off)
 	//
 	CHECK(p.dev_rate == 0 && p.cap_rate == 0);
-	CHECK(!p.enable_ptt);
+	CHECK(p.enable_ptt);
+	CHECK(p.ptt_heartbeat_ms == 1000);
 	CHECK(!p.ptt_timeout_enabled);
+
+	//
+	// Playback and capture rates as the devices opened; a PTT time-out of 120 s
+	//
+	c.ptt_timeout = 120;
+	link_profile(&c, "rigs", 48000, 44100, &p);
+	CHECK(p.dev_rate == 48000 && p.cap_rate == 44100);
+	CHECK(p.ptt_timeout_enabled && p.ptt_timeout_s == 120);
+	c.ptt_timeout = 0;
 
 	//
 	// An empty client name falls back to wfba2
 	//
 	c.client[0] = '\0';
-	link_profile(&c, "rigs", 0, &p);
+	link_profile(&c, "rigs", 0, 0, &p);
 	CHECK(strcmp(p.client_name, "wfba2") == 0);
 }
 

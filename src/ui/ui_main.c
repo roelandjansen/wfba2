@@ -106,6 +106,18 @@ struct ui_main {
 	int s_lit[2];
 
 	//
+	// TX (phase 5): ALC, COMP, SWR rows; TRANSMIT; the MIC SET panel
+	//
+	lv_obj_t *tx_ticks[3][C_METER_TICKS];
+	int tx_lit[3];
+	lv_obj_t *btn_transmit;
+	bool ptt;
+	lv_obj_t *mic_panel;
+	lv_obj_t *mic_level;
+	lv_obj_t *mic_level_text;
+	lv_obj_t *mic_tone;
+
+	//
 	// Dials: MAIN (big), SUB (lower right), RIT; angle in degrees, drag in progress
 	//
 	lv_obj_t *dial[C_DIALS];
@@ -286,6 +298,58 @@ static void on_rit_clear(lv_event_t *e)
 {
 	(void)e;
 	link_control_set(CTL_RIT_HZ, 0, 0);
+}
+
+//
+// TX: TRANSMIT toggles PTT, TUNE starts the tuner; MIC SET opens its panel
+//
+
+static void on_transmit(lv_event_t *e)
+{
+	(void)e;
+	link_ptt_toggle();
+}
+
+static void on_atu_tune(lv_event_t *e)
+{
+	(void)e;
+	link_atu_tune();
+}
+
+static void mic_level_show(void)
+{
+	char t[32];
+
+	snprintf(t, sizeof(t), "LAN TX LEVEL %d %%", link_get_tx_level());
+	lv_label_set_text(G_UI.mic_level_text, t);
+}
+
+static void on_mic_set(lv_event_t *e)
+{
+	(void)e;
+	if (lv_obj_has_flag(G_UI.mic_panel, LV_OBJ_FLAG_HIDDEN)) {
+		lv_slider_set_value(G_UI.mic_level, link_get_tx_level(), LV_ANIM_OFF);
+		mic_level_show();
+		ui_button_set_led(G_UI.mic_tone, link_get_test_tone());
+		lv_obj_remove_flag(G_UI.mic_panel, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_move_foreground(G_UI.mic_panel);
+	} else {
+		lv_obj_add_flag(G_UI.mic_panel, LV_OBJ_FLAG_HIDDEN);
+	}
+}
+
+static void on_mic_level(lv_event_t *e)
+{
+	(void)e;
+	link_set_tx_level((int)lv_slider_get_value(G_UI.mic_level));
+	mic_level_show();
+}
+
+static void on_mic_tone(lv_event_t *e)
+{
+	(void)e;
+	link_set_test_tone(!link_get_test_tone());
+	ui_button_set_led(G_UI.mic_tone, link_get_test_tone());
 }
 
 // The const strings of the keys as event user data
@@ -489,9 +553,10 @@ static lv_obj_t *left(lv_obj_t *body, int32_t y, int32_t h, const char *text, bo
 
 static void build_left(lv_obj_t *body)
 {
-	later(left(body, 20, 34, "TRANSMIT", false));
+	G_UI.btn_transmit = left(body, 20, 34, "TRANSMIT", false);
+	ui_button_on_click(G_UI.btn_transmit, on_transmit, NULL);
 	bind(left(body, 78, 22, "TUNER", true), CTL_TUNER, B_RIG);
-	later(left(body, 112, 22, "TUNE", false));
+	ui_button_on_click(left(body, 112, 22, "TUNE", false), on_atu_tune, NULL);
 	bind(left(body, 146, 22, "ANT", true), CTL_ANT, B_ACTIVE);
 	bind(left(body, 179, 22, "MONI", true), CTL_MONI, B_RIG);
 	bind(left(body, 213, 22, "BK-IN", true), CTL_BKIN, B_RIG);
@@ -503,8 +568,28 @@ static void build_left(lv_obj_t *body)
 	bind(left(body, 443, 22, "NR", true), CTL_NR, B_ACTIVE);
 	bind(left(body, 490, 22, "COMP", true), CTL_COMP, B_RIG);
 	bind(left(body, 524, 22, "TBW", false), CTL_TBW, B_RIG);
-	later(left(body, 572, 22, "MIC SET", false));
+	ui_button_on_click(left(body, 572, 22, "MIC SET", false), on_mic_set, NULL);
 	later(left(body, 605, 22, "SET", false));
+}
+
+// MIC SET: the rig's mic gain, the LAN TX level (100-400 %) and the 1 kHz test tone
+static void build_mic_panel(lv_obj_t *body)
+{
+	lv_obj_t *p = ui_panel(body, 96, 420, 260, 150, "MIC SET");
+	lv_obj_t *b;
+
+	G_UI.mic_panel = p;
+	ui_text(p, 16, 30, "MIC GAIN (rig)", UI_F_SMALL, UI_C_PANEL_TITLE);
+	bind(ui_slider(p, 16, 48, 228, 128), CTL_MIC_GAIN, B_RIG);
+	G_UI.mic_level_text = ui_text(p, 16, 62, "LAN TX LEVEL", UI_F_SMALL, UI_C_PANEL_TITLE);
+	G_UI.mic_level = ui_slider(p, 16, 80, 228, 100);
+	lv_slider_set_range(G_UI.mic_level, 100, 400);
+	lv_obj_add_event_cb(G_UI.mic_level, on_mic_level, LV_EVENT_VALUE_CHANGED, NULL);
+	G_UI.mic_tone = ui_button(p, 16, 104, 110, 24, "TEST TONE", true);
+	ui_button_on_click(G_UI.mic_tone, on_mic_tone, NULL);
+	b = ui_button(p, 160, 104, 84, 24, "CLOSE", false);
+	ui_button_on_click(b, on_mic_set, NULL);
+	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
 }
 
 //
@@ -553,14 +638,20 @@ static void build_meters(lv_obj_t *lcd)
 	s_scale(lcd, 48, 268, false);
 	ui_text(lcd, 12, 285, "S/Po", UI_F_SMALL, UI_C_LCD_SCALE);
 	meter_row(lcd, 48, 284, 240, G_UI.s_ticks[0]);
-	ui_text(lcd, 48, 296, "0      10      25      50      100%", UI_F_SMALL, UI_C_LCD_SCALE);
+	{
+		// Po: 0 / 10 / 25 / 50 / 100 % a quarter of the row apart (scale_po_ticks)
+		static const char *const C_PO[] = { "0", "10", "25", "50", "100%" };
+
+		for (int i = 0; i < 5; i++)
+			ui_text(lcd, 48 + i * 60 - (i == 0 ? 0 : (i == 4 ? 6 : 5)), 296, C_PO[i], UI_F_SMALL, UI_C_LCD_SCALE);
+	}
 	ui_text(lcd, 12, 309, "ALC", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 309, 120, NULL);
+	meter_row(lcd, 48, 309, 120, G_UI.tx_ticks[0]);
 	ui_text(lcd, 12, 323, "COMP", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 323, 180, NULL);
+	meter_row(lcd, 48, 323, 180, G_UI.tx_ticks[1]);
 	ui_text(lcd, 88, 332, "5      10      15      20", UI_F_SMALL, UI_C_LCD_SCALE);
 	ui_text(lcd, 12, 345, "SWR", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 345, 180, NULL);
+	meter_row(lcd, 48, 345, 180, G_UI.tx_ticks[2]);
 	ui_text(lcd, 56, 354, "1.5    2    2.5    3", UI_F_SMALL, UI_C_LCD_SCALE);
 
 	//
@@ -571,15 +662,20 @@ static void build_meters(lv_obj_t *lcd)
 	meter_row(lcd, C_SUB_X + 48, 284, 240, G_UI.s_ticks[1]);
 }
 
-// Light the first n ticks of a receiver's S meter (only what changed)
-static void s_meter_set(int rx, int n)
+// Light the first n ticks of a row (only what changed)
+static void ticks_set(lv_obj_t **ticks, int *lit, int n)
 {
-	const int from = n < G_UI.s_lit[rx] ? n : G_UI.s_lit[rx];
-	const int to = n > G_UI.s_lit[rx] ? n : G_UI.s_lit[rx];
+	const int from = n < *lit ? n : *lit;
+	const int to = n > *lit ? n : *lit;
 
 	for (int i = from; i < to && i < C_METER_TICKS; i++)
-		lv_obj_set_style_bg_color(G_UI.s_ticks[rx][i], lv_color_hex(i < n ? UI_C_LCD_TEXT : UI_C_LCD_DIM), 0);
-	G_UI.s_lit[rx] = n;
+		lv_obj_set_style_bg_color(ticks[i], lv_color_hex(i < n ? UI_C_LCD_TEXT : UI_C_LCD_DIM), 0);
+	*lit = n;
+}
+
+static void s_meter_set(int rx, int n)
+{
+	ticks_set(G_UI.s_ticks[rx], &G_UI.s_lit[rx], n);
 }
 
 //
@@ -814,6 +910,7 @@ void ui_main_create(lv_obj_t *scr, const struct ui_main_events *ev)
 	build_band(body);
 	build_filter(body);
 	build_lower(body);
+	build_mic_panel(body);
 
 	{
 		lv_obj_t *bar = ui_box(scr, 0, C_STATUS_Y, UI_MAIN_W, C_STATUS_H, UI_C_STATUS_BG);
@@ -958,8 +1055,9 @@ static void update_lamps(const struct radio_state *st, bool on)
 }
 
 // The S meter of each receiver: its own reading, or the single one for the selected
-// receiver of a rig that does not answer per receiver
-static void update_s_meters(const struct radio_state *st, bool on, int receivers)
+// receiver of a rig that does not answer per receiver. In TX the S/Po row of MAIN
+// shows Po
+static void update_s_meters(const struct radio_state *st, bool on, int receivers, bool tx)
 {
 	for (int ms = 0; ms < 2; ms++) {
 		const struct radio_meter_value *m = &st->rx[ms].s_meter;
@@ -967,10 +1065,38 @@ static void update_s_meters(const struct radio_state *st, bool on, int receivers
 
 		if (!m->valid && ms == G_UI.active)
 			m = &st->meter[RADIO_METER_S];
-		if (on && ms < receivers && m->valid)
+		if (on && tx && ms == 0) {
+			const struct radio_meter_value *po = &st->meter[RADIO_METER_POWER];
+
+			lit = po->valid ? scale_po_ticks(po->raw, C_METER_TICKS) : 0;
+		} else if (on && ms < receivers && m->valid) {
 			lit = scale_s_ticks(m->raw, C_METER_TICKS);
+		}
 		s_meter_set(ms, lit);
 	}
+}
+
+// ALC, COMP and SWR while transmitting; dark in RX
+static void update_tx_meters(const struct radio_state *st, bool tx)
+{
+	const struct radio_meter_value *alc = &st->meter[RADIO_METER_ALC];
+	const struct radio_meter_value *comp = &st->meter[RADIO_METER_COMP];
+	const struct radio_meter_value *swr = &st->meter[RADIO_METER_SWR];
+
+	ticks_set(G_UI.tx_ticks[0], &G_UI.tx_lit[0], tx && alc->valid ? scale_alc_ticks(alc->raw, C_METER_TICKS) : 0);
+	ticks_set(G_UI.tx_ticks[1], &G_UI.tx_lit[1], tx && comp->valid ? scale_comp_ticks(comp->cal, C_METER_TICKS) : 0);
+	ticks_set(G_UI.tx_ticks[2], &G_UI.tx_lit[2], tx && swr->valid ? scale_swr_ticks(swr->cal, C_METER_TICKS) : 0);
+}
+
+// TRANSMIT red while PTT is on (ours), as the rig's TX lamp
+static void update_transmit(bool ptt)
+{
+	if (ptt == G_UI.ptt)
+		return;
+	G_UI.ptt = ptt;
+	lv_obj_set_style_bg_color(G_UI.btn_transmit, lv_color_hex(ptt ? 0xff4a3a : UI_C_BTN_TOP), 0);
+	lv_obj_set_style_bg_grad_color(G_UI.btn_transmit, lv_color_hex(ptt ? 0xb81c10 : UI_C_BTN_BOTTOM), 0);
+	lv_obj_set_style_text_color(G_UI.btn_transmit, lv_color_hex(ptt ? 0xffffff : UI_C_BTN_TEXT), 0);
 }
 
 void ui_main_update(const struct link_view *v)
@@ -1013,7 +1139,13 @@ void ui_main_update(const struct link_view *v)
 	update_rx_tags(&G_UI.rx[1], st, 1, connected && receivers > 1);
 	update_rig_tags(st, connected);
 	update_lamps(st, connected);
-	update_s_meters(st, connected, receivers);
+	{
+		const bool tx = connected && st->transmit.valid && st->transmit.value != 0;
+
+		update_s_meters(st, connected, receivers, tx);
+		update_tx_meters(st, tx);
+		update_transmit(connected && v->ptt);
+	}
 
 	//
 	// Buttons and sliders
@@ -1028,8 +1160,25 @@ void ui_main_update(const struct link_view *v)
 		ui_button_set_led(G_UI.btn_pbt_clr[ms], have && (in != 128 || out != 128));
 	}
 
-	if (v != NULL)
-		ui_main_set_status(v->text);
+	//
+	// Status bar: the connection, then TX: keyed (with the time-out left), held by
+	// another client, no microphone
+	//
+	if (v != NULL) {
+		char text[224];
+
+		if (connected && v->ptt && v->ptt_remaining_s > 0)
+			snprintf(text, sizeof(text), "%s   TX (PTT time-out in %d s)", v->text, v->ptt_remaining_s);
+		else if (connected && v->ptt)
+			snprintf(text, sizeof(text), "%s   TX", v->text);
+		else if (connected && v->tx_refused)
+			snprintf(text, sizeof(text), "%s   TX in use by another client", v->text);
+		else if (connected && !v->capture)
+			snprintf(text, sizeof(text), "%s   no microphone: TX off", v->text);
+		else
+			snprintf(text, sizeof(text), "%s", v->text);
+		ui_main_set_status(text);
+	}
 }
 
 void ui_main_set_scope_open(int main_sub, bool open)

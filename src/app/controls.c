@@ -59,6 +59,7 @@ static const struct ctl_def C_CTLS[CTL_COUNT] = {
 	[CTL_DTX] = { "RIT TX Status", CTL_SWITCH, 0, ST(rit_tx) },
 	[CTL_RIT_HZ] = { "RIT Frequency", CTL_VALUE, 0, ST(rit_hz) },
 	[CTL_SELECT] = { "VFO Main/Sub Band", CTL_CYCLE, 0, ST(rx_selected) },
+	[CTL_MIC_GAIN] = { "Mic Gain", CTL_LEVEL, 0, ST(mic_gain) },
 };
 
 const char *ctl_type(enum ctl_id id)

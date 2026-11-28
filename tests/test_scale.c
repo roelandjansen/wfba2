@@ -126,12 +126,37 @@ static void test_scope(void)
 	CHECK(avg[0] == 100.0f && avg[2] == 0.0f);
 }
 
+static void test_tx_meters(void)
+{
+	CHECK(scale_po_percent(0) == 0);
+	CHECK(scale_po_percent(143) == 50);
+	CHECK(scale_po_percent(213) == 100);
+	CHECK(scale_po_percent(255) == 100);
+	CHECK(scale_po_percent(178) == 75);
+
+	// 0 / 10 / 25 / 50 / 100 % at a quarter of the row each (60 ticks: 15 a quarter)
+	CHECK(scale_po_ticks(0, 60) == 0);
+	CHECK(scale_po_ticks(143, 60) == 45);
+	CHECK(scale_po_ticks(213, 60) == 60);
+	CHECK(scale_po_ticks(29, 60) == 15);		/* 10 % */
+	CHECK(scale_po_ticks(72, 60) == 30);		/* 25 % */
+
+	CHECK(scale_alc_ticks(60, 60) == 30);
+	CHECK(scale_alc_ticks(200, 60) == 60);
+	CHECK(scale_comp_ticks(12.5, 60) == 30);
+	CHECK(scale_comp_ticks(-3.0, 60) == 0);
+	CHECK(scale_swr_ticks(1.0, 60) == 0);
+	CHECK(scale_swr_ticks(2.0, 60) == 24);
+	CHECK(scale_swr_ticks(9.9, 60) == 60);
+}
+
 int main(void)
 {
 	test_freq();
 	test_step();
 	test_s_meter();
 	test_scope();
+	test_tx_meters();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_scale: %d failed\n", G_FAILS);

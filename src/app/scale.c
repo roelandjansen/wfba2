@@ -134,3 +134,51 @@ void scale_average(float *avg, const uint8_t *in, size_t len, int n, bool reset)
 			avg[i] += ((float)in[i] - avg[i]) * w;
 	}
 }
+
+//
+// TX meters
+//
+
+static int clamp_ticks(int n, int ticks)
+{
+	return n < 0 ? 0 : (n > ticks ? ticks : n);
+}
+
+int scale_po_percent(int raw)
+{
+	if (raw <= 0)
+		return 0;
+	if (raw <= 143)
+		return (raw * 50 + 71) / 143;
+	if (raw <= 213)
+		return 50 + ((raw - 143) * 50 + 35) / 70;
+	return 100;
+}
+
+int scale_po_ticks(int raw, int ticks)
+{
+	static const int C_MARKS[] = { 0, 10, 25, 50, 100 };
+	const int pct = scale_po_percent(raw);
+	const int quarter = ticks / 4;
+
+	for (int i = 0; i < 4; i++) {
+		if (pct <= C_MARKS[i + 1])
+			return clamp_ticks(i * quarter + (pct - C_MARKS[i]) * quarter / (C_MARKS[i + 1] - C_MARKS[i]), ticks);
+	}
+	return ticks;
+}
+
+int scale_alc_ticks(int raw, int ticks)
+{
+	return clamp_ticks(raw * ticks / 120, ticks);
+}
+
+int scale_comp_ticks(double db, int ticks)
+{
+	return clamp_ticks((int)(db * (double)ticks / 25.0 + 0.5), ticks);
+}
+
+int scale_swr_ticks(double swr, int ticks)
+{
+	return clamp_ticks((int)((swr - 1.0) * (double)ticks / 2.5 + 0.5), ticks);
+}

@@ -9,9 +9,9 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-Status: phases 1 to 4 of `docs/PLAN.md`: the main window with its receiver controls, the
-Connect Set dialog, RX (audio, S meters, tuning) and both scope windows. TX (phase 5) and
-the memories and dialogs (phase 6) are still to come, drawn disabled. See `docs/GAPS.md` for what
+Status: phases 1 to 5 of `docs/PLAN.md`: the main window with its receiver controls and TX,
+the Connect Set dialog, RX (audio, S meters, tuning) and both scope windows. The memories
+and dialogs (phase 6) are still to come, drawn disabled. See `docs/GAPS.md` for what
 the core still needs.
 
 ## Building
@@ -56,6 +56,13 @@ build/release/wfba2 --connect --scope both
   (SSB toggles LSB / USB, CW, RTTY and PSK their reverse), the BAND keys take it to its
   last frequency on that band (the FT8 frequency the first time). A LED is lit, a tag
   bright, while the rig reports the function on.
+- **TX**: **TRANSMIT** keys and unkeys (red while keyed); TX audio comes from the
+  default capture device. **TUNE** starts the tuner. **MIC SET** opens a panel with the
+  rig's mic gain, the LAN TX level (100-400 %, as in Connect Set) and a 1 kHz **TEST
+  TONE** in place of the microphone. In TX the S/Po row shows Po, and ALC, COMP and
+  SWR light up. Safeguards from libx6100_app: no PTT without a microphone or while
+  another client holds TX, the PTT time-out from Connect Set (the status bar counts
+  down), and PTT drops within a second if wfba2 stops (heartbeat).
 - **Scope(MAIN)** / **Scope(SUB)** (toolbar, or `--scope main|sub|both`): the spectrum
   scope of that receiver in a window of its own, spectrum above, waterfall below. With
   one window open the radio shows that receiver's scope, with both open it sends both

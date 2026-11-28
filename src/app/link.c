@@ -5,7 +5,12 @@
 // RX audio: the libx6100_app SDL playback (platform/native/audio_sdl.c), opened
 // before the session so its rate goes into the profile, attached once the session
 // exists, and closed first on a disconnect: after audio_sdl_close() its callback no
-// longer touches the session. TX stays off until phase 5 (cap_rate 0, PTT disabled).
+// longer touches the session.
+//
+// TX audio (phase 5): the SDL capture device, opened with playback and closed with it.
+// PTT is enabled with a heartbeat: link_poll() sends one while keyed, so the core
+// drops PTT within C_PTT_HEARTBEAT_MS if the program stops polling. TX without a
+// capture device (no microphone) is refused by the core: no TX path.
 //
 // Disconnect: session_disconnect() takes up to about two seconds (the sockets stay
 // open to answer the radio, the disconnect goes out three times). It runs in a
@@ -24,11 +29,17 @@
 #include "platform/native/audio_sdl.h"
 
 #define C_DEV_RATE	48000u
+#define C_PTT_HEARTBEAT_MS	1000
 
 struct link {
 	struct session *s;
 	char label[CONN_LABEL_MAX];
 	bool audio;
+	bool capture;		/* TX audio from the capture device */
+	int tx_level;		/* LAN TX level, % */
+	bool test_tone;
+	bool last_ptt;
+	uint32_t last_tx_notices;
 	uint32_t step_hz;
 	struct radio_state last_radio_state;
 	enum session_state last_state;
@@ -62,7 +73,8 @@ static struct link G_LINK = { .step_hz = 100 };
 // Mapping
 //
 
-void link_profile(const struct conn *c, const char *rig_dir, uint32_t dev_rate, struct profile *out)
+void link_profile(const struct conn *c, const char *rig_dir, uint32_t dev_rate, uint32_t cap_rate,
+		struct profile *out)
 {
 	memset(out, 0, sizeof(*out));
 	snprintf(out->host, sizeof(out->host), "%s", c->host);
@@ -82,15 +94,15 @@ void link_profile(const struct conn *c, const char *rig_dir, uint32_t dev_rate, 
 	out->poll_ms = 0;
 
 	//
-	// RX audio when a playback device is open; TX settings are carried so phase 5
-	// only has to switch them on
+	// RX audio when a playback device is open, TX audio when a capture device is; PTT
+	// enabled with a heartbeat (link_poll sends it while keyed)
 	//
 	out->dev_rate = dev_rate;
-	out->cap_rate = 0;
-	out->enable_ptt = false;
+	out->cap_rate = cap_rate;
+	out->enable_ptt = true;
 	out->ptt_timeout_enabled = c->ptt_timeout != 0;
 	out->ptt_timeout_s = c->ptt_timeout != 0 ? c->ptt_timeout : 300;
-	out->ptt_heartbeat_ms = 0;
+	out->ptt_heartbeat_ms = C_PTT_HEARTBEAT_MS;
 	out->mic_gain = c->mic_gain;
 	out->lan_mod = c->lan_mod;
 }
@@ -172,6 +184,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	const struct session_hooks hooks = { NULL, NULL, NULL, NULL, NULL, NULL };
 	struct profile p;
 	uint32_t dev_rate = 0;
+	uint32_t cap_rate = 0;
 
 	if (G_LINK.s != NULL)
 		link_close();
@@ -179,6 +192,11 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 
 	G_LINK.s = NULL;
 	G_LINK.audio = false;
+	G_LINK.capture = false;
+	G_LINK.tx_level = (int)c->mic_gain;
+	G_LINK.test_tone = false;
+	G_LINK.last_ptt = false;
+	G_LINK.last_tx_notices = 0;
 	memset(&G_LINK.last_radio_state, 0, sizeof(G_LINK.last_radio_state));
 	G_LINK.last_state = SESSION_IDLE;
 	G_LINK.last_reason = SESSION_REASON_NONE;
@@ -193,13 +211,20 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 			log_msg("no audio output device: connecting without RX audio");
 			dev_rate = 0;
 		}
+		if (audio_sdl_capture_open(C_DEV_RATE, &cap_rate) != 0) {
+			log_msg("no audio input device: connecting without TX audio");
+			cap_rate = 0;
+		}
 	}
 
-	link_profile(c, rig_dir, dev_rate, &p);
-	log_msg("connect %s (%s:%u as %s, rig files %s, audio %s)", G_LINK.label, p.host,
-		(unsigned int)p.port_control, p.username, p.rig_dir, dev_rate != 0 ? "on" : "off");
+	link_profile(c, rig_dir, dev_rate, cap_rate, &p);
+	log_msg("connect %s (%s:%u as %s, rig files %s, RX audio %s, TX audio %s)", G_LINK.label, p.host,
+		(unsigned int)p.port_control, p.username, p.rig_dir, dev_rate != 0 ? "on" : "off",
+		cap_rate != 0 ? "on" : "off");
 	if (session_connect(&G_LINK.s, &p, &hooks) != 0) {
 		G_LINK.s = NULL;
+		if (cap_rate != 0)
+			audio_sdl_capture_close();
 		if (dev_rate != 0)
 			audio_sdl_close();
 		log_msg("connect %s: could not start the session", G_LINK.label);
@@ -209,6 +234,10 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	if (dev_rate != 0) {
 		audio_sdl_attach(G_LINK.s);
 		G_LINK.audio = true;
+	}
+	if (cap_rate != 0) {
+		audio_sdl_capture_attach(G_LINK.s);
+		G_LINK.capture = true;
 	}
 	return 0;
 }
@@ -220,8 +249,11 @@ void link_close(void)
 	if (s == NULL)
 		return;
 	log_msg("disconnect %s", G_LINK.label);
+	if (G_LINK.capture)
+		audio_sdl_capture_close();	/* first: the callbacks stop touching the session */
 	if (G_LINK.audio)
-		audio_sdl_close();	/* first: the callback stops touching the session */
+		audio_sdl_close();
+	G_LINK.capture = false;
 	G_LINK.audio = false;
 	G_LINK.s = NULL;
 
@@ -264,6 +296,26 @@ bool link_poll(struct link_view *out)
 	out->reason = info.reason;
 	out->connected = info.state == SESSION_CONNECTED;
 	link_describe(&info, G_LINK.label, out->text, sizeof(out->text));
+
+	//
+	// TX: the state for the window; the heartbeat while keyed; PTT changes and the
+	// core's TX notices in the log
+	//
+	out->capture = G_LINK.capture;
+	out->tx_available = info.tx_available;
+	out->tx_refused = info.tx_refused;
+	out->ptt = info.ptt;
+	out->ptt_remaining_s = info.ptt ? info.ptt_remaining_s : 0;
+	out->tx_peak = info.tx_peak;
+	snprintf(out->tx_notice, sizeof(out->tx_notice), "%s", info.tx_notice);
+	if (info.ptt)
+		tx_ptt_heartbeat(G_LINK.s);
+	if (info.ptt != G_LINK.last_ptt)
+		log_msg("%s: PTT %s", G_LINK.label, info.ptt ? "on" : "off");
+	if (info.tx_notices != G_LINK.last_tx_notices && info.tx_notice[0] != '\0')
+		log_msg("%s: %s", G_LINK.label, info.tx_notice);
+	G_LINK.last_ptt = info.ptt;
+	G_LINK.last_tx_notices = info.tx_notices;
 	if (out->connected) {
 		session_get_state(G_LINK.s, &out->radio);
 		G_LINK.last_radio_state = out->radio;
@@ -518,4 +570,61 @@ int link_rit_tune(int steps)
 	if (hz < -9990)
 		hz = -9990;
 	return link_control_set(CTL_RIT_HZ, 0, hz);
+}
+
+//
+// TX
+//
+
+int link_ptt(bool on)
+{
+	int rc;
+
+	if (G_LINK.s == NULL)
+		return -1;
+	rc = tx_ptt(G_LINK.s, on ? 1 : 0);
+	if (rc != 0 && on)
+		log_msg("%s: PTT refused (%d)", G_LINK.label, rc);
+	return rc;
+}
+
+int link_ptt_toggle(void)
+{
+	struct session_info info;
+
+	if (G_LINK.s == NULL)
+		return -1;
+	session_get_info(G_LINK.s, &info);
+	return link_ptt(!info.ptt);
+}
+
+int link_atu_tune(void)
+{
+	if (G_LINK.s == NULL)
+		return -1;
+	return tx_tune(G_LINK.s);
+}
+
+void link_set_tx_level(int percent)
+{
+	G_LINK.tx_level = percent < 100 ? 100 : (percent > 400 ? 400 : percent);
+	if (G_LINK.s != NULL)
+		tx_set_mic_gain(G_LINK.s, G_LINK.tx_level);
+}
+
+int link_get_tx_level(void)
+{
+	return G_LINK.tx_level;
+}
+
+void link_set_test_tone(bool on)
+{
+	G_LINK.test_tone = on;
+	if (G_LINK.s != NULL)
+		tx_set_test_tone(G_LINK.s, on ? 1 : 0);
+}
+
+bool link_get_test_tone(void)
+{
+	return G_LINK.test_tone;
 }

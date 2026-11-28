@@ -56,6 +56,7 @@ enum ctl_id {
 	CTL_DTX,
 	CTL_RIT_HZ,
 	CTL_SELECT,		/* VFO Main/Sub Band: 0 MAIN, 1 SUB */
+	CTL_MIC_GAIN,
 
 	CTL_COUNT
 };

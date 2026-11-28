@@ -279,6 +279,27 @@ static bool p_selected_is(const struct link_view *v, const void *arg)
 	return v->radio.rx_selected.valid && v->radio.rx_selected.value == *(const int *)arg;
 }
 
+static bool p_rig_tx(const struct fakerig_stats *st, const void *arg)
+{
+	return st->transmit == *(const bool *)arg;
+}
+
+static bool p_rig_tx_audio(const struct fakerig_stats *st, const void *arg)
+{
+	return st->audio_bytes_in > *(const uint32_t *)arg;
+}
+
+static bool p_view_ptt(const struct link_view *v, const void *arg)
+{
+	return v->ptt == *(const bool *)arg;
+}
+
+static bool p_tx_ready(const struct link_view *v, const void *arg)
+{
+	(void)arg;
+	return v->tx_available;
+}
+
 static struct conn rig_conn(const struct rig_thread *r, const char *user, const char *pass)
 {
 	struct conn c;
@@ -551,6 +572,39 @@ static void test_session(void)
 	}
 
 	//
+	// TX (phase 5): PTT with the test tone keys the rig and TX audio arrives; PTT
+	// off unkeys it. Keyed and no longer polled: the heartbeat lapses and the core
+	// releases PTT on the rig
+	//
+	{
+		const bool on = true;
+		const bool off = false;
+		uint32_t bytes;
+
+		CHECK(wait_view(p_tx_ready, NULL, 5.0, &v));
+		CHECK(v.capture);
+		link_set_test_tone(true);
+		fakerig_get_stats(r.f, &st);
+		bytes = st.audio_bytes_in;
+		CHECK(link_ptt(true) == 0);
+		CHECK(wait_rig(&r, p_rig_tx, &on, 5.0, &st));
+		CHECK(wait_view(p_view_ptt, &on, 5.0, &v));
+		CHECK(wait_rig(&r, p_rig_tx_audio, &bytes, 5.0, &st));
+		CHECK(link_ptt(false) == 0);
+		CHECK(wait_rig(&r, p_rig_tx, &off, 5.0, &st));
+		CHECK(wait_view(p_view_ptt, &off, 5.0, &v));
+
+		CHECK(link_ptt_toggle() == 0);
+		CHECK(wait_rig(&r, p_rig_tx, &on, 5.0, &st));
+		sleep_ms(2500);		/* no link_poll: no heartbeat */
+		fakerig_get_stats(r.f, &st);
+		CHECK(!st.transmit);
+		link_poll(&v);
+		CHECK(!v.ptt);
+		link_set_test_tone(false);
+	}
+
+	//
 	// Disconnect: the rig sees the client go
 	//
 	link_close();
@@ -596,6 +650,11 @@ static void test_refused(void)
 	c = rig_conn(&r, "user", "secret");
 	CHECK(link_open(&c, C_RIG_DIR, false) == 0);
 	CHECK(wait_view(p_ready, NULL, 10.0, &v));
+
+	// No audio devices: no TX path, PTT refused and the rig stays in RX
+	CHECK(link_ptt(true) != 0);
+	link_poll(&v);
+	CHECK(!v.ptt && !v.capture);
 	link_close();
 	rig_stop(&r);
 }

@@ -24,6 +24,7 @@ struct link_view {
 	bool connected;
 	bool closing;		/* a disconnect is still running in the background */
 	bool audio;		/* RX audio playing */
+	bool capture;		/* TX audio from the capture device */
 	enum session_state state;
 	enum session_reason reason;
 	char text[128];		/* one line for the status bar */
@@ -33,13 +34,24 @@ struct link_view {
 	//
 	struct radio_state radio;
 	uint32_t step_hz;
+
+	//
+	// TX (phase 5)
+	//
+	bool tx_available;	/* the radio takes TX audio from us */
+	bool tx_refused;	/* another client holds TX */
+	bool ptt;
+	int ptt_remaining_s;	/* until the PTT time-out, 0 none */
+	float tx_peak;		/* TX audio level, 0-1 */
+	char tx_notice[64];	/* the core's last TX notice (a refused PTT, a time-out) */
 };
 
 //
 // Mapping (no side effects; tested)
 //
 
-void link_profile(const struct conn *c, const char *rig_dir, uint32_t dev_rate, struct profile *out);
+void link_profile(const struct conn *c, const char *rig_dir, uint32_t dev_rate, uint32_t cap_rate,
+		struct profile *out);
 void link_describe(const struct session_info *info, const char *label, char *out, size_t size);
 
 // The core keeps rx[0] as the selected receiver and rx[1] as the other one (CI-V
@@ -93,3 +105,17 @@ int link_mode_key(int main_sub, const char *key);		/* "SSB", "CW", ... */
 int link_filter_next(int main_sub);				/* FIL1 -> FIL2 -> FIL3 */
 int link_band_key(int main_sub, const char *key);		/* "7": last frequency there, else FT8 */
 int link_rit_tune(int steps);					/* 10 Hz a step */
+
+//
+// TX (UI thread). PTT is refused without a TX path (no capture device, the radio
+// gives TX to another client) and released by the core on its time-out, or when
+// link_poll stops sending the heartbeat
+//
+
+int link_ptt(bool on);
+int link_ptt_toggle(void);
+int link_atu_tune(void);			/* TUNE */
+void link_set_tx_level(int percent);		/* LAN TX level, 100-400 % */
+int link_get_tx_level(void);
+void link_set_test_tone(bool on);		/* 1 kHz in place of the microphone */
+bool link_get_test_tone(void);

@@ -53,3 +53,16 @@ void scale_span_text(uint32_t half_span_hz, char *out, size_t size);	/* "+/-25k"
 
 // Exponential average of a scope row into avg (as floats), n = 1 off, 2-4 the weight
 void scale_average(float *avg, const uint8_t *in, size_t len, int n, bool reset);
+
+//
+// TX meters as lit ticks of a row of ticks: Po from the raw reading (Icom: 143 = 50 %,
+// 213 = 100 %) on the S/Po row's 0 / 10 / 25 / 50 / 100 % scale (a quarter of the row
+// each); ALC from the raw reading, the row the ALC zone (0-120); COMP in dB (0-25);
+// SWR as the ratio (1.0-3.5)
+//
+
+int scale_po_percent(int raw);
+int scale_po_ticks(int raw, int ticks);
+int scale_alc_ticks(int raw, int ticks);
+int scale_comp_ticks(double db, int ticks);
+int scale_swr_ticks(double swr, int ticks);
