@@ -63,3 +63,19 @@ int link_tune(int main_sub, int steps);
 int link_set_freq(int main_sub, uint64_t hz);
 void link_set_step(uint32_t hz);
 uint32_t link_get_step(void);
+
+//
+// Scope (UI thread), for MAIN (0) or SUB (1): the scope receiver byte is the
+// absolute receiver, as are radio_state.rx[].scope and the scope rows
+//
+
+bool link_scope_row(int main_sub, struct radio_scope_row *out);
+int link_scope_set(int main_sub, const char *type, int value);	/* "Scope Mode", "Scope Hold", ... */
+int link_scope_span(int main_sub, int dir);	/* the next wider (dir > 0) / narrower rig span */
+
+// Which scope windows are open: one gives a single scope on that receiver, both the
+// dual scope; sent now and again on every connect
+void link_scope_windows(bool main_open, bool sub_open);
+
+// The span after half_span_hz in the rig's spans (sorted or not), dir > 0 wider; 0 none
+uint32_t link_next_span(const struct rig_def *def, uint32_t half_span_hz, int dir);

@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "app/log.h"
+#include "core/rigfile.h"
 #include "platform/native/audio_sdl.h"
 
 #define C_DEV_RATE	48000u
@@ -41,6 +42,13 @@ struct link {
 	pthread_t closer;
 	bool closer_running;
 	atomic_bool closer_done;
+
+	//
+	// Scope windows open: applied once connected with the receivers known
+	//
+	bool scope_main;
+	bool scope_sub;
+	bool scope_dirty;
 };
 
 static struct link G_LINK = { .step_hz = 100 };
@@ -119,6 +127,9 @@ int link_rx_index(const struct radio_state *st, int main_sub)
 }
 
 //
+static void scope_apply(void);
+
+//
 // Background disconnect
 //
 
@@ -168,6 +179,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	G_LINK.last_reason = SESSION_REASON_NONE;
 	G_LINK.last_status[0] = '\0';
 	G_LINK.last_radio[0] = '\0';
+	G_LINK.scope_dirty = true;
 	snprintf(G_LINK.label, sizeof(G_LINK.label), "%.*s", (int)sizeof(G_LINK.label) - 1,
 		c->label[0] != '\0' ? c->label : c->host);
 
@@ -250,6 +262,10 @@ bool link_poll(struct link_view *out)
 	if (out->connected) {
 		session_get_state(G_LINK.s, &out->radio);
 		G_LINK.last_radio_state = out->radio;
+		if (G_LINK.scope_dirty && out->radio.rig_valid) {
+			scope_apply();
+			G_LINK.scope_dirty = false;
+		}
 	}
 
 	changed = info.state != G_LINK.last_state || info.reason != G_LINK.last_reason ||
@@ -296,4 +312,78 @@ void link_set_step(uint32_t hz)
 uint32_t link_get_step(void)
 {
 	return G_LINK.step_hz;
+}
+
+//
+// Scope
+//
+
+bool link_scope_row(int main_sub, struct radio_scope_row *out)
+{
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return false;
+	return session_get_scope_row(G_LINK.s, main_sub, out);
+}
+
+int link_scope_set(int main_sub, const char *type, int value)
+{
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	return session_set_value(G_LINK.s, type, (uint8_t)main_sub, value);
+}
+
+uint32_t link_next_span(const struct rig_def *def, uint32_t half_span_hz, int dir)
+{
+	uint32_t best = 0;
+
+	for (size_t i = 0; i < def->n_spans; i++) {
+		const uint32_t hz = def->spans[i].freq;
+
+		if (dir > 0 && hz > half_span_hz && (best == 0 || hz < best))
+			best = hz;
+		if (dir < 0 && hz < half_span_hz && hz > best)
+			best = hz;
+	}
+	return best;
+}
+
+int link_scope_span(int main_sub, int dir)
+{
+	const struct radio_value *cur;
+	const struct rig_def *def;
+	uint32_t hz;
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	def = session_rig_def(G_LINK.s);
+	cur = &G_LINK.last_radio_state.rx[main_sub].scope.span_hz;
+	if (def == NULL || !cur->valid)
+		return -1;
+	hz = link_next_span(def, (uint32_t)cur->value, dir);
+	if (hz == 0)
+		return -1;
+	return session_set_span(G_LINK.s, (uint8_t)main_sub, hz);
+}
+
+static void scope_apply(void)
+{
+	const int receivers = G_LINK.last_radio_state.receivers;
+
+	if (G_LINK.s == NULL || receivers < 2 || (!G_LINK.scope_main && !G_LINK.scope_sub))
+		return;
+	if (G_LINK.scope_main && G_LINK.scope_sub) {
+		session_set_value(G_LINK.s, "Scope Single/Dual", 0, 1);
+	} else {
+		session_set_value(G_LINK.s, "Scope Single/Dual", 0, 0);
+		session_set_value(G_LINK.s, "Scope Main/Sub", 0, G_LINK.scope_sub ? 1 : 0);
+	}
+	log_msg("%s: scope %s", G_LINK.label, G_LINK.scope_main && G_LINK.scope_sub ? "dual" :
+		(G_LINK.scope_sub ? "SUB" : "MAIN"));
+}
+
+void link_scope_windows(bool main_open, bool sub_open)
+{
+	G_LINK.scope_main = main_open;
+	G_LINK.scope_sub = sub_open;
+	G_LINK.scope_dirty = true;
 }
