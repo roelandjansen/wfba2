@@ -15,7 +15,19 @@
 APP ?= third_party/libx6100_app
 
 ifeq ($(wildcard $(APP)/core/session.h),)
-$(error $(APP) is missing: run git submodule update --init)
+$(error $(APP) is missing: run git submodule update --init --recursive)
+endif
+
+# The submodule at another commit than wfba2 records (a git pull does not move it):
+# stop with what to run, not with compile errors. Not for APP=..., not outside git
+ifeq ($(APP),third_party/libx6100_app)
+C_SUBMODULE_STATE := $(shell git submodule status -- $(APP) 2>/dev/null | cut -c1)
+ifeq ($(C_SUBMODULE_STATE),+)
+$(error $(APP) is not at the commit wfba2 needs: run git submodule update --init --recursive)
+endif
+ifeq ($(C_SUBMODULE_STATE),-)
+$(error $(APP) is not checked out: run git submodule update --init --recursive)
+endif
 endif
 
 SRC_CORE := $(wildcard $(APP)/core/*.c) $(wildcard $(APP)/model/*.c)
