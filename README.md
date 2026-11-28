@@ -66,9 +66,13 @@ build/release/wfba2 --connect --scope both
   the RIT dial (10 Hz a step) set the RIT. The MODE keys switch the selected receiver
   (SSB toggles LSB / USB, CW, RTTY and PSK their reverse), the BAND keys take it to its
   last frequency on that band (the FT8 frequency the first time). A LED is lit, a tag
-  bright, while the rig reports the function on. **GENE** goes to general coverage
-  (9.600 MHz the first time). **TONE** (FM only) steps the selected receiver through
-  OFF, TONE and TSQL. **SET** in the left column opens Set Mode.
+  bright, while the rig reports the function on; values changed on the rig itself show
+  within a few seconds. **AF** and **MUTE** set wfba2's own level per receiver (MAIN the
+  left channel, SUB the right), not the rig's AF gain, and are kept between runs. **APF**
+  works in CW only and **TPF** in RTTY only (as on the rig); they are dim otherwise.
+  **GENE** goes to general coverage (9.600 MHz the first time). **TONE** (FM only) steps
+  the selected receiver through OFF, TONE and TSQL. **SET** in the left column opens Set
+  Mode.
 - **TX**: **TRANSMIT** keys and unkeys (red while keyed); TX audio comes from the input
   device picked in **Option > Audio**. **TUNE** starts the tuner. **MIC SET** opens a panel with the
   rig's mic gain, the LAN TX level (100-400 %, as in Connect Set) and a 1 kHz **TEST

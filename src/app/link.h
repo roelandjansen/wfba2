@@ -74,6 +74,16 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio);
 void link_set_audio_devices(const char *out, const char *in);
 size_t link_audio_devices(bool capture, char names[][AUDIO_SDL_NAME_MAX], size_t max);
 const char *link_audio_opened(bool capture);
+
+//
+// AF and MUTE of the gain panels: wfba2's own level per receiver (MAIN the left channel,
+// SUB the right), not the rig's AF gain. Kept here, applied at once and at a connect
+//
+
+void link_set_local_af(int main_sub, int level);		/* 0-255 */
+void link_set_local_mute(int main_sub, bool on);
+int link_local_af(int main_sub);
+bool link_local_mute(int main_sub);
 void link_close(void);		/* returns at once; the disconnect finishes in the background */
 void link_wait(void);		/* until a background disconnect has finished */
 bool link_poll(struct link_view *out);	/* true when the connection state changed */

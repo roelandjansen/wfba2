@@ -7,6 +7,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "ui/ui_theme.h"
@@ -238,4 +239,119 @@ void ui_dial_set_angle(lv_obj_t *dial, int32_t deg)
 		return;
 	lv_obj_set_pos(dot, (d - dd) / 2 + (int32_t)(r * sinf(rad)),
 		(d - dd) / 2 - (int32_t)(r * cosf(rad)));
+}
+
+//
+// Digits: one label per character in a plain box; the text kept in the box's user data
+// (a change of the same text redraws nothing)
+//
+
+struct digits {
+	char text[UI_DIGITS_MAX + 1];
+	uint32_t color;
+};
+
+static int32_t cell_width(const lv_font_t *font, char c)
+{
+	static const lv_font_t *last_font;
+	static int32_t last_digit;
+
+	if (c >= '0' && c <= '9') {
+		if (font != last_font) {
+			last_digit = 0;
+			for (char k = '0'; k <= '9'; k++) {
+				const int32_t gw = (int32_t)lv_font_get_glyph_width(font, (uint32_t)k, 0);
+
+				if (gw > last_digit)
+					last_digit = gw;
+			}
+			last_font = font;
+		}
+		return last_digit;
+	}
+	return (int32_t)lv_font_get_glyph_width(font, (uint32_t)(unsigned char)c, 0);
+}
+
+int32_t ui_digits_width(const lv_font_t *font, const char *text)
+{
+	int32_t w = 0;
+
+	for (size_t i = 0; text[i] != '\0' && i < UI_DIGITS_MAX; i++)
+		w += cell_width(font, text[i]);
+	return w;
+}
+
+static void on_digits_delete(lv_event_t *e)
+{
+	lv_free(lv_event_get_user_data(e));
+}
+
+lv_obj_t *ui_digits(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, const lv_font_t *font, uint32_t color)
+{
+	lv_obj_t *d = lv_obj_create(parent);
+	struct digits *st = lv_malloc_zeroed(sizeof(*st));
+
+	lv_obj_remove_style_all(d);
+	plain(d);
+	lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_flag(d, LV_OBJ_FLAG_EVENT_BUBBLE);
+	lv_obj_set_pos(d, x, y);
+	lv_obj_set_size(d, w, lv_font_get_line_height(font));
+	lv_obj_set_style_text_font(d, font, 0);
+	lv_obj_set_style_text_color(d, lv_color_hex(color), 0);
+	if (st != NULL)
+		st->color = color;
+	lv_obj_set_user_data(d, st);
+	lv_obj_add_event_cb(d, on_digits_delete, LV_EVENT_DELETE, st);
+	for (int i = 0; i < UI_DIGITS_MAX; i++) {
+		lv_obj_t *l = lv_label_create(d);
+
+		lv_label_set_text(l, "");
+		lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+		lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+	}
+	return d;
+}
+
+void ui_digits_set(lv_obj_t *d, const char *text)
+{
+	struct digits *st = lv_obj_get_user_data(d);
+	const lv_font_t *font = lv_obj_get_style_text_font(d, 0);
+	const size_t n = strlen(text) < UI_DIGITS_MAX ? strlen(text) : UI_DIGITS_MAX;
+	int32_t x = lv_obj_get_width(d);
+
+	if (st == NULL || strncmp(st->text, text, sizeof(st->text)) == 0)
+		return;
+	snprintf(st->text, sizeof(st->text), "%.*s", (int)n, text);
+
+	// From the right: the last character in the last cell
+	for (size_t i = 0; i < UI_DIGITS_MAX; i++) {
+		lv_obj_t *l = lv_obj_get_child(d, (int32_t)i);
+
+		if (i >= n) {
+			lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
+			continue;
+		}
+		{
+			const char c = text[n - 1 - i];
+			const char s[2] = { c, '\0' };
+			const int32_t cw = cell_width(font, c);
+
+			x -= cw;
+			lv_label_set_text(l, s);
+			lv_obj_set_pos(l, x, 0);
+			lv_obj_set_width(l, cw);
+			lv_obj_remove_flag(l, LV_OBJ_FLAG_HIDDEN);
+		}
+	}
+}
+
+void ui_digits_set_color(lv_obj_t *d, uint32_t color)
+{
+	struct digits *st = lv_obj_get_user_data(d);
+
+	if (st == NULL || st->color == color)
+		return;
+	st->color = color;
+	lv_obj_set_style_text_color(d, lv_color_hex(color), 0);
 }

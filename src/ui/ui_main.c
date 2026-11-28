@@ -146,6 +146,10 @@ struct ui_main {
 	lv_obj_t *btn_select[2];	/* VFO MAIN / SUB */
 	lv_obj_t *btn_pbt_clr[2];
 	lv_obj_t *btn_tone;		/* TONE: OFF / TONE / TSQL of the selected receiver, FM only */
+	lv_obj_t *local_af[2];		/* AF, MUTE: wfba2's own level per receiver */
+	lv_obj_t *local_mute[2];
+	lv_obj_t *btn_apf[2];		/* CW only, as on the rig */
+	lv_obj_t *btn_tpf[2];		/* RTTY only */
 	lv_obj_t *btn_mode[6];		/* SSB, CW, RTTY, PSK, AM, FM: the selected receiver's blue */
 	int active;			/* the selected receiver: 0 MAIN, 1 SUB */
 	int mem_channel;		/* the rig's memory channel, 0 unknown */
@@ -955,8 +959,17 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 		G_UI.dtx_tag = ui_tag(lcd, x0 + 348, 130, 0, "dTX", UI_TAG_DIM);
 	}
 
-	r->freq = ui_text(lcd, x0 + (main_rx ? 76 : 120), main_rx ? 160 : 168, "--.---.--",
-		main_rx ? UI_F_FREQ : UI_F_SUBFREQ, main_rx ? UI_C_LCD_TEXT : UI_C_LCD_DIM);
+	// The frequency in fixed digit cells, right-aligned where "00.000.00" ended before: a
+	// 1 Hz digit (1Hz) or a one-digit MHz grows or shrinks the text on the left
+	{
+		const lv_font_t *font = main_rx ? UI_F_FREQ : UI_F_SUBFREQ;
+		const int32_t w = ui_digits_width(font, "00.000.000");
+		const int32_t extra = w - ui_digits_width(font, "00.000.00");
+
+		r->freq = ui_digits(lcd, x0 + (main_rx ? 76 : 120) - extra, main_rx ? 160 : 168, w, font,
+			main_rx ? UI_C_LCD_TEXT : UI_C_LCD_DIM);
+		ui_digits_set(r->freq, "--.---.--");
+	}
 
 	ui_tag(lcd, x0 + (main_rx ? 10 : 40), 208, 0, "MEMO", UI_TAG_BOX);
 	ui_tag(lcd, x0 + (main_rx ? 10 : 40), 228, 0, "GROUP", UI_TAG_BOX);
@@ -1029,8 +1042,8 @@ static void build_filter(lv_obj_t *body)
 		ui_button_on_click(G_UI.btn_pbt_clr[side], on_pbt_clr, (void *)(intptr_t)side);
 		bind(ui_slider(p, x + 4, 196, 66, 128), CTL_NOTCH_POS, B_RIG);
 		bind(ui_button(p, x, 214, 74, 20, "NOTCH", true), CTL_NOTCH, rx);
-		bind(ui_button(p, x, 273, 74, 20, "APF", true), CTL_APF, rx);
-		bind(ui_button(p, x, 304, 74, 20, "TPF", true), CTL_TPF, rx);
+		G_UI.btn_apf[side] = bind(ui_button(p, x, 273, 74, 20, "APF", true), CTL_APF, rx);
+		G_UI.btn_tpf[side] = bind(ui_button(p, x, 304, 74, 20, "TPF", true), CTL_TPF, rx);
 		bind(ui_button(p, x, 336, 74, 20, "DIGI-SEL", true), CTL_DIGISEL, rx);
 		if (side == 0) {
 			G_UI.btn_tone = ui_button(p, x, 381, 74, 20, "TONE", true);
@@ -1047,8 +1060,36 @@ static void build_filter(lv_obj_t *body)
 // Lower panels
 //
 
+//
+// AF and MUTE: wfba2's own level per receiver (the RX audio), not the rig's AF gain
+//
+
+static void local_changed(void)
+{
+	if (G_UI.ev != NULL && G_UI.ev->local_audio_changed != NULL)
+		G_UI.ev->local_audio_changed();
+}
+
+static void on_local_af(lv_event_t *e)
+{
+	const int ms = (int)(intptr_t)lv_event_get_user_data(e);
+
+	link_set_local_af(ms, (int)lv_slider_get_value(G_UI.local_af[ms]));
+	local_changed();
+}
+
+static void on_local_mute(lv_event_t *e)
+{
+	const int ms = (int)(intptr_t)lv_event_get_user_data(e);
+
+	link_set_local_mute(ms, !link_local_mute(ms));
+	ui_button_set_led(G_UI.local_mute[ms], link_local_mute(ms));
+	local_changed();
+}
+
 static void build_gains(lv_obj_t *body, int32_t x, const char *title, enum bind_rx rx)
 {
+	const int ms = rx == B_SUB ? 1 : 0;
 	lv_obj_t *p = ui_panel(body, x, 475, 168, 163, title);
 
 	ui_text(p, 62, 26, "RF GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
@@ -1056,8 +1097,10 @@ static void build_gains(lv_obj_t *body, int32_t x, const char *title, enum bind_
 	ui_text(p, 76, 60, "SQL", UI_F_SMALL, UI_C_PANEL_TITLE);
 	bind(ui_slider(p, 24, 78, 120, 40), CTL_SQL, rx);
 	ui_text(p, 80, 94, "AF", UI_F_SMALL, UI_C_PANEL_TITLE);
-	bind(ui_slider(p, 24, 112, 120, 150), CTL_AF, rx);
-	bind(ui_button(p, 46, 132, 74, 20, "MUTE", true), CTL_MUTE, rx);
+	G_UI.local_af[ms] = ui_slider(p, 24, 112, 120, link_local_af(ms));
+	lv_obj_add_event_cb(G_UI.local_af[ms], on_local_af, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)ms);
+	G_UI.local_mute[ms] = ui_button(p, 46, 132, 74, 20, "MUTE", true);
+	ui_button_on_click(G_UI.local_mute[ms], on_local_mute, (void *)(intptr_t)ms);
 }
 
 static void build_lower(lv_obj_t *body)
@@ -1253,11 +1296,11 @@ static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connecte
 
 	if (connected && rx != NULL && rx->freq_valid[0]) {
 		scale_freq_text(rx->freq_hz[0], G_UI.one_hz, text, sizeof(text));
-		set_label(r->freq, text);
+		ui_digits_set(r->freq, text);
 	} else {
-		set_label(r->freq, "--.---.--");
+		ui_digits_set(r->freq, "--.---.--");
 	}
-	lv_obj_set_style_text_color(r->freq, lv_color_hex(connected && active ? UI_C_LCD_TEXT : UI_C_LCD_DIM), 0);
+	ui_digits_set_color(r->freq, connected && active ? UI_C_LCD_TEXT : UI_C_LCD_DIM);
 
 	if (connected && rx != NULL && rx->mode[0].valid) {
 		ui_tag_set(r->mode, rx->mode[0].name, active ? UI_TAG_FILL : UI_TAG_BOX);
@@ -1406,6 +1449,24 @@ void ui_main_update(const struct link_view *v)
 	// Buttons and sliders
 	//
 	update_binds(st);
+	for (int ms = 0; ms < 2; ms++) {
+		if (!lv_obj_has_state(G_UI.local_af[ms], LV_STATE_PRESSED) &&
+				lv_slider_get_value(G_UI.local_af[ms]) != link_local_af(ms))
+			lv_slider_set_value(G_UI.local_af[ms], link_local_af(ms), LV_ANIM_OFF);
+		ui_button_set_led(G_UI.local_mute[ms], link_local_mute(ms));
+	}
+
+	//
+	// APF works in CW only, TPF in RTTY only (the rig refuses them otherwise): dim
+	// outside, per receiver
+	//
+	for (int ms = 0; ms < 2; ms++) {
+		const struct radio_rx *mrx = &st->rx[link_rx_index(st, ms)];
+		const char *mode = connected && ms < receivers && mrx->mode[0].valid ? mrx->mode[0].name : "";
+
+		lv_obj_set_state(G_UI.btn_apf[ms], LV_STATE_DISABLED, strncmp(mode, "CW", 2) != 0);
+		lv_obj_set_state(G_UI.btn_tpf[ms], LV_STATE_DISABLED, strncmp(mode, "RTTY", 4) != 0);
+	}
 	for (int ms = 0; ms < 2; ms++) {
 		int in = 128;
 		int out = 128;

@@ -39,6 +39,10 @@ struct link {
 	// Option > Audio: the SDL device names the next connect opens, "" the default
 	char audio_out[AUDIO_SDL_NAME_MAX];
 	char audio_in[AUDIO_SDL_NAME_MAX];
+
+	// AF / MUTE per receiver: wfba2's own level (session_set_rx_volume)
+	int local_af[2];
+	bool local_mute[2];
 	bool audio;
 	bool capture;		/* TX audio from the capture device */
 	int tx_level;		/* LAN TX level, % */
@@ -78,7 +82,7 @@ struct link {
 	int mem_end;
 };
 
-static struct link G_LINK = { .step_hz = 100 };
+static struct link G_LINK = { .step_hz = 100, .local_af = { 255, 255 } };
 
 //
 // Mapping
@@ -215,6 +219,42 @@ const char *link_audio_opened(bool capture)
 		return NULL;
 	return audio_sdl_device_opened(capture);
 }
+
+//
+// AF / MUTE: the receiver's level in the RX audio, 0 while muted
+//
+
+static void local_apply(int ms)
+{
+	if (G_LINK.s != NULL)
+		session_set_rx_volume(G_LINK.s, ms, (uint8_t)(G_LINK.local_mute[ms] ? 0 : G_LINK.local_af[ms]));
+}
+
+void link_set_local_af(int main_sub, int level)
+{
+	if (main_sub < 0 || main_sub > 1)
+		return;
+	G_LINK.local_af[main_sub] = level < 0 ? 0 : level > 255 ? 255 : level;
+	local_apply(main_sub);
+}
+
+void link_set_local_mute(int main_sub, bool on)
+{
+	if (main_sub < 0 || main_sub > 1)
+		return;
+	G_LINK.local_mute[main_sub] = on;
+	local_apply(main_sub);
+}
+
+int link_local_af(int main_sub)
+{
+	return main_sub >= 0 && main_sub <= 1 ? G_LINK.local_af[main_sub] : 0;
+}
+
+bool link_local_mute(int main_sub)
+{
+	return main_sub >= 0 && main_sub <= 1 && G_LINK.local_mute[main_sub];
+}
 //
 // Lifecycle
 //
@@ -280,6 +320,8 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 		return -1;
 	}
 	session_set_step(G_LINK.s, G_LINK.step_hz);
+	local_apply(0);
+	local_apply(1);
 	if (dev_rate != 0) {
 		audio_sdl_attach(G_LINK.s);
 		G_LINK.audio = true;

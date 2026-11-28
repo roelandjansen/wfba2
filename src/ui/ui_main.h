@@ -43,6 +43,11 @@ struct ui_main_events {
 	void (*keyer_toggle)(void);
 	void (*setmode_toggle)(void);
 	void (*memory_toggle)(void);
+
+	//
+	// AF / MUTE changed (wfba2's own level): to be saved
+	//
+	void (*local_audio_changed)(void);
 };
 
 //

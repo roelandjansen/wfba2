@@ -48,3 +48,16 @@ void ui_tag_set(lv_obj_t *tag, const char *text, enum ui_tag_style st);
 lv_obj_t *ui_slider(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t value);
 lv_obj_t *ui_dial(lv_obj_t *parent, int32_t x, int32_t y, int32_t d);
 void ui_dial_set_angle(lv_obj_t *dial, int32_t deg);
+
+//
+// Digits: a frequency in fixed cells (every digit as wide as the widest, so a value
+// does not shift as it changes with a proportional font), right-aligned in w; the
+// colour as set with ui_digits_set_color
+//
+
+#define UI_DIGITS_MAX	16
+
+lv_obj_t *ui_digits(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, const lv_font_t *font, uint32_t color);
+void ui_digits_set(lv_obj_t *d, const char *text);
+void ui_digits_set_color(lv_obj_t *d, uint32_t color);
+int32_t ui_digits_width(const lv_font_t *font, const char *text);	/* as laid out */

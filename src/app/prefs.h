@@ -94,6 +94,13 @@ struct prefs {
 	//
 	char audio_out[PREFS_AUDIO_LEN];	/* RX audio */
 	char audio_in[PREFS_AUDIO_LEN];		/* TX audio, the microphone */
+	int af[2];				/* AF per receiver (MAIN, SUB), 0-255 */
+	bool mute[2];				/* MUTE per receiver */
+
+	//
+	// Meters (Option > Meter): bars as RS-BA1, or the arc of libx6100_app
+	//
+	bool meter_arc;
 };
 
 //

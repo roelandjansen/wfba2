@@ -42,6 +42,8 @@ void prefs_init(struct prefs *p)
 	for (int i = 0; i < PREFS_KEYER_N; i++)
 		snprintf(p->keyer[i], sizeof(p->keyer[i]), "%s", C_KEYER[i]);
 	prefs_scope_defaults(&p->scope);
+	p->af[0] = 255;
+	p->af[1] = 255;
 }
 
 int prefs_file(char *out, size_t size)
@@ -101,6 +103,26 @@ static bool parse_scope(struct prefs_scope *s, const char *key, const char *v)
 	return true;
 }
 
+// AF / MUTE per receiver and the meter type
+static bool parse_misc(struct prefs *p, const char *key, const char *v)
+{
+	const long n = strtol(v, NULL, 0);
+
+	if (strcmp(key, "af_main") == 0 && n >= 0 && n <= 255)
+		p->af[0] = (int)n;
+	else if (strcmp(key, "af_sub") == 0 && n >= 0 && n <= 255)
+		p->af[1] = (int)n;
+	else if (strcmp(key, "mute_main") == 0 && (n == 0 || n == 1))
+		p->mute[0] = n == 1;
+	else if (strcmp(key, "mute_sub") == 0 && (n == 0 || n == 1))
+		p->mute[1] = n == 1;
+	else if (strcmp(key, "meter") == 0 && (strcmp(v, "bar") == 0 || strcmp(v, "arc") == 0))
+		p->meter_arc = strcmp(v, "arc") == 0;
+	else
+		return false;
+	return true;
+}
+
 int prefs_load(struct prefs *p, const char *path)
 {
 	char line[256];
@@ -130,6 +152,8 @@ int prefs_load(struct prefs *p, const char *path)
 			snprintf(dst, PREFS_AUDIO_LEN, "%.*s", PREFS_AUDIO_LEN - 1, eq + 1);
 			continue;
 		}
+		if (parse_misc(p, line, eq + 1))
+			continue;
 		if (parse_scope(&p->scope, line, eq + 1))
 			continue;
 		for (int w = 0; w < PREFS_WIN_COUNT; w++) {
@@ -178,6 +202,9 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "scope_wf_marker_autohide=%d\n", p->scope.wf_marker_autohide ? 1 : 0);
 	fprintf(f, "audio_out=%s\n", p->audio_out);
 	fprintf(f, "audio_in=%s\n", p->audio_in);
+	fprintf(f, "af_main=%d\naf_sub=%d\n", p->af[0], p->af[1]);
+	fprintf(f, "mute_main=%d\nmute_sub=%d\n", p->mute[0] ? 1 : 0, p->mute[1] ? 1 : 0);
+	fprintf(f, "meter=%s\n", p->meter_arc ? "arc" : "bar");
 	for (int w = 0; w < PREFS_WIN_COUNT; w++) {
 		if (!p->win[w].valid)
 			continue;
