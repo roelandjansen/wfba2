@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Saved connections, as the libx6100_app connect page: the values in use plus
+// a list of up to CONNS_MAX named entries. Save replaces an entry with the same
+// name or adds one; Delete removes one. Kept in a plain key=value file, mode
+// 0600 (it holds passwords).
+//
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "core/passcode.h"
+
+#define CONNS_MAX		16
+#define CONN_LABEL_MAX		64
+#define CONN_HOST_MAX		256
+#define CONN_CLIENT_MAX		8
+
+struct conn {
+
+	//
+	// Identity
+	//
+	char label[CONN_LABEL_MAX];
+
+	//
+	// Server
+	//
+	char host[CONN_HOST_MAX];
+	uint16_t port;
+
+	//
+	// Credentials
+	//
+	char user[PASSCODE_MAX + 1];
+	char pass[PASSCODE_MAX + 1];
+	char client[CONN_CLIENT_MAX + 1];
+
+	//
+	// Audio request (RS-BA1 codec bytes)
+	//
+	uint8_t rx_codec;
+	uint32_t rx_rate;
+	uint16_t latency;
+	uint8_t tx_codec;
+	uint32_t tx_rate;
+
+	//
+	// TX
+	//
+	int ptt_timeout;	/* s, 0 = off, else 30-999 */
+	unsigned int mic_gain;	/* %, 100-400 */
+	bool lan_mod;		/* the rig's DATA OFF MOD to LAN while connected */
+};
+
+struct conn_store {
+	struct conn current;
+	size_t count;
+	struct conn list[CONNS_MAX];
+};
+
+enum conn_put_result {
+	CONN_PUT_NO_NAME = -2,
+	CONN_PUT_FULL = -1
+};
+
+//
+// Values
+//
+
+void conn_defaults(struct conn *c);
+void conn_clamp(struct conn *c);
+
+//
+// List
+//
+
+void conns_init(struct conn_store *st);
+int conns_find(const struct conn_store *st, const char *label);
+int conns_put(struct conn_store *st, const struct conn *c);	/* index, or enum conn_put_result */
+int conns_remove(struct conn_store *st, size_t at);
+
+//
+// File
+//
+
+int conns_load(struct conn_store *st, const char *path);	/* a missing file is an empty store */
+int conns_save(const struct conn_store *st, const char *path);

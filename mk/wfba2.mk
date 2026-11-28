@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# wfba2's own sources, program, tests and the screenshot target
+#
+
+SRC_WFBA2_APP := $(wildcard src/app/*.c)
+SRC_WFBA2_UI  := $(wildcard src/ui/*.c)
+SRC_WFBA2     := src/main.c $(SRC_WFBA2_APP) $(SRC_WFBA2_UI)
+
+# wfba2 code: "app/...", "ui/..." from src/, the core from the submodule root
+C_WFBA2_FLAGS := $(C_STD_FLAGS) $(C_WARN_FLAGS) $(C_OPT_FLAGS) $(C_SAN_FLAGS) -MMD -MP \
+	-Isrc -I$(APP)
+
+# UI code also sees LVGL and SDL (as system headers: their warnings are not ours)
+C_WFBA2_UI_FLAGS := -DLV_CONF_INCLUDE_SIMPLE -Isrc/ui -isystem $(APP)/third_party/lvgl $(C_SDL_CFLAGS)
+
+$(OBJDIR)/src/app/%.o: src/app/%.c
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
+
+$(OBJDIR)/src/ui/%.o: src/ui/%.c
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_WFBA2_FLAGS) $(C_WFBA2_UI_FLAGS) -c -o $@ $<
+
+$(OBJDIR)/src/main.o: src/main.c
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_WFBA2_FLAGS) $(C_WFBA2_UI_FLAGS) -c -o $@ $<
+
+OBJS := $(call objs,$(SRC_WFBA2) $(SRC_APP) $(SRC_LVGL))
+DEPS := $(OBJS:.o=.d)
+
+OUT := $(BUILD)/wfba2
+
+$(OUT): $(OBJS)
+	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
+
+#
+# Unit tests: each tests/*.c is one program, linked with wfba2's app layer and the core
+#
+
+SRC_TESTS := $(wildcard tests/*.c)
+TEST_BINS := $(patsubst tests/%.c,$(BUILD)/tests/%,$(SRC_TESTS))
+DEPS += $(patsubst %.o,%.d,$(call objs,$(SRC_TESTS)))
+
+$(OBJDIR)/tests/%.o: tests/%.c
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
+
+$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(call objs,$(SRC_WFBA2_APP) $(SRC_APP))
+	@mkdir -p -- $(dir $@)
+	$(CC) $(LDFLAGS_ALL) -o $@ $^ -lm -lpthread
+
+test: $(TEST_BINS)
+	@if [ -z "$(TEST_BINS)" ]; then printf '%s\n' 'no tests'; fi
+	@for T in $(TEST_BINS); do printf 'run %s\n' "$$T"; "$$T" || exit 1; done
+
+#
+# Render the main window without a display (SDL dummy video) to a PNG
+#
+
+shot: $(OUT)
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy WFBA2_CONFIG_DIR=$(BUILD)/shot-config \
+		$(OUT) --shot $(BUILD)/shot.ppm
+	pnmtopng $(BUILD)/shot.ppm > $(BUILD)/shot.png
+	@printf 'wrote %s\n' "$(BUILD)/shot.png"

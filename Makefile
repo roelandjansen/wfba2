@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# wfba2 top-level Makefile (Linux, SDL2)
+#
+# make [DEBUG=1]
+# make test
+# make shot            renders the main window to build/<variant>/shot.png
+# make clean
+#
+
+DEBUG ?= 0
+
+ifeq ($(DEBUG),1)
+BUILD := build/debug
+else
+BUILD := build/release
+endif
+
+.DEFAULT_GOAL := all
+
+include mk/flags.mk
+include mk/app.mk
+include mk/wfba2.mk
+
+.PHONY: all clean test shot
+
+# keep object files of test programs (otherwise removed as intermediates)
+.SECONDARY:
+
+all: $(OUT)
+
+clean:
+	rm -rf -- $(BUILD)
+
+-include $(DEPS)

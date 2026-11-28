@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// wfba2: RS-BA1 style remote control for Icom LAN radios (Linux, SDL2, LVGL).
+//
+//	wfba2                    the main window
+//	wfba2 --connect [NAME]   connect at start: to the saved connection NAME, else the
+//	                         values in use
+//	wfba2 --shot FILE.ppm    render the main window once and exit (no display needed
+//	                         with SDL_VIDEODRIVER=dummy); --dialog adds Connect Set
+//
+// Closing the window, Exit or Ctrl-C disconnect cleanly before the program ends.
+//
+
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <SDL.h>
+#include <lvgl.h>
+
+#include "app/conns.h"
+#include "app/link.h"
+#include "app/log.h"
+#include "app/paths.h"
+#include "ui/ui_connect.h"
+#include "ui/ui_main.h"
+
+#define C_POLL_MS	100
+
+struct prog {
+	struct conn_store conns;
+	char conns_path[PATHS_MAX];
+	char rig_dir[PATHS_MAX];
+	lv_obj_t *screen;
+	lv_display_t *display;
+	volatile sig_atomic_t quit;
+};
+
+static struct prog G;
+
+//
+// Quit: window close, SDL quit, Ctrl-C. The event filter keeps LVGL's SDL driver
+// from tearing the display down by itself
+//
+
+static int SDLCALL event_filter(void *user, SDL_Event *ev)
+{
+	(void)user;
+	if (ev->type == SDL_QUIT || (ev->type == SDL_WINDOWEVENT && ev->window.event == SDL_WINDOWEVENT_CLOSE)) {
+		G.quit = 1;
+		return 0;
+	}
+	return 1;
+}
+
+static void on_signal(int sig)
+{
+	(void)sig;
+	G.quit = 1;
+}
+
+//
+// Connection actions
+//
+
+static void do_connect(const struct conn *c)
+{
+	if (c->host[0] == '\0') {
+		ui_main_set_status("No server set: open Connect Set");
+		return;
+	}
+	if (G.rig_dir[0] == '\0') {
+		ui_main_set_status("No rig files found (set WFBA2_RIG_DIR)");
+		log_msg("no rig files directory found");
+		return;
+	}
+	if (link_open(c, G.rig_dir) != 0)
+		ui_main_set_status("Could not start the connection");
+}
+
+static void on_connect_set(void);
+
+static void on_connect_toggle(void)
+{
+	struct link_view v;
+
+	link_poll(&v);
+	if (v.open) {
+		link_close();
+		return;
+	}
+	if (G.conns.current.host[0] == '\0') {
+		on_connect_set();
+		return;
+	}
+	do_connect(&G.conns.current);
+}
+
+static const struct ui_connect_events C_CONNECT_EVENTS = { do_connect, NULL };
+
+static void on_connect_set(void)
+{
+	ui_connect_open(G.screen, &G.conns, G.conns_path[0] != '\0' ? G.conns_path : NULL, &C_CONNECT_EVENTS);
+}
+
+static void on_quit(void)
+{
+	G.quit = 1;
+}
+
+static const struct ui_main_events C_MAIN_EVENTS = { on_connect_toggle, on_connect_set, on_quit };
+
+//
+// Poll the connection a few times a second
+//
+
+static void poll_timer(lv_timer_t *t)
+{
+	struct link_view v;
+
+	(void)t;
+	link_poll(&v);
+	ui_main_update(&v);
+}
+
+//
+// Shot mode: render and write the screen as PPM (P6)
+//
+
+static int write_shot(const char *path)
+{
+	lv_draw_buf_t *buf;
+	FILE *f;
+	int rc = 0;
+
+	for (int i = 0; i < 10; i++) {
+		lv_timer_handler();
+		SDL_Delay(5);
+	}
+	lv_refr_now(G.display);
+
+	buf = lv_snapshot_take(G.screen, LV_COLOR_FORMAT_RGB888);
+	if (buf == NULL)
+		return -1;
+	f = fopen(path, "wb");
+	if (f == NULL) {
+		lv_draw_buf_destroy(buf);
+		return -1;
+	}
+	fprintf(f, "P6\n%u %u\n255\n", (unsigned int)buf->header.w, (unsigned int)buf->header.h);
+	for (uint32_t y = 0; y < buf->header.h; y++) {
+		const uint8_t *row = buf->data + (size_t)y * buf->header.stride;
+
+		for (uint32_t x = 0; x < buf->header.w; x++) {
+			const uint8_t px[3] = { row[3 * x + 2], row[3 * x + 1], row[3 * x] };	/* stored B, G, R */
+
+			if (fwrite(px, 1, 3, f) != 3)
+				rc = -1;
+		}
+	}
+	if (fclose(f) != 0)
+		rc = -1;
+	lv_draw_buf_destroy(buf);
+	return rc;
+}
+
+//
+// Start-up
+//
+
+static void load_settings(void)
+{
+	conns_init(&G.conns);
+	if (paths_connections_file(G.conns_path, sizeof(G.conns_path)) != 0) {
+		G.conns_path[0] = '\0';
+		log_msg("no settings directory: connections are not kept");
+	} else if (conns_load(&G.conns, G.conns_path) != 0) {
+		log_msg("could not read %s", G.conns_path);
+	} else {
+		log_msg("connections: %s (%zu saved)", G.conns_path, G.conns.count);
+	}
+	if (paths_rig_dir(G.rig_dir, sizeof(G.rig_dir)) != 0)
+		G.rig_dir[0] = '\0';
+	else
+		log_msg("rig files: %s", G.rig_dir);
+}
+
+int main(int argc, char *argv[])
+{
+	const char *shot = NULL;
+	const char *connect_name = NULL;
+	bool shot_dialog = false;
+	bool connect_now = false;
+	struct sigaction sa;
+
+	for (int i = 1; i < argc; i++) {
+		if (strcmp(argv[i], "--shot") == 0 && i + 1 < argc) {
+			shot = argv[++i];
+		} else if (strcmp(argv[i], "--dialog") == 0) {
+			shot_dialog = true;
+		} else if (strcmp(argv[i], "--connect") == 0) {
+			connect_now = true;
+			if (i + 1 < argc && argv[i + 1][0] != '-')
+				connect_name = argv[++i];
+		} else {
+			fprintf(stderr, "usage: %s [--connect [NAME]] [--shot FILE.ppm [--dialog]]\n", argv[0]);
+			return EXIT_FAILURE;
+		}
+	}
+
+	memset(&G, 0, sizeof(G));
+	load_settings();
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = on_signal;
+	sigaction(SIGINT, &sa, NULL);
+	sigaction(SIGTERM, &sa, NULL);
+
+	lv_init();
+	G.display = lv_sdl_window_create(UI_MAIN_W, UI_MAIN_H);
+	if (G.display == NULL) {
+		fprintf(stderr, "error: cannot open the window\n");
+		return EXIT_FAILURE;
+	}
+	lv_sdl_window_set_title(G.display, "wfba2 Remote Control");
+	SDL_SetEventFilter(event_filter, NULL);
+
+	{
+		lv_group_t *g = lv_group_create();
+		lv_indev_t *kb;
+
+		lv_group_set_default(g);
+		lv_sdl_mouse_create();
+		lv_sdl_mousewheel_create();
+		kb = lv_sdl_keyboard_create();
+		lv_indev_set_group(kb, g);
+	}
+
+	G.screen = lv_screen_active();
+	ui_main_create(G.screen, &C_MAIN_EVENTS);
+	if (G.conns.current.label[0] != '\0') {
+		char text[CONN_LABEL_MAX + 32];
+
+		snprintf(text, sizeof(text), "Disconnected (Connect: %s)", G.conns.current.label);
+		ui_main_set_status(text);
+	}
+
+	if (shot != NULL) {
+		int rc;
+
+		if (shot_dialog)
+			on_connect_set();
+		rc = write_shot(shot);
+		if (rc != 0)
+			fprintf(stderr, "error: cannot write %s\n", shot);
+		return rc == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+	}
+
+	if (connect_now) {
+		const int at = connect_name != NULL ? conns_find(&G.conns, connect_name) : -1;
+
+		if (connect_name != NULL && at < 0) {
+			fprintf(stderr, "error: no saved connection named %s\n", connect_name);
+			return EXIT_FAILURE;
+		}
+		if (at >= 0)
+			G.conns.current = G.conns.list[at];
+		do_connect(&G.conns.current);
+	}
+
+	lv_timer_create(poll_timer, C_POLL_MS, NULL);
+	while (!G.quit) {
+		uint32_t wait = lv_timer_handler();
+
+		SDL_Delay(wait > 10 ? 10 : (wait == 0 ? 1 : wait));
+	}
+
+	//
+	// Leave the radio cleanly: PTT off and disconnect go out before the window closes
+	//
+	link_close();
+	log_msg("exit");
+	return EXIT_SUCCESS;
+}

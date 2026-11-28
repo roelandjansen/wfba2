@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// RS-BA1 style building blocks.
+//
+
+#include "ui/ui_widgets.h"
+
+#include "ui/ui_theme.h"
+
+//
+// Containers
+//
+
+// A plain rectangle without theme decoration, scrolling or padding
+static void plain(lv_obj_t *o)
+{
+	lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_style_pad_all(o, 0, 0);
+	lv_obj_set_style_radius(o, 0, 0);
+	lv_obj_set_style_border_width(o, 0, 0);
+	lv_obj_set_style_shadow_width(o, 0, 0);
+	lv_obj_set_style_outline_width(o, 0, 0);
+}
+
+lv_obj_t *ui_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t bg)
+{
+	lv_obj_t *o = lv_obj_create(parent);
+
+	plain(o);
+	lv_obj_set_pos(o, x, y);
+	lv_obj_set_size(o, w, h);
+	lv_obj_set_style_bg_color(o, lv_color_hex(bg), 0);
+	lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+	return o;
+}
+
+lv_obj_t *ui_text(lv_obj_t *parent, int32_t x, int32_t y, const char *text, const lv_font_t *font, uint32_t color)
+{
+	lv_obj_t *l = lv_label_create(parent);
+
+	lv_label_set_text(l, text);
+	lv_obj_set_pos(l, x, y);
+	lv_obj_set_style_text_font(l, font, 0);
+	lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+	return l;
+}
+
+lv_obj_t *ui_panel(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, const char *title)
+{
+	lv_obj_t *p = ui_box(parent, x, y, w, h, UI_C_PANEL_BG);
+
+	lv_obj_set_style_border_width(p, 1, 0);
+	lv_obj_set_style_border_color(p, lv_color_hex(UI_C_PANEL_BORDER), 0);
+	lv_obj_set_style_radius(p, 3, 0);
+	if (title != NULL) {
+		lv_obj_t *t = ui_text(p, 0, 3, title, UI_F_BUTTON, UI_C_PANEL_TITLE);
+
+		lv_obj_set_width(t, w);
+		lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+	}
+	return p;
+}
+
+//
+// Buttons: light gradient, dark text, optional indicator bar on the left
+//
+
+lv_obj_t *ui_button(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, const char *text, bool led)
+{
+	lv_obj_t *b = lv_button_create(parent);
+	lv_obj_t *l;
+
+	plain(b);
+	lv_obj_set_pos(b, x, y);
+	lv_obj_set_size(b, w, h);
+	lv_obj_set_style_radius(b, 2, 0);
+	lv_obj_set_style_border_width(b, 1, 0);
+	lv_obj_set_style_border_color(b, lv_color_hex(UI_C_BTN_BORDER), 0);
+	lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+	lv_obj_set_style_bg_color(b, lv_color_hex(UI_C_BTN_TOP), 0);
+	lv_obj_set_style_bg_grad_color(b, lv_color_hex(UI_C_BTN_BOTTOM), 0);
+	lv_obj_set_style_bg_grad_dir(b, LV_GRAD_DIR_VER, 0);
+	lv_obj_set_style_bg_color(b, lv_color_hex(UI_C_BTN_PRESSED), LV_STATE_PRESSED);
+	lv_obj_set_style_bg_grad_color(b, lv_color_hex(UI_C_BTN_PRESSED), LV_STATE_PRESSED);
+	lv_obj_set_style_text_color(b, lv_color_hex(UI_C_BTN_TEXT), 0);
+	lv_obj_set_style_text_color(b, lv_color_hex(0x707070), LV_STATE_DISABLED);
+	lv_obj_set_style_text_font(b, UI_F_BUTTON, 0);
+
+	l = lv_label_create(b);
+	lv_label_set_text(l, text);
+	lv_obj_center(l);
+	if (led) {
+		lv_obj_t *bar = ui_box(b, 3, 3, 4, h - 8, UI_C_LED_OFF);
+
+		lv_obj_add_flag(bar, LV_OBJ_FLAG_EVENT_BUBBLE);
+		lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_set_user_data(b, bar);
+		lv_obj_align(l, LV_ALIGN_CENTER, 3, 0);
+	}
+	return b;
+}
+
+void ui_button_set_led(lv_obj_t *btn, bool on)
+{
+	lv_obj_t *bar = lv_obj_get_user_data(btn);
+
+	if (bar != NULL)
+		lv_obj_set_style_bg_color(bar, lv_color_hex(on ? UI_C_LED_ON : UI_C_LED_OFF), 0);
+}
+
+void ui_button_on_click(lv_obj_t *btn, lv_event_cb_t cb, void *user)
+{
+	lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, user);
+}
+
+//
+// LCD tags
+//
+
+lv_obj_t *ui_tag(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, const char *text, enum ui_tag_style st)
+{
+	lv_obj_t *t = lv_label_create(parent);
+
+	lv_obj_set_pos(t, x, y);
+	if (w > 0)
+		lv_obj_set_width(t, w);
+	lv_obj_set_style_text_font(t, UI_F_TAG, 0);
+	lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+	lv_obj_set_style_pad_hor(t, 4, 0);
+	lv_obj_set_style_pad_ver(t, 1, 0);
+	lv_obj_set_style_radius(t, 2, 0);
+	ui_tag_set(t, text, st);
+	return t;
+}
+
+void ui_tag_set(lv_obj_t *tag, const char *text, enum ui_tag_style st)
+{
+	const bool framed = st == UI_TAG_BOX || st == UI_TAG_DIM;
+
+	lv_label_set_text(tag, text);
+	lv_obj_set_style_text_color(tag, lv_color_hex(st == UI_TAG_DIM ? UI_C_LCD_DIM : UI_C_LCD_TEXT), 0);
+	lv_obj_set_style_border_width(tag, framed ? 1 : 0, 0);
+	lv_obj_set_style_border_color(tag, lv_color_hex(st == UI_TAG_DIM ? UI_C_LCD_DIM : UI_C_LCD_BOX), 0);
+	lv_obj_set_style_bg_opa(tag, st == UI_TAG_FILL ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+	lv_obj_set_style_bg_color(tag, lv_color_hex(UI_C_LCD_FILL), 0);
+	lv_obj_set_style_bg_grad_color(tag, lv_color_hex(UI_C_LCD_FILL2), 0);
+	lv_obj_set_style_bg_grad_dir(tag, LV_GRAD_DIR_VER, 0);
+}
+
+//
+// Controls
+//
+
+lv_obj_t *ui_slider(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t value)
+{
+	lv_obj_t *s = lv_slider_create(parent);
+
+	lv_obj_set_pos(s, x, y);
+	lv_obj_set_size(s, w, 4);
+	lv_slider_set_range(s, 0, 255);
+	lv_slider_set_value(s, value, LV_ANIM_OFF);
+	lv_obj_set_style_bg_color(s, lv_color_hex(0x8c8c8c), LV_PART_MAIN);
+	lv_obj_set_style_bg_opa(s, LV_OPA_COVER, LV_PART_MAIN);
+	lv_obj_set_style_radius(s, 1, LV_PART_MAIN);
+	lv_obj_set_style_bg_opa(s, LV_OPA_TRANSP, LV_PART_INDICATOR);
+	lv_obj_set_style_bg_color(s, lv_color_hex(UI_C_BTN_TOP), LV_PART_KNOB);
+	lv_obj_set_style_bg_grad_color(s, lv_color_hex(UI_C_BTN_BOTTOM), LV_PART_KNOB);
+	lv_obj_set_style_bg_grad_dir(s, LV_GRAD_DIR_VER, LV_PART_KNOB);
+	lv_obj_set_style_border_width(s, 1, LV_PART_KNOB);
+	lv_obj_set_style_border_color(s, lv_color_hex(UI_C_BTN_BORDER), LV_PART_KNOB);
+	lv_obj_set_style_radius(s, 2, LV_PART_KNOB);
+	lv_obj_set_style_pad_hor(s, 8, LV_PART_KNOB);
+	lv_obj_set_style_pad_ver(s, 5, LV_PART_KNOB);
+	return s;
+}
+
+// A round knob: dark body, lighter rim, a finger dimple near the top
+lv_obj_t *ui_dial(lv_obj_t *parent, int32_t x, int32_t y, int32_t d)
+{
+	lv_obj_t *k = ui_box(parent, x, y, d, d, 0x101010);
+	lv_obj_t *dot;
+	const int32_t dd = d / 4;
+
+	lv_obj_set_style_radius(k, LV_RADIUS_CIRCLE, 0);
+	lv_obj_set_style_bg_grad_color(k, lv_color_hex(0x000000), 0);
+	lv_obj_set_style_bg_grad_dir(k, LV_GRAD_DIR_VER, 0);
+	lv_obj_set_style_border_width(k, 2, 0);
+	lv_obj_set_style_border_color(k, lv_color_hex(0x9a9a9a), 0);
+
+	dot = ui_box(k, (d - dd) / 2, d / 8, dd, dd, 0x2a2a2a);
+	lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+	lv_obj_set_style_border_width(dot, 1, 0);
+	lv_obj_set_style_border_color(dot, lv_color_hex(0x6a6a6a), 0);
+	lv_obj_remove_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+	return k;
+}
