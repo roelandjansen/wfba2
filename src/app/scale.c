@@ -264,3 +264,52 @@ bool scale_parse_mhz(const char *text, uint64_t *hz)
 	*hz = mhz * 1000000u + frac;
 	return true;
 }
+
+//
+// Po for the arc meter
+//
+
+static void band_powers(const struct rig_def *def, uint64_t hz, double *here, double *top)
+{
+	*here = 0.0;
+	*top = 0.0;
+	if (def == NULL)
+		return;
+	for (size_t i = 0; i < def->n_bands && i < RIG_MAX_BANDS; i++) {
+		if (def->bands[i].power > *top)
+			*top = def->bands[i].power;
+		if (*here == 0.0 && hz >= def->bands[i].start && hz <= def->bands[i].end && def->bands[i].power > 0.0)
+			*here = def->bands[i].power;
+	}
+}
+
+double scale_po_full_w(const struct rig_def *def, uint64_t hz)
+{
+	double here;
+	double strongest;
+	double top = 0.0;
+
+	band_powers(def, hz, &here, &strongest);
+	if (here > 0.0) {
+		top = here;
+	} else if (def != NULL) {
+		for (size_t i = 0; i < def->n_meters; i++) {
+			if (strcmp(def->meters[i].meter, "Power") == 0 && def->meters[i].actual > top)
+				top = def->meters[i].actual;
+		}
+	}
+	if (top <= 15.0)
+		return 10.0;
+	if (top <= 150.0)
+		return 100.0;
+	return 200.0;
+}
+
+double scale_po_watts(const struct rig_def *def, uint64_t hz, double table_w)
+{
+	double here;
+	double strongest;
+
+	band_powers(def, hz, &here, &strongest);
+	return here > 0.0 && strongest > 0.0 ? table_w * here / strongest : table_w;
+}

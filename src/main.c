@@ -335,10 +335,17 @@ static void on_local_audio_changed(void)
 	prefs_store();
 }
 
+// Option > Arc meter into the settings
+static void on_meter_changed(bool arc)
+{
+	G.prefs.meter_arc = arc;
+	prefs_store();
+}
+
 static const struct ui_main_events C_MAIN_EVENTS = {
 	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle,
 	on_voice_toggle, on_keyer_toggle, on_setmode_toggle, on_memory_toggle,
-	on_local_audio_changed
+	on_local_audio_changed, on_meter_changed
 };
 
 //
@@ -496,6 +503,7 @@ int main(int argc, char *argv[])
 		link_set_local_mute(ms, G.prefs.mute[ms]);
 	}
 	ui_main_create(G.screen, &C_MAIN_EVENTS);
+	ui_main_set_meter_arc(G.prefs.meter_arc);
 	ui_panels_create(G.screen, &G.prefs, prefs_store);
 	ui_audio_create(G.screen, &G.prefs, prefs_store);
 	ui_about_create(G.screen);

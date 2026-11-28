@@ -22,6 +22,7 @@
 #include "app/controls.h"
 #include "app/scale.h"
 #include "ui/ui_about.h"
+#include "ui/ui_arc.h"
 #include "ui/ui_audio.h"
 #include "ui/ui_panels.h"
 #include "ui/ui_theme.h"
@@ -41,6 +42,10 @@
 #define C_LCD_W		664
 #define C_LCD_H		366
 #define C_SUB_X		340		/* SUB half of the LCD */
+#define C_ARC_W		196		/* the arc meters: width, places */
+#define C_ARC_Y		252
+#define C_ARC_X_MAIN	60
+#define C_ARC_X_SUB	462
 
 #define C_METER_TICKS	60
 #define C_BINDS		64
@@ -109,6 +114,12 @@ struct ui_main {
 	lv_obj_t *split_tag;
 	lv_obj_t *tbw_tag;
 	lv_obj_t *bkin_tag;
+
+	// Meters: the bar layer or the arc layer (Option > Arc meter)
+	lv_obj_t *meter_bars;
+	lv_obj_t *meter_arcs;
+	struct ui_arc *arc[2];
+	bool meter_arc;
 
 	//
 	// S meters (MAIN, SUB): tick rows, lit count shown
@@ -601,6 +612,14 @@ static bool is_connected(void) { return G_UI.connected; }
 static bool scope_main_open(void) { return G_UI.scope_open[0]; }
 static bool scope_sub_open(void) { return G_UI.scope_open[1]; }
 static bool mic_set_open(void) { return !lv_obj_has_flag(G_UI.mic_panel, LV_OBJ_FLAG_HIDDEN); }
+static bool meter_is_arc(void) { return G_UI.meter_arc; }
+
+static void ev_meter(void)
+{
+	ui_main_set_meter_arc(!G_UI.meter_arc);
+	if (G_UI.ev->meter_changed != NULL)
+		G_UI.ev->meter_changed(G_UI.meter_arc);
+}
 
 static const struct menu_item C_MENU_FILE[] = {
 	{ "Connect", "Disconnect", is_connected, NULL, ev_connect },
@@ -620,6 +639,7 @@ static const struct menu_item C_MENU_VIEW[] = {
 static const struct menu_item C_MENU_OPTION[] = {
 	{ "Audio...", NULL, NULL, NULL, ui_audio_toggle },
 	{ "MIC SET", NULL, NULL, mic_set_open, ev_mic_set },
+	{ "Arc meter", NULL, NULL, meter_is_arc, ev_meter },
 };
 
 static const struct menu_item C_MENU_HELP[] = {
@@ -881,36 +901,65 @@ static void s_scale(lv_obj_t *lcd, int32_t x, int32_t y, bool dim)
 	}
 }
 
+// A transparent layer over the LCD for one meter style (shown or hidden as a whole)
+static lv_obj_t *meter_layer(lv_obj_t *lcd)
+{
+	lv_obj_t *o = lv_obj_create(lcd);
+
+	lv_obj_remove_style_all(o);
+	lv_obj_set_pos(o, 0, 0);
+	lv_obj_set_size(o, C_LCD_W, C_LCD_H);
+	lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_add_flag(o, LV_OBJ_FLAG_EVENT_BUBBLE);
+	return o;
+}
+
 static void build_meters(lv_obj_t *lcd)
 {
+	lv_obj_t *bars = meter_layer(lcd);
+
+	G_UI.meter_bars = bars;
+
 	//
 	// MAIN: S / Po, then ALC, COMP, SWR
 	//
-	s_scale(lcd, 48, 268, false);
-	ui_text(lcd, 12, 285, "S/Po", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 284, 240, G_UI.s_ticks[0]);
+	s_scale(bars, 48, 268, false);
+	ui_text(bars, 12, 285, "S/Po", UI_F_SMALL, UI_C_LCD_SCALE);
+	meter_row(bars, 48, 284, 240, G_UI.s_ticks[0]);
 	{
 		// Po: 0 / 10 / 25 / 50 / 100 % a quarter of the row apart (scale_po_ticks)
 		static const char *const C_PO[] = { "0", "10", "25", "50", "100%" };
 
 		for (int i = 0; i < 5; i++)
-			ui_text(lcd, 48 + i * 60 - (i == 0 ? 0 : (i == 4 ? 6 : 5)), 296, C_PO[i], UI_F_SMALL, UI_C_LCD_SCALE);
+			ui_text(bars, 48 + i * 60 - (i == 0 ? 0 : (i == 4 ? 6 : 5)), 296, C_PO[i], UI_F_SMALL, UI_C_LCD_SCALE);
 	}
-	ui_text(lcd, 12, 309, "ALC", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 309, 120, G_UI.tx_ticks[0]);
-	ui_text(lcd, 12, 323, "COMP", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 323, 180, G_UI.tx_ticks[1]);
-	ui_text(lcd, 88, 332, "5      10      15      20", UI_F_SMALL, UI_C_LCD_SCALE);
-	ui_text(lcd, 12, 345, "SWR", UI_F_SMALL, UI_C_LCD_SCALE);
-	meter_row(lcd, 48, 345, 180, G_UI.tx_ticks[2]);
-	ui_text(lcd, 56, 354, "1.5    2    2.5    3", UI_F_SMALL, UI_C_LCD_SCALE);
+	ui_text(bars, 12, 309, "ALC", UI_F_SMALL, UI_C_LCD_SCALE);
+	meter_row(bars, 48, 309, 120, G_UI.tx_ticks[0]);
+	ui_text(bars, 12, 323, "COMP", UI_F_SMALL, UI_C_LCD_SCALE);
+	meter_row(bars, 48, 323, 180, G_UI.tx_ticks[1]);
+	ui_text(bars, 88, 332, "5      10      15      20", UI_F_SMALL, UI_C_LCD_SCALE);
+	ui_text(bars, 12, 345, "SWR", UI_F_SMALL, UI_C_LCD_SCALE);
+	meter_row(bars, 48, 345, 180, G_UI.tx_ticks[2]);
+	ui_text(bars, 56, 354, "1.5    2    2.5    3", UI_F_SMALL, UI_C_LCD_SCALE);
 
 	//
 	// SUB: S only
 	//
-	s_scale(lcd, C_SUB_X + 48, 268, true);
-	ui_text(lcd, C_SUB_X + 34, 285, "S", UI_F_SMALL, UI_C_LCD_DIM);
-	meter_row(lcd, C_SUB_X + 48, 284, 240, G_UI.s_ticks[1]);
+	s_scale(bars, C_SUB_X + 48, 268, true);
+	ui_text(bars, C_SUB_X + 34, 285, "S", UI_F_SMALL, UI_C_LCD_DIM);
+	meter_row(bars, C_SUB_X + 48, 284, 240, G_UI.s_ticks[1]);
+
+	//
+	// Arc meters (Option > Arc meter): one a receiver, in place of the bars
+	//
+	G_UI.meter_arcs = meter_layer(lcd);
+	for (int ms = 0; ms < 2; ms++) {
+		G_UI.arc[ms] = ui_arc_create(G_UI.meter_arcs, C_ARC_W);
+		if (G_UI.arc[ms] != NULL)
+			lv_obj_set_pos(ui_arc_obj(G_UI.arc[ms]), ms == 0 ? C_ARC_X_MAIN : C_ARC_X_SUB, C_ARC_Y);
+	}
+	lv_obj_add_flag(G_UI.meter_arcs, LV_OBJ_FLAG_HIDDEN);
 }
 
 // Light the first n ticks of a row (only what changed)
@@ -1373,6 +1422,40 @@ static void update_s_meters(const struct radio_state *st, bool on, int receivers
 	}
 }
 
+// The arc meters: S per receiver; in TX MAIN's shows Po (in W for the band) and SWR
+static void update_arcs(const struct radio_state *st, bool on, int receivers, bool tx)
+{
+	if (!G_UI.meter_arc)
+		return;
+	for (int ms = 0; ms < 2; ms++) {
+		struct ui_arc *a = G_UI.arc[ms];
+		const struct radio_meter_value *m = &st->rx[ms].s_meter;
+
+		if (a == NULL)
+			continue;
+		if (on && tx && ms == 0) {
+			const struct radio_meter_value *po = &st->meter[RADIO_METER_POWER];
+			const struct radio_meter_value *swr = &st->meter[RADIO_METER_SWR];
+			const struct radio_rx *rx = &st->rx[link_rx_index(st, G_UI.active)];
+			const struct rig_def *def = link_session() != NULL ? session_rig_def(link_session()) : NULL;
+			const uint64_t hz = rx->freq_valid[0] ? rx->freq_hz[0] : 0;
+
+			ui_arc_tx(a, po->valid ? scale_po_watts(def, hz, po->cal) : 0.0, swr->valid ? swr->cal : 1.0,
+				scale_po_full_w(def, hz));
+			continue;
+		}
+		if (!m->valid && ms == G_UI.active)
+			m = &st->meter[RADIO_METER_S];
+		{
+			const struct radio_rx *rx = &st->rx[link_rx_index(st, ms)];
+			const struct rig_def *def = link_session() != NULL ? session_rig_def(link_session()) : NULL;
+
+			ui_arc_set_full_w(a, scale_po_full_w(def, rx->freq_valid[0] ? rx->freq_hz[0] : 0));
+		}
+		ui_arc_rx(a, on && ms < receivers && m->valid, m->cal);
+	}
+}
+
 // ALC, COMP and SWR while transmitting; dark in RX
 static void update_tx_meters(const struct radio_state *st, bool tx)
 {
@@ -1442,6 +1525,7 @@ void ui_main_update(const struct link_view *v)
 
 		update_s_meters(st, connected, receivers, tx);
 		update_tx_meters(st, tx);
+		update_arcs(st, connected, receivers, tx);
 		update_transmit(connected && v->ptt);
 	}
 
@@ -1555,4 +1639,14 @@ void ui_main_set_scope_open(int main_sub, bool open)
 	tile = G_UI.tool_scope_tile[main_sub];
 	lv_obj_set_style_bg_color(tile, lv_color_hex(open ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
 	lv_obj_set_style_bg_grad_color(tile, lv_color_hex(open ? 0x0c3a78 : UI_C_TOOL_TILE2), 0);
+}
+
+void ui_main_set_meter_arc(bool arc)
+{
+	G_UI.meter_arc = arc;
+	lv_obj_update_flag(G_UI.meter_bars, LV_OBJ_FLAG_HIDDEN, arc);
+	lv_obj_update_flag(G_UI.meter_arcs, LV_OBJ_FLAG_HIDDEN, !arc);
+	// TBW / BKIN between the two arcs, clear of the SUB one
+	lv_obj_set_pos(G_UI.tbw_tag, arc ? 266 : 370, 340);
+	lv_obj_set_pos(G_UI.bkin_tag, arc ? 266 + 100 : 476, 340);
 }

@@ -48,6 +48,7 @@ struct ui_main_events {
 	// AF / MUTE changed (wfba2's own level): to be saved
 	//
 	void (*local_audio_changed)(void);
+	void (*meter_changed)(bool arc);	/* Option > Arc meter */
 };
 
 //
@@ -58,6 +59,7 @@ void ui_main_create(lv_obj_t *screen, const struct ui_main_events *ev);
 void ui_main_update(const struct link_view *v);
 void ui_main_set_status(const char *text);
 void ui_main_set_scope_open(int main_sub, bool open);	/* the toolbar tile lit while open */
+void ui_main_set_meter_arc(bool arc);			/* the arc meters, else the bars */
 
 //
 // Input: the mouse wheel at a window position (dy > 0 away from the user);

@@ -9,6 +9,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "core/rigfile.h"
+
 //
 // Icom S meter reading (CI-V 15 02): 0 = S0, 120 = S9, 241 = S9+60 dB, linear in
 // between (S units below S9, 20 dB per 40 above)
@@ -81,3 +83,12 @@ int scale_filter_centre(const char *mode, int width_hz);
 
 // A frequency typed in MHz ("14.350", "7", " 0.475 "), to 1 Hz: false if it is none
 bool scale_parse_mhz(const char *text, uint64_t *hz);
+
+//
+// The arc meter's Po (as libx6100_app's ui.c): the full scale 10, 100 or 200 W from the
+// band's power in the rig file (else the top of its Po table), and the watts of a Po
+// table reading for that band (the table is for the strongest band)
+//
+
+double scale_po_full_w(const struct rig_def *def, uint64_t hz);
+double scale_po_watts(const struct rig_def *def, uint64_t hz, double table_w);

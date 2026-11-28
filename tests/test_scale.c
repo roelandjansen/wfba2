@@ -198,6 +198,26 @@ static void test_parse_mhz(void)
 	CHECK(!scale_parse_mhz(".", &hz));
 }
 
+//
+// Arc meter Po: the full scale and watts from the band's power in the rig file
+//
+
+static void test_po_arc(void)
+{
+	static struct rig_def d;
+	char err[256];
+
+	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-7610.rig", err, sizeof(err)) == 0);
+	CHECK(scale_po_full_w(&d, 14074000) == 100.0);
+	CHECK(scale_po_watts(&d, 14074000, 50.0) == 50.0);
+	// 630 m has no power: the full scale from the Po table
+	CHECK(scale_po_full_w(&d, 475000) == 100.0 || scale_po_full_w(&d, 475000) == 200.0);
+	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-785x.rig", err, sizeof(err)) == 0);
+	CHECK(scale_po_full_w(&d, 14074000) == 200.0);
+	CHECK(scale_po_full_w(NULL, 14074000) == 10.0);
+	CHECK(scale_po_watts(NULL, 14074000, 5.0) == 5.0);
+}
+
 int main(void)
 {
 	test_freq();
@@ -207,6 +227,7 @@ int main(void)
 	test_tx_meters();
 	test_scope_labels();
 	test_parse_mhz();
+	test_po_arc();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_scale: %d failed\n", G_FAILS);

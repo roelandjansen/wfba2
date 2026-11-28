@@ -45,6 +45,7 @@
 // Fonts
 //
 
+#define LV_FONT_MONTSERRAT_8		1	/* the arc meter's small scale labels */
 #define LV_FONT_MONTSERRAT_10		1
 #define LV_FONT_MONTSERRAT_12		1
 #define LV_FONT_MONTSERRAT_14		1
