@@ -7,8 +7,8 @@
 // control (app/controls.h) and a receiver: the selected one (the left column, the
 // MODE and BAND keys), MAIN or SUB (the FILTER panel and the gain panels) or the
 // rig. A press steps the control through the link; every poll shows the rig's
-// value again (LEDs, slider positions, the LCD tags). Controls of later phases
-// (TX, memories, dialogs) are drawn disabled.
+// value again (LEDs, slider positions, the LCD tags). Keys the rig has no command for
+// (memo pad, VSC, GROUP) are drawn disabled.
 //
 
 #include "ui/ui_main.h"
@@ -135,6 +135,7 @@ struct ui_main {
 	size_t nbinds;
 	lv_obj_t *btn_select[2];	/* VFO MAIN / SUB */
 	lv_obj_t *btn_pbt_clr[2];
+	lv_obj_t *btn_tone;		/* TONE: OFF / TONE / TSQL of the selected receiver, FM only */
 	int active;			/* the selected receiver: 0 MAIN, 1 SUB */
 	int mem_channel;		/* the rig's memory channel, 0 unknown */
 	bool connected;
@@ -310,7 +311,7 @@ static lv_obj_t *bind(lv_obj_t *obj, enum ctl_id id, enum bind_rx rx)
 	return obj;
 }
 
-// A control of a later phase: shown, not usable yet
+// A key the rig has no command for: shown as on RS-BA1, not usable
 static lv_obj_t *later(lv_obj_t *obj)
 {
 	lv_obj_add_state(obj, LV_STATE_DISABLED);
@@ -375,6 +376,12 @@ static void on_rit_clear(lv_event_t *e)
 {
 	(void)e;
 	link_control_set(CTL_RIT_HZ, 0, 0);
+}
+
+static void on_tone(lv_event_t *e)
+{
+	(void)e;
+	link_tone_press(G_UI.active);
 }
 
 //
@@ -646,7 +653,7 @@ static void build_left(lv_obj_t *body)
 	bind(left(body, 490, 22, "COMP", true), CTL_COMP, B_RIG);
 	bind(left(body, 524, 22, "TBW", false), CTL_TBW, B_RIG);
 	ui_button_on_click(left(body, 572, 22, "MIC SET", false), on_mic_set, NULL);
-	later(left(body, 605, 22, "SET", false));
+	ui_button_on_click(left(body, 605, 22, "SET", false), on_setmode, NULL);
 }
 
 // MIC SET: the rig's mic gain, the LAN TX level (100-400 %) and the 1 kHz test tone
@@ -836,7 +843,7 @@ static void build_band(lv_obj_t *body)
 	for (size_t i = 0; i < sizeof(C_BANDS) / sizeof(C_BANDS[0]); i++)
 		ui_button_on_click(ui_button(p, 9, 30 + (int32_t)i * 31, 52, 20, C_BANDS[i], false), on_band,
 			key(C_BANDS[i]));
-	later(ui_button(p, 9, 383, 52, 20, "GENE", false));
+	ui_button_on_click(ui_button(p, 9, 383, 52, 20, "GENE", false), on_band, key("GENE"));
 }
 
 //
@@ -861,7 +868,12 @@ static void build_filter(lv_obj_t *body)
 		bind(ui_button(p, x, 273, 74, 20, "APF", true), CTL_APF, rx);
 		bind(ui_button(p, x, 304, 74, 20, "TPF", true), CTL_TPF, rx);
 		bind(ui_button(p, x, 336, 74, 20, "DIGI-SEL", true), CTL_DIGISEL, rx);
-		later(ui_button(p, x, 381, 74, 20, side == 0 ? "TONE" : "VSC", true));
+		if (side == 0) {
+			G_UI.btn_tone = ui_button(p, x, 381, 74, 20, "TONE", true);
+			ui_button_on_click(G_UI.btn_tone, on_tone, NULL);
+		} else {
+			later(ui_button(p, x, 381, 74, 20, "VSC", true));
+		}
 	}
 	ui_text(p, 40, 54, "MAIN --- TWIN-PBT --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
 	ui_text(p, 52, 172, "MAIN --- NOTCH --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
@@ -1235,6 +1247,20 @@ void ui_main_update(const struct link_view *v)
 
 		ui_button_set_led(G_UI.btn_select[ms], connected && G_UI.active == ms);
 		ui_button_set_led(G_UI.btn_pbt_clr[ms], have && (in != 128 || out != 128));
+	}
+
+	//
+	// TONE: the selected receiver's tone function, usable in FM only (as on the rig)
+	//
+	{
+		const struct radio_rx *rx = &st->rx[link_rx_index(st, G_UI.active)];
+		const bool fm = connected && link_has(CTL_TONE) && rx->mode[0].valid &&
+			strstr(rx->mode[0].name, "FM") != NULL;
+		const int func = connected ? ctl_tone_func(st, G_UI.active) : -1;
+
+		lv_obj_set_state(G_UI.btn_tone, LV_STATE_DISABLED, !fm);
+		ui_button_set_led(G_UI.btn_tone, fm && func > 0);
+		set_label(lv_obj_get_child(G_UI.btn_tone, 0), func == 2 ? "TSQL" : "TONE");
 	}
 
 	//

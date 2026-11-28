@@ -169,7 +169,44 @@ static void test_modes(void)
 	CHECK(ctl_next_filter(1) == 2 && ctl_next_filter(3) == 1 && ctl_next_filter(0) == 1);
 	CHECK(ctl_band_default("7") == 7074000);
 	CHECK(ctl_band_default("50") == 50313000);
-	CHECK(ctl_band_default("GENE") == 0);
+	CHECK(ctl_band_default("GENE") == 9600000);
+	CHECK(ctl_band_default("70") == 0);
+}
+
+//
+// TONE: the function per receiver from Repeater Tone / TSQL, the CTCSS steps
+//
+
+static void test_tone(void)
+{
+	struct radio_state st;
+	char t[32];
+
+	memset(&st, 0, sizeof(st));
+	st.receivers = 2;
+	CHECK(ctl_tone_func(&st, 1) == -1);
+	set(&st.rx[1].tone, 0);
+	set(&st.rx[1].tsql, 0);
+	CHECK(ctl_tone_func(&st, 1) == 0);
+	set(&st.rx[1].tone, 1);
+	CHECK(ctl_tone_func(&st, 1) == 1);
+	set(&st.rx[1].tsql, 1);
+	CHECK(ctl_tone_func(&st, 1) == 2);
+	CHECK(ctl_tone_func(&st, 0) == -1);
+	CHECK(ctl_tone_func_next(0) == 1 && ctl_tone_func_next(1) == 2 && ctl_tone_func_next(2) == 0);
+	CHECK(ctl_tone_func_next(-1) == 0);
+
+	CHECK(ctl_ctcss_count() == 50);
+	CHECK(ctl_ctcss(0) == 670 && ctl_ctcss(49) == 2541 && ctl_ctcss(50) == 0);
+	CHECK(ctl_ctcss_step(885, 1) == 915);
+	CHECK(ctl_ctcss_step(885, -1) == 854);
+	CHECK(ctl_ctcss_step(880, 0) == 885);
+	CHECK(ctl_ctcss_step(670, -3) == 670);
+	CHECK(ctl_ctcss_step(2541, 2) == 2541);
+	ctl_tone_text(885, t, sizeof(t));
+	check_text(t, "88.5 Hz");
+	ctl_tone_text(2541, t, sizeof(t));
+	check_text(t, "254.1 Hz");
 }
 
 int main(void)
@@ -184,6 +221,7 @@ int main(void)
 	test_next();
 	test_text();
 	test_modes();
+	test_tone();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_controls: %d failed\n", G_FAILS);

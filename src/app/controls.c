@@ -43,6 +43,10 @@ static const struct ctl_def C_CTLS[CTL_COUNT] = {
 	[CTL_APF] = { "Audio Peak Filter", CTL_SWITCH, RX(apf), ST(apf) },
 	[CTL_TPF] = { "Twin Peak Filter", CTL_SWITCH, RX(twin_peak), ST(twin_peak) },
 	[CTL_DIGISEL] = { "DIGI-Sel Status", CTL_SWITCH, RX(digisel), ST(digisel) },
+	[CTL_TONE] = { "Repeater Tone", CTL_SWITCH, RX(tone), ST(tone) },
+	[CTL_TSQL] = { "Repeater TSQL", CTL_SWITCH, RX(tsql), ST(tsql) },
+	[CTL_TONE_FREQ] = { "Tone Frequency", CTL_VALUE, RX(tone_freq), ST(tone_freq) },
+	[CTL_TSQL_FREQ] = { "TSQL Frequency", CTL_VALUE, RX(tsql_freq), ST(tsql_freq) },
 
 	[CTL_NOTCH_POS] = { "Notch Filter", CTL_LEVEL, 0, ST(notch_pos) },
 	[CTL_RF_POWER] = { "RF Power", CTL_LEVEL, 0, ST(rf_power) },
@@ -259,6 +263,68 @@ void ctl_tbw_text(int tbw, char *out, size_t size)
 }
 
 //
+// TONE
+//
+
+// The 50 CTCSS tones of the IC-7610 (and 785x / 7760), tenths of a Hz
+static const int C_CTCSS[] = {
+	670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148,
+	1188, 1230, 1273, 1318, 1365, 1413, 1462, 1514, 1567, 1598, 1622, 1655, 1679, 1713, 1738,
+	1773, 1799, 1835, 1862, 1899, 1928, 1966, 1995, 2035, 2065, 2107, 2181, 2257, 2291, 2336,
+	2418, 2503, 2541,
+};
+
+int ctl_tone_func(const struct radio_state *st, int rx)
+{
+	int tone;
+	int tsql;
+
+	if (!ctl_get(st, CTL_TONE, rx, &tone) || !ctl_get(st, CTL_TSQL, rx, &tsql))
+		return -1;
+	if (tsql != 0)
+		return 2;
+	return tone != 0 ? 1 : 0;
+}
+
+int ctl_tone_func_next(int func)
+{
+	return func == 0 ? 1 : func == 1 ? 2 : 0;
+}
+
+size_t ctl_ctcss_count(void)
+{
+	return sizeof(C_CTCSS) / sizeof(C_CTCSS[0]);
+}
+
+int ctl_ctcss(size_t i)
+{
+	return i < ctl_ctcss_count() ? C_CTCSS[i] : 0;
+}
+
+int ctl_ctcss_step(int tenths, int steps)
+{
+	size_t near = 0;
+	long i;
+
+	// The nearest tone (a rig may hold one off the list), then steps on from it
+	for (size_t k = 1; k < ctl_ctcss_count(); k++) {
+		if (abs(C_CTCSS[k] - tenths) < abs(C_CTCSS[near] - tenths))
+			near = k;
+	}
+	i = (long)near + steps;
+	if (i < 0)
+		i = 0;
+	if (i >= (long)ctl_ctcss_count())
+		i = (long)ctl_ctcss_count() - 1;
+	return C_CTCSS[i];
+}
+
+void ctl_tone_text(int tenths, char *out, size_t size)
+{
+	snprintf(out, size, "%d.%d Hz", tenths / 10, tenths % 10);
+}
+
+//
 // Modes and bands
 //
 
@@ -314,7 +380,7 @@ uint64_t ctl_band_default(const char *key)
 	} C_BANDS[] = {
 		{ "1.8", 1840000 }, { "3.5", 3573000 }, { "7", 7074000 }, { "10", 10136000 },
 		{ "14", 14074000 }, { "18", 18100000 }, { "21", 21074000 }, { "24", 24915000 },
-		{ "28", 28074000 }, { "50", 50313000 },
+		{ "28", 28074000 }, { "50", 50313000 }, { "GENE", 9600000 },
 	};
 
 	for (size_t i = 0; i < sizeof(C_BANDS) / sizeof(C_BANDS[0]); i++) {

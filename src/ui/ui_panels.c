@@ -53,6 +53,8 @@ struct panels {
 	lv_obj_t *setmode;
 	lv_obj_t *setmode_rx;
 	lv_obj_t *shape;
+	lv_obj_t *tone[2];		/* the selected receiver's tone and TSQL frequency */
+	lv_obj_t *tone_btn[2][2];	/* their - / + */
 	struct { lv_obj_t *slider; enum ctl_id id; } level[8];
 	size_t nlevel;
 	int active;
@@ -240,6 +242,13 @@ static void on_shape(lv_event_t *e)
 	link_control_press(CTL_FILTER_SHAPE, G_P.active);
 }
 
+static void on_tone_step(lv_event_t *e)
+{
+	const int k = (int)(intptr_t)lv_event_get_user_data(e);
+
+	link_tone_step(k / 2 == 0 ? CTL_TONE_FREQ : CTL_TSQL_FREQ, G_P.active, k % 2 == 0 ? -1 : 1);
+}
+
 static void on_setmode_close(lv_event_t *e)
 {
 	(void)e;
@@ -262,7 +271,7 @@ static void level(lv_obj_t *p, int32_t x, int32_t y, const char *title, enum ctl
 
 static void build_setmode(lv_obj_t *scr)
 {
-	lv_obj_t *p = ui_panel(scr, C_KEYER_X, C_KEYER_Y, C_KEYER_W, 300, "SET MODE");
+	lv_obj_t *p = ui_panel(scr, C_KEYER_X, C_KEYER_Y, C_KEYER_W, 372, "SET MODE");
 
 	G_P.setmode = p;
 	G_P.setmode_rx = ui_text(p, 20, 30, "MAIN", UI_F_BUTTON, UI_C_PANEL_TITLE);
@@ -272,13 +281,21 @@ static void build_setmode(lv_obj_t *scr)
 	level(p, 20, 200, "DIGI-SEL SHIFT", CTL_DIGISEL_SHIFT);
 	ui_text(p, 20, 250, "FILTER SHAPE", UI_F_SMALL, UI_C_PANEL_TITLE);
 	G_P.shape = panel_button(p, 120, 244, 90, "SHARP", on_shape, NULL);
+	for (int k = 0; k < 2; k++) {
+		const int32_t y = 282 + k * 36;
+
+		ui_text(p, 20, y + 6, k == 0 ? "TONE FREQ" : "TSQL FREQ", UI_F_SMALL, UI_C_PANEL_TITLE);
+		G_P.tone_btn[k][0] = panel_button(p, 120, y, 30, "-", on_tone_step, (void *)(intptr_t)(k * 2));
+		G_P.tone[k] = ui_text(p, 158, y + 4, "--", UI_F_TEXT, UI_C_PANEL_TITLE);
+		G_P.tone_btn[k][1] = panel_button(p, 236, y, 30, "+", on_tone_step, (void *)(intptr_t)(k * 2 + 1));
+	}
 
 	ui_text(p, 310, 30, "TX", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	level(p, 310, 62, "COMP LEVEL", CTL_COMP_LEVEL);
 	level(p, 310, 108, "MONI GAIN", CTL_MONI_GAIN);
 	level(p, 310, 154, "VOX GAIN", CTL_VOX_GAIN);
 	level(p, 310, 200, "ANTI-VOX GAIN", CTL_ANTI_VOX);
-	panel_button(p, 460, 244, 90, "CLOSE", on_setmode_close, NULL);
+	panel_button(p, 460, 318, 90, "CLOSE", on_setmode_close, NULL);
 	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -305,6 +322,19 @@ static void update_setmode(const struct link_view *v)
 		ctl_get(&v->radio, CTL_FILTER_SHAPE, G_P.active, &val);
 	if (strcmp(lv_label_get_text(lv_obj_get_child(G_P.shape, 0)), val != 0 ? "SOFT" : "SHARP") != 0)
 		lv_label_set_text(lv_obj_get_child(G_P.shape, 0), val != 0 ? "SOFT" : "SHARP");
+	// Tone and TSQL frequency: - / + only where the rig file has the command
+	for (int k = 0; k < 2; k++) {
+		const enum ctl_id id = k == 0 ? CTL_TONE_FREQ : CTL_TSQL_FREQ;
+		const bool has = on && link_has(id);
+		char t[24] = "--";
+
+		if (has && ctl_get(&v->radio, id, G_P.active, &val))
+			ctl_tone_text(val, t, sizeof(t));
+		if (strcmp(lv_label_get_text(G_P.tone[k]), t) != 0)
+			lv_label_set_text(G_P.tone[k], t);
+		lv_obj_set_state(G_P.tone_btn[k][0], LV_STATE_DISABLED, !has);
+		lv_obj_set_state(G_P.tone_btn[k][1], LV_STATE_DISABLED, !has);
+	}
 }
 
 //

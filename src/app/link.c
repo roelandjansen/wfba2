@@ -475,6 +475,13 @@ static uint8_t ctl_rx(enum ctl_id id, int main_sub)
 	return ctl_per_receiver(id) ? (uint8_t)main_sub : 0;
 }
 
+bool link_has(enum ctl_id id)
+{
+	const struct rig_def *def = rig_def_now();
+
+	return def != NULL && rigfile_cmd(def, ctl_type(id)) != NULL;
+}
+
 int link_control_press(enum ctl_id id, int main_sub)
 {
 	int v;
@@ -586,6 +593,39 @@ int link_rit_tune(int steps)
 	if (hz < -9990)
 		hz = -9990;
 	return link_control_set(CTL_RIT_HZ, 0, hz);
+}
+
+//
+// TONE: Repeater Tone and Repeater TSQL of a receiver as one function. TSQL is set
+// after tone off, the sets go out in order
+//
+
+int link_tone_press(int main_sub)
+{
+	const int func = ctl_tone_func(&G_LINK.last_radio_state, main_sub);
+	const int next = ctl_tone_func_next(func < 0 ? 0 : func);
+	static const char *const C_NAMES[] = { "OFF", "TONE", "TSQL" };
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	log_msg("%s: TONE %s -> %s", G_LINK.label, main_sub == 0 ? "MAIN" : "SUB", C_NAMES[next]);
+	if (next == 1)
+		return link_control_set(CTL_TONE, main_sub, 1);
+	if (link_control_set(CTL_TONE, main_sub, 0) != 0)
+		return -1;
+	return link_control_set(CTL_TSQL, main_sub, next == 2 ? 1 : 0);
+}
+
+int link_tone_step(enum ctl_id id, int main_sub, int steps)
+{
+	int tenths = 885;
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	if (id != CTL_TONE_FREQ && id != CTL_TSQL_FREQ)
+		return -1;
+	ctl_get(&G_LINK.last_radio_state, id, main_sub, &tenths);
+	return link_control_set(id, main_sub, ctl_ctcss_step(tenths, steps));
 }
 
 //

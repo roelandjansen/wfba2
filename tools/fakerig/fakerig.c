@@ -398,6 +398,13 @@ static size_t default_value(const struct fakerig *f, const char *type, const uin
 		out[2] = 0x00;
 		return 3;
 	}
+	if (strcmp(type, "Tone Frequency") == 0 || strcmp(type, "TSQL Frequency") == 0) {
+		// 88.5 Hz, the IC-7610's default tones
+		out[0] = 0x00;
+		out[1] = 0x08;
+		out[2] = 0x85;
+		return 3;
+	}
 
 	//
 	// Unknown: levels (14 xx) and meters (15 xx) are two bytes, the rest one

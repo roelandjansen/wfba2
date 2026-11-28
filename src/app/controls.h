@@ -37,6 +37,10 @@ enum ctl_id {
 	CTL_APF,
 	CTL_TPF,
 	CTL_DIGISEL,
+	CTL_TONE,		/* Repeater Tone on / off */
+	CTL_TSQL,		/* Repeater TSQL on / off */
+	CTL_TONE_FREQ,		/* Tone Frequency: tenths of a Hz */
+	CTL_TSQL_FREQ,		/* TSQL Frequency: tenths of a Hz */
 
 	//
 	// Once for the rig
@@ -112,6 +116,18 @@ void ctl_agc_text(int agc, char *out, size_t size);		/* "AGC-FAST", "AGC-MID", "
 void ctl_bw_text(int hz, char *out, size_t size);		/* "BW 2.4k", "BW 500" */
 void ctl_shift_text(int inner, int outer, char *out, size_t size);	/* "SFT     0", "SFT  +150" */
 void ctl_tbw_text(int tbw, char *out, size_t size);		/* "TBW WIDE", "TBW MID", "TBW NAR" */
+
+//
+// TONE: the repeater tone function of a receiver (0 OFF, 1 TONE, 2 TSQL; -1 not read
+// yet), the next one a press of TONE picks, and the CTCSS tones in tenths of a Hz
+//
+
+int ctl_tone_func(const struct radio_state *st, int rx);
+int ctl_tone_func_next(int func);				/* OFF -> TONE -> TSQL -> OFF */
+size_t ctl_ctcss_count(void);
+int ctl_ctcss(size_t i);					/* 0 -> 670 (67.0 Hz) */
+int ctl_ctcss_step(int tenths, int steps);			/* the tone steps away, clamped */
+void ctl_tone_text(int tenths, char *out, size_t size);		/* "88.5 Hz" */
 
 //
 // Modes and bands: the mode a MODE key picks from the one in use (SSB toggles LSB /

@@ -30,7 +30,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | NOTCH | Manual Notch, Auto Notch | per receiver | done (NOTCH / AN) |
 | AGC-SLOW | AGC Status | per receiver | done |
 | NB / NR | Noise Blanker / Noise Reduction | per receiver | done |
-| VSC | none in the IC-7610 rig file (Various Squelch is the squelch status) | missing | shown dim |
+| VSC | none in the IC-7610 rig file (Various Squelch is the squelch status) | missing | shown dim (FILTER panel, SUB side: dim too) |
 | R-15k (roofing) | none | missing | left out |
 | TS-100 | client step | yes | done |
 | RIT / dTX | RIT Status, RIT TX Status, RIT Frequency | yes | done |
@@ -50,10 +50,10 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | MONI | Monitor Status | yes | done |
 | BK-IN | Break-In Status | yes | done (OFF, BKIN, F-BKIN) |
 | P.AMP, ATT, IP+, AGC, NB, NR | as above, IP Plus Status | per receiver | done (selected receiver) |
-| COMP | Compressor Status, Compressor Level | yes | status done; level later (6, SET) |
+| COMP | Compressor Status, Compressor Level | yes | done (the level in Set Mode) |
 | TBW | SSB TX Bandwidth | yes | done |
 | MIC SET | Mic Gain; the LAN TX level and test tone (`tx_set_mic_gain`, `tx_set_test_tone`) | yes | done (a panel) |
-| SET | menu settings | | later (6) |
+| SET | menu settings | | done (opens Set Mode, as the toolbar key) |
 | RF POWER | RF Power | yes | done |
 | CW PITCH | CW Pitch (Hz) | yes (settable since addition 14) | done |
 | Meters S | S Meter | per receiver | done |
@@ -70,7 +70,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | APF | Audio Peak Filter, APF Type Level | per receiver | done (on / off) |
 | TPF | Twin Peak Filter | per receiver | done |
 | DIGI-SEL | DIGI-Sel Status, DIGI-SEL Shift | per receiver | done (on / off) |
-| TONE | Repeater Tone, Tone Frequency | not decoded | later |
+| TONE | Repeater Tone, Repeater TSQL, Tone Frequency, TSQL Frequency | yes (additions 22, 23) | done (the selected receiver, FM only: OFF -> TONE -> TSQL; the two tones in Set Mode, the 50 CTCSS tones; off where the rig file has no command, as the IC-785x has no tone frequencies) |
 
 ## Gains (per receiver)
 
@@ -90,9 +90,9 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | XFC | XFC Status | yes | done (on / off) |
 | RIT dial, CLEAR | RIT Frequency | yes | done (10 Hz a step) |
 | MW, M-CLR, MEMO down / up | Memory Write, Memory Clear, Memory Mode | yes (in order after the select, addition 19) | done; GROUP down / up disabled (one group) |
-| MP-W, MP-R (memo pad) | none | missing | later (6) |
+| MP-W, MP-R (memo pad) | none | missing | shown dim (no CI-V command for the memo pad) |
 | Band keys 1.8 ... 50 | rig file bands | yes | done (last frequency per band in wfba2, FT8 first) |
-| GENE | Band Stacking Reg | set only | later |
+| GENE | the rig file's Gen band | yes | done (as the band keys: 9.600 MHz first, then the last general coverage frequency) |
 
 ## Scope windows (per receiver)
 
@@ -164,7 +164,9 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C15 | Scope During TX (27 1B) decoded and settable, read at start-up | 7 | done, `93661be` (addition 20) |
 | C16 | Scope Fixed Edge Freq (27 1E: range, edge, low, high) read and set; the edge ranges from the rig file's band Range | 7 | done, `93661be` (addition 20) |
 | C17 | Scope Center Type read at start-up (it showed unknown until set) | 7 | done, `8ae31f8` (addition 21) |
-| C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad open |
+| C18 | Repeater Tone, Repeater TSQL and Tone Frequency per receiver (decoded, settable, read at start-up) | 8 | done, `c21229f` (addition 22) |
+| C19 | TSQL Frequency per receiver | 8 | done, `609b5de` (addition 23) |
+| C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`
 build is not checked here (no NDK in the build environment).
