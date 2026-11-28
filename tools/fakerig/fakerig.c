@@ -335,9 +335,10 @@ static size_t default_value(const struct fakerig *f, const char *type, const uin
 		{ "AF Gain", 100, 0 }, { "RF Gain", 255, 0 }, { "Squelch", 0, 0 }, { "RF Power", 128, 0 },
 		{ "Mic Gain", 128, 0 }, { "NR Level", 128, 0 }, { "NB Level", 128, 0 }, { "PBT Inner", 128, 0 },
 		{ "PBT Outer", 128, 0 }, { "CW Pitch", 128, 0 }, { "Key Speed", 128, 0 },
-		{ "Monitor Gain", 128, 0 }, { "Compressor Level", 64, 0 }, { "Manual Notch", 128, 0 },
+		{ "Monitor Gain", 128, 0 }, { "Compressor Level", 64, 0 }, { "Notch Filter", 128, 0 },
+		{ "APF Type Level", 128, 0 }, { "DIGI-SEL Shift", 128, 0 },
 		{ "AGC Status", -1, 0x02 }, { "Tuning Step", -1, 0x03 }, { "Filter Width", -1, 0x28 },
-		{ "Split/Duplex", -1, 0x00 }, { "Antenna", -1, 0x00 },
+		{ "Split/Duplex", -1, 0x00 },
 	};
 
 	(void)f;
@@ -350,6 +351,21 @@ static size_t default_value(const struct fakerig *f, const char *type, const uin
 		}
 		bcd2(C_DEFAULTS[i].level, out);
 		return 2;
+	}
+
+	//
+	// Several bytes: the antenna and its RX-ANT (IC-7610 / 785x), RIT 0 Hz with its sign
+	//
+	if (strcmp(type, "Antenna") == 0) {
+		out[0] = 0x00;
+		out[1] = 0x00;
+		return 2;
+	}
+	if (strcmp(type, "RIT Frequency") == 0) {
+		out[0] = 0x00;
+		out[1] = 0x00;
+		out[2] = 0x00;
+		return 3;
 	}
 
 	//
@@ -1486,4 +1502,35 @@ void fakerig_select(struct fakerig *f, int receiver)
 	pthread_mutex_lock(&f->lock);
 	f->selected = receiver;
 	pthread_mutex_unlock(&f->lock);
+}
+
+void fakerig_print_values(struct fakerig *f, FILE *out)
+{
+	pthread_mutex_lock(&f->lock);
+	for (size_t i = 0; i < f->n_values; i++) {
+		const struct value *v = &f->values[i];
+
+		fprintf(out, "  %s%s:", f->def.cmds[v->cmd].type, v->rx < 0 ? "" : (v->rx == 0 ? " MAIN" : " SUB"));
+		for (size_t k = 0; k < v->len; k++)
+			fprintf(out, " %02x", v->d[k]);
+		fprintf(out, "\n");
+	}
+	fflush(out);
+	pthread_mutex_unlock(&f->lock);
+}
+
+bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, size_t *len)
+{
+	const struct value *v;
+	bool found = false;
+
+	pthread_mutex_lock(&f->lock);
+	v = value_find(f, cmd_index(f, type), rx);
+	if (v != NULL) {
+		memcpy(out, v->d, v->len);
+		*len = v->len;
+		found = true;
+	}
+	pthread_mutex_unlock(&f->lock);
+	return found;
 }

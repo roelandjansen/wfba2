@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The main window's controls: rig file command, value field, stepping and text.
+//
+
+#include "app/controls.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+//
+// Table: rx_off / st_off are offsetof + 1 into struct radio_rx / struct radio_state,
+// 0 where there is none
+//
+
+#define RX(m) (offsetof(struct radio_rx, m) + 1)
+#define ST(m) (offsetof(struct radio_state, m) + 1)
+
+struct ctl_def {
+	const char *type;
+	enum ctl_style style;
+	size_t rx_off;
+	size_t st_off;
+};
+
+static const struct ctl_def C_CTLS[CTL_COUNT] = {
+	[CTL_PREAMP] = { "Preamp Status", CTL_CYCLE, RX(preamp), ST(preamp) },
+	[CTL_ATT] = { "Attenuator Status", CTL_CYCLE, RX(attenuator), ST(attenuator) },
+	[CTL_AGC] = { "AGC Status", CTL_CYCLE, RX(agc), ST(agc) },
+	[CTL_NB] = { "Noise Blanker", CTL_SWITCH, RX(noise_blanker), ST(noise_blanker) },
+	[CTL_NR] = { "Noise Reduction", CTL_SWITCH, RX(noise_reduction), ST(noise_reduction) },
+	[CTL_IP_PLUS] = { "IP Plus Status", CTL_SWITCH, RX(ip_plus), ST(ip_plus) },
+	[CTL_ANT] = { "Antenna", CTL_CYCLE, RX(antenna), ST(antenna) },
+	[CTL_RF_GAIN] = { "RF Gain", CTL_LEVEL, RX(rf_gain), ST(rf_gain) },
+	[CTL_SQL] = { "Squelch", CTL_LEVEL, RX(squelch), ST(squelch) },
+	[CTL_AF] = { "AF Gain", CTL_LEVEL, RX(af_gain), ST(af_gain) },
+	[CTL_MUTE] = { "AF Mute Status", CTL_SWITCH, RX(af_mute), ST(af_mute) },
+	[CTL_PBT_INNER] = { "PBT Inner", CTL_LEVEL, RX(pbt_inner), ST(pbt_inner) },
+	[CTL_PBT_OUTER] = { "PBT Outer", CTL_LEVEL, RX(pbt_outer), ST(pbt_outer) },
+	[CTL_NOTCH] = { "Manual Notch", CTL_SWITCH, RX(manual_notch), ST(manual_notch) },
+	[CTL_AUTO_NOTCH] = { "Auto Notch", CTL_SWITCH, RX(auto_notch), ST(auto_notch) },
+	[CTL_APF] = { "Audio Peak Filter", CTL_SWITCH, RX(apf), ST(apf) },
+	[CTL_TPF] = { "Twin Peak Filter", CTL_SWITCH, RX(twin_peak), ST(twin_peak) },
+	[CTL_DIGISEL] = { "DIGI-Sel Status", CTL_SWITCH, RX(digisel), ST(digisel) },
+
+	[CTL_NOTCH_POS] = { "Notch Filter", CTL_LEVEL, 0, ST(notch_pos) },
+	[CTL_RF_POWER] = { "RF Power", CTL_LEVEL, 0, ST(rf_power) },
+	[CTL_CW_PITCH] = { "CW Pitch", CTL_VALUE, 0, ST(cw_pitch) },
+	[CTL_TUNER] = { "Tuner/ATU Status", CTL_SWITCH, 0, ST(tuner) },
+	[CTL_MONI] = { "Monitor Status", CTL_SWITCH, 0, ST(monitor) },
+	[CTL_BKIN] = { "Break-In Status", CTL_CYCLE, 0, ST(break_in) },
+	[CTL_COMP] = { "Compressor Status", CTL_SWITCH, 0, ST(compressor) },
+	[CTL_TBW] = { "SSB TX Bandwidth", CTL_CYCLE, 0, ST(ssb_tx_bw) },
+	[CTL_DUAL_W] = { "VFO Dual Watch", CTL_SWITCH, 0, ST(dual_watch) },
+	[CTL_SPLIT] = { "Split/Duplex", CTL_SWITCH, 0, ST(split) },
+	[CTL_XFC] = { "XFC Status", CTL_SWITCH, 0, ST(xfc) },
+	[CTL_RIT] = { "RIT Status", CTL_SWITCH, 0, ST(rit_on) },
+	[CTL_DTX] = { "RIT TX Status", CTL_SWITCH, 0, ST(rit_tx) },
+	[CTL_RIT_HZ] = { "RIT Frequency", CTL_VALUE, 0, ST(rit_hz) },
+	[CTL_SELECT] = { "VFO Main/Sub Band", CTL_CYCLE, 0, ST(rx_selected) },
+};
+
+const char *ctl_type(enum ctl_id id)
+{
+	return id < CTL_COUNT ? C_CTLS[id].type : "";
+}
+
+enum ctl_style ctl_style(enum ctl_id id)
+{
+	return id < CTL_COUNT ? C_CTLS[id].style : CTL_SWITCH;
+}
+
+bool ctl_per_receiver(enum ctl_id id)
+{
+	return id < CTL_COUNT && C_CTLS[id].rx_off != 0;
+}
+
+//
+// State
+//
+
+static const struct radio_value *value_at(const void *base, size_t off)
+{
+	return (const struct radio_value *)(const void *)((const uint8_t *)base + off - 1);
+}
+
+bool ctl_get(const struct radio_state *st, enum ctl_id id, int rx, int *value)
+{
+	const struct ctl_def *c;
+	const struct radio_value *v = NULL;
+
+	if (id >= CTL_COUNT)
+		return false;
+	c = &C_CTLS[id];
+	if (c->rx_off != 0 && rx >= 0 && rx < RADIO_MAX_RX) {
+		v = value_at(&st->rx[rx], c->rx_off);
+		if (!v->valid)
+			v = NULL;
+	}
+	// The single field: for a control kept once, and on a one-receiver rig. Not for a
+	// receiver of a two-receiver rig: it holds whichever receiver answered last (a
+	// P.AMP press on SUB stepped on from MAIN's preamp)
+	if (v == NULL && c->st_off != 0 && (c->rx_off == 0 || st->receivers < 2))
+		v = value_at(st, c->st_off);
+	if (v == NULL || !v->valid)
+		return false;
+	*value = v->value;
+	return true;
+}
+
+// The next value of a list after cur (the first one when cur is not in it)
+static int next_in(const int *list, size_t n, int cur)
+{
+	for (size_t i = 0; i < n; i++) {
+		if (list[i] == cur)
+			return list[(i + 1) % n];
+	}
+	return list[0];
+}
+
+static bool listed(const struct rig_named *list, size_t n, int num)
+{
+	for (size_t i = 0; i < n; i++) {
+		if (list[i].num == num)
+			return true;
+	}
+	return false;
+}
+
+bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_id id, int rx, int *next)
+{
+	int cur = 0;
+	const bool have = ctl_get(st, id, rx, &cur);
+
+	switch (id) {
+	case CTL_ATT: {
+		// OFF, 6, 12, 18 dB as the rig's ATT key, those the rig file lists
+		static const int C_STEPS[] = { 0, 6, 12, 18 };
+		int list[4];
+		size_t n = 0;
+
+		for (size_t i = 0; i < 4; i++) {
+			if (def == NULL || def->n_attenuators == 0 || listed(def->attenuators, def->n_attenuators, C_STEPS[i]))
+				list[n++] = C_STEPS[i];
+		}
+		if (n < 2)
+			return false;
+		*next = next_in(list, n, have ? cur : 0);
+		return true;
+	}
+	case CTL_PREAMP: {
+		int list[RIG_MAX_SIMPLE];
+		size_t n = 0;
+
+		if (def == NULL || def->n_preamps == 0) {
+			*next = have && cur != 0 ? 0 : 1;
+			return true;
+		}
+		for (size_t i = 0; i < def->n_preamps && n < RIG_MAX_SIMPLE; i++)
+			list[n++] = def->preamps[i].num;
+		if (n < 2)
+			return false;
+		*next = next_in(list, n, have ? cur : 0);
+		return true;
+	}
+	case CTL_AGC: {
+		static const int C_AGC[] = { 1, 2, 3 };	/* FAST, MID, SLOW */
+
+		*next = next_in(C_AGC, 3, have ? cur : 3);
+		return true;
+	}
+	case CTL_BKIN:
+	case CTL_TBW: {
+		static const int C_THREE[] = { 0, 1, 2 };
+
+		*next = next_in(C_THREE, 3, have ? cur : 0);
+		return true;
+	}
+	case CTL_ANT:
+	case CTL_SELECT:
+		*next = have && cur != 0 ? 0 : 1;
+		return true;
+	default:
+		break;
+	}
+	if (ctl_style(id) != CTL_SWITCH)
+		return false;
+	*next = have && cur != 0 ? 0 : 1;
+	return true;
+}
+
+//
+// LCD text
+//
+
+void ctl_att_text(int db, char *out, size_t size)
+{
+	if (db <= 0)
+		snprintf(out, size, "ATT");
+	else
+		snprintf(out, size, "ATT-%d", db);
+}
+
+void ctl_preamp_text(int n, char *out, size_t size)
+{
+	if (n <= 0)
+		snprintf(out, size, "P.AMP");
+	else
+		snprintf(out, size, "P.AMP%d", n);
+}
+
+void ctl_agc_text(int agc, char *out, size_t size)
+{
+	static const char *const C_NAMES[] = { "AGC-OFF", "AGC-FAST", "AGC-MID", "AGC-SLOW" };
+
+	snprintf(out, size, "%s", agc >= 0 && agc <= 3 ? C_NAMES[agc] : "AGC");
+}
+
+void ctl_bw_text(int hz, char *out, size_t size)
+{
+	if (hz >= 1000)
+		snprintf(out, size, "BW %d.%dk", hz / 1000, (hz % 1000) / 100);
+	else
+		snprintf(out, size, "BW %d", hz);
+}
+
+void ctl_shift_text(int inner, int outer, char *out, size_t size)
+{
+	// The passband shift of the twin PBT: their mean off the centre (128), about
+	// 1.2 kHz either way at the ends, shown in 50 Hz steps
+	const int off = (inner + outer) / 2 - 128;
+	int hz = off * 1200 / 128;
+
+	hz = (hz >= 0 ? hz + 25 : hz - 25) / 50 * 50;
+	if (hz == 0)
+		snprintf(out, size, "SFT     0");
+	else
+		snprintf(out, size, "SFT %+5d", hz);
+}
+
+void ctl_tbw_text(int tbw, char *out, size_t size)
+{
+	static const char *const C_NAMES[] = { "TBW WIDE", "TBW MID", "TBW NAR" };
+
+	snprintf(out, size, "%s", tbw >= 0 && tbw <= 2 ? C_NAMES[tbw] : "TBW");
+}
+
+//
+// Modes and bands
+//
+
+const char *ctl_mode_key(const char *key, const char *current, uint64_t hz)
+{
+	static const struct {
+		const char *key;
+		const char *a;
+		const char *b;
+	} C_KEYS[] = {
+		{ "CW", "CW", "CW-R" }, { "RTTY", "RTTY", "RTTY-R" }, { "PSK", "PSK", "PSK-R" },
+		{ "AM", "AM", "AM" }, { "FM", "FM", "FM" },
+	};
+
+	if (strcmp(key, "SSB") == 0) {
+		if (current != NULL && strcmp(current, "USB") == 0)
+			return "LSB";
+		if (current != NULL && strcmp(current, "LSB") == 0)
+			return "USB";
+		return hz != 0 && hz < 10000000u ? "LSB" : "USB";	/* below 10 MHz LSB, as the rig */
+	}
+	for (size_t i = 0; i < sizeof(C_KEYS) / sizeof(C_KEYS[0]); i++) {
+		if (strcmp(key, C_KEYS[i].key) != 0)
+			continue;
+		if (current != NULL && strcmp(current, C_KEYS[i].a) == 0)
+			return C_KEYS[i].b;
+		return C_KEYS[i].a;
+	}
+	return NULL;
+}
+
+int ctl_mode_num(const struct rig_def *def, const char *name)
+{
+	if (def == NULL || name == NULL)
+		return -1;
+	for (size_t i = 0; i < def->n_modes; i++) {
+		if (strcmp(def->modes[i].name, name) == 0)
+			return def->modes[i].num;
+	}
+	return -1;
+}
+
+int ctl_next_filter(int filter)
+{
+	return filter >= 1 && filter < 3 ? filter + 1 : 1;
+}
+
+uint64_t ctl_band_default(const char *key)
+{
+	static const struct {
+		const char *key;
+		uint64_t hz;
+	} C_BANDS[] = {
+		{ "1.8", 1840000 }, { "3.5", 3573000 }, { "7", 7074000 }, { "10", 10136000 },
+		{ "14", 14074000 }, { "18", 18100000 }, { "21", 21074000 }, { "24", 24915000 },
+		{ "28", 28074000 }, { "50", 50313000 },
+	};
+
+	for (size_t i = 0; i < sizeof(C_BANDS) / sizeof(C_BANDS[0]); i++) {
+		if (strcmp(C_BANDS[i].key, key) == 0)
+			return C_BANDS[i].hz;
+	}
+	return 0;
+}

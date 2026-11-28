@@ -9,8 +9,9 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-Status: phases 1 to 3 of `docs/PLAN.md`: the main window, the Connect Set dialog, RX
-(frequency, mode, audio, S meter, tuning) and both scope windows. See `docs/GAPS.md` for what
+Status: phases 1 to 4 of `docs/PLAN.md`: the main window with its receiver controls, the
+Connect Set dialog, RX (audio, S meters, tuning) and both scope windows. TX (phase 5) and
+the memories and dialogs (phase 6) are still to come, drawn disabled. See `docs/GAPS.md` for what
 the core still needs.
 
 ## Building
@@ -45,6 +46,16 @@ build/release/wfba2 --connect --scope both
   round with the mouse); the mouse wheel over a dial, or over the MAIN or SUB half of
   the display, tunes that receiver. **TS** steps through the tuning steps, **1Hz**
   tunes in 1 Hz steps and shows the 1 Hz digit.
+- **Receiver controls**: the LCD shows each receiver's own BW, SFT, ANT, P.AMP, ATT,
+  NOTCH, AGC, NB and NR, and its S meter. The left column (ANT, P.AMP, ATT, IP+, AGC,
+  NB, NR) acts on the selected receiver; TUNER, MONI, BK-IN, COMP and TBW on the rig.
+  The FILTER panel (FILTER, TWIN-PBT, PBT-CLR, NOTCH, APF, TPF, DIGI-SEL) and the gain
+  panels (RF GAIN, SQL, AF, MUTE) have a MAIN and a SUB side. **MAIN** / **SUB** select
+  the receiver, **M=S** and **CHANGE** copy and swap, **RIT** / **dTX** / **CLEAR** and
+  the RIT dial (10 Hz a step) set the RIT. The MODE keys switch the selected receiver
+  (SSB toggles LSB / USB, CW, RTTY and PSK their reverse), the BAND keys take it to its
+  last frequency on that band (the FT8 frequency the first time). A LED is lit, a tag
+  bright, while the rig reports the function on.
 - **Scope(MAIN)** / **Scope(SUB)** (toolbar, or `--scope main|sub|both`): the spectrum
   scope of that receiver in a window of its own, spectrum above, waterfall below. With
   one window open the radio shows that receiver's scope, with both open it sends both
@@ -76,7 +87,8 @@ build/release/fakerig --rig IC-7760 --user me --pass secret --port 50001
 Then connect wfba2 to `127.0.0.1`, control port `50001` (any login unless `--user` /
 `--pass` are given). On fakerig's console, as if turned on the radio:
 `freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `status`,
-`quit` (`status` includes the scope state: on, single or dual, REF, HOLD, mode).
+`values`, `quit` (`status` includes the scope state: on, single or dual, REF, HOLD,
+mode; `values` lists every value set or stored, per receiver).
 The scope honours REF (the trace moves) and HOLD (the trace stands). `--trace` prints
 every CI-V command it receives.
 

@@ -239,6 +239,46 @@ static bool p_main_span(const struct link_view *v, const void *arg)
 	return v->radio.rx[0].scope.span_hz.valid && v->radio.rx[0].scope.span_hz.value == *(const int *)arg;
 }
 
+//
+// A stored rig value: arg is a struct want_value
+//
+
+struct want_value {
+	const char *type;
+	int rx;
+	uint8_t d[8];
+	size_t len;
+};
+
+static struct rig_thread *G_RIG_FOR_VALUES;
+
+static bool p_rig_value(const struct fakerig_stats *st, const void *arg)
+{
+	const struct want_value *w = arg;
+	uint8_t d[16];
+	size_t len = 0;
+
+	(void)st;
+	return fakerig_value(G_RIG_FOR_VALUES->f, w->type, w->rx, d, &len) && len == w->len &&
+		memcmp(d, w->d, len) == 0;
+}
+
+static bool p_sub_af(const struct link_view *v, const void *arg)
+{
+	return v->radio.rx[1].af_gain.valid && v->radio.rx[1].af_gain.value == *(const int *)arg;
+}
+
+static bool p_rig_sub_mode(const struct fakerig_stats *st, const void *arg)
+{
+	return st->mode_reg[1] == *(const int *)arg;
+}
+
+// The selected receiver only (arg: int, 0 MAIN / 1 SUB)
+static bool p_selected_is(const struct link_view *v, const void *arg)
+{
+	return v->radio.rx_selected.valid && v->radio.rx_selected.value == *(const int *)arg;
+}
+
 static struct conn rig_conn(const struct rig_thread *r, const char *user, const char *pass)
 {
 	struct conn c;
@@ -425,6 +465,87 @@ static void test_session(void)
 		CHECK(link_scope_span(0, -1) == 0);
 		width = 50000;
 		CHECK(wait_view(p_main_row_width, &width, 5.0, &v));
+		fakerig_get_stats(r.f, &st);
+		CHECK(st.civ_unknown == 0);
+	}
+
+	//
+	// Controls (phase 4): switches and cycles per receiver with the Command29 prefix,
+	// a slider read back into that receiver's value, a mode key, BAND keys with
+	// their memory, CHANGE, RIT in Hz
+	//
+	{
+		const struct want_value nb_sub = { "Noise Blanker", 1, { 0x01 }, 1 };
+		const struct want_value att_main = { "Attenuator Status", 0, { 0x06 }, 1 };
+		const struct want_value af_sub = { "AF Gain", 1, { 0x02, 0x00 }, 2 };
+		const struct want_value tpf_sub = { "Twin Peak Filter", 1, { 0x01 }, 1 };
+		const struct want_value rit = { "RIT Frequency", -1, { 0x50, 0x12, 0x01 }, 3 };
+		const int af = 200;
+		const int cw = 3;
+
+		G_RIG_FOR_VALUES = &r;
+		link_poll(&v);
+		CHECK(link_control_press(CTL_NB, 1) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &nb_sub, 5.0, &st));
+		CHECK(link_control_press(CTL_ATT, 0) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &att_main, 5.0, &st));
+		CHECK(link_control_set(CTL_AF, 1, af) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &af_sub, 5.0, &st));
+		CHECK(wait_view(p_sub_af, &af, 5.0, &v));
+		CHECK(link_control_press(CTL_TPF, 1) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &tpf_sub, 5.0, &st));
+		CHECK(link_control_set(CTL_RIT_HZ, 0, -1250) == 0);
+		CHECK(wait_rig(&r, p_rig_value, &rit, 5.0, &st));
+
+		// P.AMP of MAIN, then SUB selected and P.AMP pressed for SUB: SUB's own preamp
+		// steps from OFF (not on from MAIN's)
+		{
+			const struct want_value pre_main = { "Preamp Status", 0, { 0x01 }, 1 };
+			const struct want_value pre_sub = { "Preamp Status", 1, { 0x01 }, 1 };
+
+			CHECK(link_control_press(CTL_PREAMP, 0) == 0);
+			CHECK(wait_rig(&r, p_rig_value, &pre_main, 5.0, &st));
+			CHECK(link_control_set(CTL_SELECT, 0, 1) == 0);
+			CHECK(wait_rig(&r, p_rig_sub_selected, NULL, 5.0, &st));
+			CHECK(wait_view(p_selected_is, &(const int){ 1 }, 5.0, &v));
+			CHECK(link_control_press(CTL_PREAMP, 1) == 0);
+			CHECK(wait_rig(&r, p_rig_value, &pre_sub, 5.0, &st));
+			if (!p_rig_value(&st, &pre_sub)) {
+				uint8_t d[8];
+				size_t n = 0;
+
+				fakerig_value(r.f, "Preamp Status", 1, d, &n);
+				fprintf(stderr, "SUB preamp on the rig: %zu bytes, %02x; in the view %d/%d\n", n, n > 0 ? d[0] : 0,
+					v.radio.rx[1].preamp.valid, v.radio.rx[1].preamp.value);
+			}
+			CHECK(link_control_set(CTL_SELECT, 0, 0) == 0);
+			CHECK(wait_view(p_selected_is, &(const int){ 0 }, 5.0, &v));
+		}
+
+		CHECK(link_mode_key(1, "CW") == 0);
+		CHECK(wait_rig(&r, p_rig_sub_mode, &cw, 5.0, &st));
+
+		// MAIN to 7 MHz and back: 14 MHz returns where it was
+		fakerig_get_stats(r.f, &st);
+		want = st.freq_hz[0];
+		CHECK(link_band_key(0, "7") == 0);
+		{
+			const uint64_t ft8 = 7074000;
+
+			CHECK(wait_rig(&r, p_rig_main_freq, &ft8, 5.0, &st));
+		}
+		CHECK(wait_view(p_main_freq, &(const uint64_t){ 7074000 }, 5.0, &v));
+		CHECK(link_band_key(0, "14") == 0);
+		CHECK(wait_rig(&r, p_rig_main_freq, &want, 5.0, &st));
+
+		// CHANGE: MAIN and SUB trade frequencies
+		{
+			const uint64_t sub_was = st.freq_hz[1];
+
+			CHECK(link_command("VFO Swap M/S") == 0);
+			CHECK(wait_rig(&r, p_rig_main_freq, &sub_was, 5.0, &st));
+			CHECK(st.freq_hz[1] == want);
+		}
 		fakerig_get_stats(r.f, &st);
 		CHECK(st.civ_unknown == 0);
 	}

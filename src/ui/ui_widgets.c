@@ -6,6 +6,8 @@
 #include "ui/ui_widgets.h"
 
 #include <math.h>
+#include <stdint.h>
+#include <string.h>
 
 #include "ui/ui_theme.h"
 
@@ -105,9 +107,12 @@ lv_obj_t *ui_button(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h
 void ui_button_set_led(lv_obj_t *btn, bool on)
 {
 	lv_obj_t *bar = lv_obj_get_user_data(btn);
+	const intptr_t state = on ? 2 : 1;	/* in the bar's user data: only a change redraws */
 
-	if (bar != NULL)
-		lv_obj_set_style_bg_color(bar, lv_color_hex(on ? UI_C_LED_ON : UI_C_LED_OFF), 0);
+	if (bar == NULL || (intptr_t)lv_obj_get_user_data(bar) == state)
+		return;
+	lv_obj_set_user_data(bar, (void *)state);
+	lv_obj_set_style_bg_color(bar, lv_color_hex(on ? UI_C_LED_ON : UI_C_LED_OFF), 0);
 }
 
 void ui_button_on_click(lv_obj_t *btn, lv_event_cb_t cb, void *user)
@@ -138,6 +143,12 @@ lv_obj_t *ui_tag(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, const char *
 void ui_tag_set(lv_obj_t *tag, const char *text, enum ui_tag_style st)
 {
 	const bool framed = st == UI_TAG_BOX || st == UI_TAG_DIM;
+
+	// The style in the tag's user data (style + 1): the same text and style again is no
+	// change, so a poll does not redraw the LCD
+	if ((intptr_t)lv_obj_get_user_data(tag) == (intptr_t)st + 1 && strcmp(lv_label_get_text(tag), text) == 0)
+		return;
+	lv_obj_set_user_data(tag, (void *)((intptr_t)st + 1));
 
 	lv_label_set_text(tag, text);
 	lv_obj_set_style_text_color(tag, lv_color_hex(st == UI_TAG_DIM ? UI_C_LCD_DIM : UI_C_LCD_TEXT), 0);

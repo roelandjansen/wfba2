@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The receiver and transmitter controls of the main window: which rig file
+// command each one is, where the core keeps its value (per receiver or once),
+// how a press steps it and how the LCD shows it. No LVGL, no session: tested.
+//
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "core/rigfile.h"
+#include "model/radio_state.h"
+
+enum ctl_id {
+
+	//
+	// Per receiver (the left column acts on the selected one)
+	//
+	CTL_PREAMP,
+	CTL_ATT,
+	CTL_AGC,
+	CTL_NB,
+	CTL_NR,
+	CTL_IP_PLUS,
+	CTL_ANT,
+	CTL_RF_GAIN,
+	CTL_SQL,
+	CTL_AF,
+	CTL_MUTE,
+	CTL_PBT_INNER,
+	CTL_PBT_OUTER,
+	CTL_NOTCH,		/* Manual Notch on / off */
+	CTL_AUTO_NOTCH,
+	CTL_APF,
+	CTL_TPF,
+	CTL_DIGISEL,
+
+	//
+	// Once for the rig
+	//
+	CTL_NOTCH_POS,
+	CTL_RF_POWER,
+	CTL_CW_PITCH,
+	CTL_TUNER,
+	CTL_MONI,
+	CTL_BKIN,
+	CTL_COMP,
+	CTL_TBW,
+	CTL_DUAL_W,
+	CTL_SPLIT,
+	CTL_XFC,
+	CTL_RIT,
+	CTL_DTX,
+	CTL_RIT_HZ,
+	CTL_SELECT,		/* VFO Main/Sub Band: 0 MAIN, 1 SUB */
+
+	CTL_COUNT
+};
+
+enum ctl_style {
+	CTL_SWITCH,		/* 0 / 1 */
+	CTL_CYCLE,		/* through a list of values */
+	CTL_LEVEL,		/* 0-255, a slider */
+	CTL_VALUE		/* any value: CW pitch in Hz, RIT in Hz */
+};
+
+//
+// Table
+//
+
+const char *ctl_type(enum ctl_id id);		/* the rig file command */
+enum ctl_style ctl_style(enum ctl_id id);
+bool ctl_per_receiver(enum ctl_id id);
+
+//
+// State: the value of a control for receiver rx (0 MAIN, 1 SUB; ignored for the
+// ones kept once). Per-receiver values fall back to the single field on a rig that
+// has not answered per receiver yet
+//
+
+bool ctl_get(const struct radio_state *st, enum ctl_id id, int rx, int *value);
+
+// The value a press sets: the switch flipped, or the next in its cycle (ATT the rig's
+// steps of 6 dB up to 18, as the IC-7610 key; P.AMP the rig's preamps). false: none
+bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_id id, int rx, int *next);
+
+//
+// LCD text
+//
+
+void ctl_att_text(int db, char *out, size_t size);		/* "ATT", "ATT-12" */
+void ctl_preamp_text(int n, char *out, size_t size);		/* "P.AMP", "P.AMP1" */
+void ctl_agc_text(int agc, char *out, size_t size);		/* "AGC-FAST", "AGC-MID", "AGC-SLOW" */
+void ctl_bw_text(int hz, char *out, size_t size);		/* "BW 2.4k", "BW 500" */
+void ctl_shift_text(int inner, int outer, char *out, size_t size);	/* "SFT     0", "SFT  +150" */
+void ctl_tbw_text(int tbw, char *out, size_t size);		/* "TBW WIDE", "TBW MID", "TBW NAR" */
+
+//
+// Modes and bands: the mode a MODE key picks from the one in use (SSB toggles LSB /
+// USB, starting by the band; CW, RTTY, PSK toggle their -R), the band a BAND key
+// recalls
+//
+
+const char *ctl_mode_key(const char *key, const char *current, uint64_t hz);
+int ctl_mode_num(const struct rig_def *def, const char *name);	/* -1 none */
+int ctl_next_filter(int filter);				/* 1 -> 2 -> 3 -> 1 */
+uint64_t ctl_band_default(const char *key);			/* "7" -> 7074000, 0 none */

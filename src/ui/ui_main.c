@@ -3,6 +3,13 @@
 // The main window, laid out as RS-BA1 v2. Coordinates follow the RS-BA1
 // screenshot (IC-7610): menu 0-20, toolbar 20-90, body 90-740, status 740-760.
 //
+// Controls: each button or slider that stands for a rig value is bound to a
+// control (app/controls.h) and a receiver: the selected one (the left column, the
+// MODE and BAND keys), MAIN or SUB (the FILTER panel and the gain panels) or the
+// rig. A press steps the control through the link; every poll shows the rig's
+// value again (LEDs, slider positions, the LCD tags). Controls of later phases
+// (TX, memories, dialogs) are drawn disabled.
+//
 
 #include "ui/ui_main.h"
 
@@ -12,6 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "app/controls.h"
 #include "app/scale.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
@@ -31,14 +39,39 @@
 #define C_SUB_X		340		/* SUB half of the LCD */
 
 #define C_METER_TICKS	60
+#define C_BINDS		64
+#define C_DIALS		3		/* MAIN, SUB, RIT */
+#define C_DIAL_RIT	2
+
+enum bind_rx {
+	B_ACTIVE,		/* the selected receiver */
+	B_MAIN,
+	B_SUB,
+	B_RIG
+};
+
+struct bind {
+	lv_obj_t *obj;
+	enum ctl_id id;
+	enum bind_rx rx;
+	bool slider;
+};
 
 struct rx_lcd {
 	lv_obj_t *freq;
 	lv_obj_t *mode;
 	lv_obj_t *filter;
 	lv_obj_t *step;
-	lv_obj_t *tags[12];	/* the indicator tags, dimmed while disconnected */
-	size_t ntags;
+	lv_obj_t *bw;
+	lv_obj_t *sft;
+	lv_obj_t *ant;
+	lv_obj_t *pamp;
+	lv_obj_t *att;
+	lv_obj_t *notch;
+	lv_obj_t *agc;
+	lv_obj_t *nb;
+	lv_obj_t *nr;
+	lv_obj_t *vsc;
 };
 
 struct ui_main {
@@ -59,6 +92,12 @@ struct ui_main {
 	struct rx_lcd rx[2];
 	lv_obj_t *tx_lamp;
 	lv_obj_t *rx_lamp;
+	lv_obj_t *rit_tag;
+	lv_obj_t *dtx_tag;
+	lv_obj_t *dualw_tag;
+	lv_obj_t *split_tag;
+	lv_obj_t *tbw_tag;
+	lv_obj_t *bkin_tag;
 
 	//
 	// S meters (MAIN, SUB): tick rows, lit count shown
@@ -67,14 +106,24 @@ struct ui_main {
 	int s_lit[2];
 
 	//
-	// Dials: MAIN (big), SUB (lower right); angle in degrees, drag in progress
+	// Dials: MAIN (big), SUB (lower right), RIT; angle in degrees, drag in progress
 	//
-	lv_obj_t *dial[2];
-	int32_t dial_angle[2];
-	float drag_last[2];
-	float drag_acc[2];
+	lv_obj_t *dial[C_DIALS];
+	int32_t dial_angle[C_DIALS];
+	float drag_last[C_DIALS];
+	float drag_acc[C_DIALS];
 	bool one_hz;
 	lv_obj_t *btn_1hz;
+
+	//
+	// Bound controls and the buttons that act without a value
+	//
+	struct bind binds[C_BINDS];
+	size_t nbinds;
+	lv_obj_t *btn_select[2];	/* VFO MAIN / SUB */
+	lv_obj_t *btn_pbt_clr[2];
+	int active;			/* the selected receiver: 0 MAIN, 1 SUB */
+	bool connected;
 
 	//
 	// Status bar
@@ -118,19 +167,149 @@ static void on_quit(lv_event_t *e)
 }
 
 //
+// Bound controls
+//
+
+static int bind_receiver(const struct bind *b)
+{
+	switch (b->rx) {
+	case B_ACTIVE:
+		return G_UI.active;
+	case B_SUB:
+		return 1;
+	case B_MAIN:
+	case B_RIG:
+	default:
+		return 0;
+	}
+}
+
+static void on_bind_click(lv_event_t *e)
+{
+	const size_t i = (size_t)(uintptr_t)lv_event_get_user_data(e);
+
+	if (i < G_UI.nbinds)
+		link_control_press(G_UI.binds[i].id, bind_receiver(&G_UI.binds[i]));
+}
+
+static void on_bind_slider(lv_event_t *e)
+{
+	const size_t i = (size_t)(uintptr_t)lv_event_get_user_data(e);
+
+	if (i < G_UI.nbinds)
+		link_control_set(G_UI.binds[i].id, bind_receiver(&G_UI.binds[i]),
+			(int)lv_slider_get_value(G_UI.binds[i].obj));
+}
+
+static lv_obj_t *bind(lv_obj_t *obj, enum ctl_id id, enum bind_rx rx)
+{
+	const bool slider = lv_obj_check_type(obj, &lv_slider_class);
+	struct bind *b;
+
+	if (G_UI.nbinds >= C_BINDS)
+		return obj;
+	b = &G_UI.binds[G_UI.nbinds];
+	b->obj = obj;
+	b->id = id;
+	b->rx = rx;
+	b->slider = slider;
+	if (slider)
+		lv_obj_add_event_cb(obj, on_bind_slider, LV_EVENT_VALUE_CHANGED, (void *)(uintptr_t)G_UI.nbinds);
+	else
+		ui_button_on_click(obj, on_bind_click, (void *)(uintptr_t)G_UI.nbinds);
+	G_UI.nbinds++;
+	return obj;
+}
+
+// A control of a later phase: shown, not usable yet
+static lv_obj_t *later(lv_obj_t *obj)
+{
+	lv_obj_add_state(obj, LV_STATE_DISABLED);
+	return obj;
+}
+
+static void update_binds(const struct radio_state *st)
+{
+	for (size_t i = 0; i < G_UI.nbinds; i++) {
+		const struct bind *b = &G_UI.binds[i];
+		int v = 0;
+		const bool have = G_UI.connected && ctl_get(st, b->id, bind_receiver(b), &v);
+
+		if (b->slider) {
+			// Not while the slider is held: the rig's echo would pull it back
+			if (have && !lv_obj_has_state(b->obj, LV_STATE_PRESSED) && lv_slider_get_value(b->obj) != v)
+				lv_slider_set_value(b->obj, v, LV_ANIM_OFF);
+		} else {
+			ui_button_set_led(b->obj, have && v != 0);
+		}
+	}
+}
+
+//
+// Buttons that act without a bound value
+//
+
+static void on_select(lv_event_t *e)
+{
+	link_control_set(CTL_SELECT, 0, (int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void on_command(lv_event_t *e)
+{
+	link_command(lv_event_get_user_data(e));
+}
+
+static void on_filter(lv_event_t *e)
+{
+	link_filter_next((int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void on_pbt_clr(lv_event_t *e)
+{
+	const int rx = (int)(intptr_t)lv_event_get_user_data(e);
+
+	link_control_set(CTL_PBT_INNER, rx, 128);
+	link_control_set(CTL_PBT_OUTER, rx, 128);
+}
+
+static void on_mode(lv_event_t *e)
+{
+	link_mode_key(G_UI.active, lv_event_get_user_data(e));
+}
+
+static void on_band(lv_event_t *e)
+{
+	link_band_key(G_UI.active, lv_event_get_user_data(e));
+}
+
+static void on_rit_clear(lv_event_t *e)
+{
+	(void)e;
+	link_control_set(CTL_RIT_HZ, 0, 0);
+}
+
+// The const strings of the keys as event user data
+static void *key(const char *s)
+{
+	return (void *)(uintptr_t)s;
+}
+
+//
 // Tuning: dials (drag), the mouse wheel, TS and 1Hz
 //
 
 #define C_DIAL_DEG_PER_STEP	12.0f	/* 30 steps a turn */
 
-static void tune(int main_sub, int steps)
+static void tune(int dial, int steps)
 {
 	if (steps == 0)
 		return;
-	G_UI.dial_angle[main_sub] = (G_UI.dial_angle[main_sub] + steps * (int32_t)C_DIAL_DEG_PER_STEP) % 360;
-	ui_dial_set_angle(G_UI.dial[main_sub], G_UI.dial_angle[main_sub]);
-	if (G_UI.ev != NULL && G_UI.ev->tune != NULL)
-		G_UI.ev->tune(main_sub, steps);
+	G_UI.dial_angle[dial] = (G_UI.dial_angle[dial] + steps * (int32_t)C_DIAL_DEG_PER_STEP) % 360;
+	ui_dial_set_angle(G_UI.dial[dial], G_UI.dial_angle[dial]);
+	if (dial == C_DIAL_RIT)
+		link_rit_tune(steps);
+	else if (G_UI.ev != NULL && G_UI.ev->tune != NULL)
+		G_UI.ev->tune(dial, steps);
 }
 
 // Angle of the pointer around the dial's centre, in degrees clockwise from the top
@@ -150,7 +329,7 @@ static float pointer_angle(lv_obj_t *dial)
 
 static void on_dial(lv_event_t *e)
 {
-	const int main_sub = (int)(intptr_t)lv_event_get_user_data(e);
+	const int d_i = (int)(intptr_t)lv_event_get_user_data(e);
 	lv_obj_t *dial = lv_event_get_target(e);
 	const lv_event_code_t code = lv_event_get_code(e);
 	float now;
@@ -158,25 +337,25 @@ static void on_dial(lv_event_t *e)
 	int steps;
 
 	if (code == LV_EVENT_PRESSED) {
-		G_UI.drag_last[main_sub] = pointer_angle(dial);
-		G_UI.drag_acc[main_sub] = 0.0f;
+		G_UI.drag_last[d_i] = pointer_angle(dial);
+		G_UI.drag_acc[d_i] = 0.0f;
 		return;
 	}
 	if (code != LV_EVENT_PRESSING)
 		return;
 
 	now = pointer_angle(dial);
-	d = now - G_UI.drag_last[main_sub];
+	d = now - G_UI.drag_last[d_i];
 	if (d > 180.0f)
 		d -= 360.0f;
 	if (d < -180.0f)
 		d += 360.0f;
-	G_UI.drag_last[main_sub] = now;
-	G_UI.drag_acc[main_sub] += d;
-	steps = (int)(G_UI.drag_acc[main_sub] / C_DIAL_DEG_PER_STEP);
+	G_UI.drag_last[d_i] = now;
+	G_UI.drag_acc[d_i] += d;
+	steps = (int)(G_UI.drag_acc[d_i] / C_DIAL_DEG_PER_STEP);
 	if (steps != 0) {
-		G_UI.drag_acc[main_sub] -= (float)steps * C_DIAL_DEG_PER_STEP;
-		tune(main_sub, steps);
+		G_UI.drag_acc[d_i] -= (float)steps * C_DIAL_DEG_PER_STEP;
+		tune(d_i, steps);
 	}
 }
 
@@ -211,12 +390,12 @@ bool ui_main_wheel(int32_t x, int32_t y, int dy)
 	lv_area_t lcd;
 
 	//
-	// Over a dial: that receiver. Over the LCD: the half the pointer is in (the
-	// frequency, tags and meter of MAIN or SUB)
+	// Over a dial: that receiver, or RIT. Over the LCD: the half the pointer is in
+	// (the frequency, tags and meter of MAIN or SUB)
 	//
-	for (int rx = 0; rx < 2; rx++) {
-		if (inside(G_UI.dial[rx], x, y)) {
-			tune(rx, dy);
+	for (int d = 0; d < C_DIALS; d++) {
+		if (inside(G_UI.dial[d], x, y)) {
+			tune(d, dy);
 			return true;
 		}
 	}
@@ -300,29 +479,32 @@ static void build_toolbar(lv_obj_t *scr)
 }
 
 //
-// Left button column
+// Left button column: TX keys (phase 5), then the selected receiver's controls
 //
+
+static lv_obj_t *left(lv_obj_t *body, int32_t y, int32_t h, const char *text, bool led)
+{
+	return ui_button(body, 12, y, 75, h, text, led);
+}
 
 static void build_left(lv_obj_t *body)
 {
-	static const struct {
-		const char *text;
-		int32_t y;
-		int32_t h;
-		bool led;
-	} C_BTNS[] = {
-		{ "TRANSMIT", 20, 34, false },
-		{ "TUNER", 78, 22, true }, { "TUNE", 112, 22, false }, { "ANT", 146, 22, true },
-		{ "MONI", 179, 22, true }, { "BK-IN", 213, 22, true },
-		{ "P.AMP", 261, 22, true }, { "ATT", 295, 22, true }, { "IP+", 329, 22, true },
-		{ "AGC", 362, 22, false },
-		{ "NB", 409, 22, true }, { "NR", 443, 22, true },
-		{ "COMP", 490, 22, true }, { "TBW", 524, 22, false },
-		{ "MIC SET", 572, 22, false }, { "SET", 605, 22, false },
-	};
-
-	for (size_t i = 0; i < sizeof(C_BTNS) / sizeof(C_BTNS[0]); i++)
-		ui_button(body, 12, C_BTNS[i].y, 75, C_BTNS[i].h, C_BTNS[i].text, C_BTNS[i].led);
+	later(left(body, 20, 34, "TRANSMIT", false));
+	bind(left(body, 78, 22, "TUNER", true), CTL_TUNER, B_RIG);
+	later(left(body, 112, 22, "TUNE", false));
+	bind(left(body, 146, 22, "ANT", true), CTL_ANT, B_ACTIVE);
+	bind(left(body, 179, 22, "MONI", true), CTL_MONI, B_RIG);
+	bind(left(body, 213, 22, "BK-IN", true), CTL_BKIN, B_RIG);
+	bind(left(body, 261, 22, "P.AMP", true), CTL_PREAMP, B_ACTIVE);
+	bind(left(body, 295, 22, "ATT", true), CTL_ATT, B_ACTIVE);
+	bind(left(body, 329, 22, "IP+", true), CTL_IP_PLUS, B_ACTIVE);
+	bind(left(body, 362, 22, "AGC", false), CTL_AGC, B_ACTIVE);
+	bind(left(body, 409, 22, "NB", true), CTL_NB, B_ACTIVE);
+	bind(left(body, 443, 22, "NR", true), CTL_NR, B_ACTIVE);
+	bind(left(body, 490, 22, "COMP", true), CTL_COMP, B_RIG);
+	bind(left(body, 524, 22, "TBW", false), CTL_TBW, B_RIG);
+	later(left(body, 572, 22, "MIC SET", false));
+	later(left(body, 605, 22, "SET", false));
 }
 
 //
@@ -404,29 +586,20 @@ static void s_meter_set(int rx, int n)
 // LCD: one receiver half. off: the x offset of the half
 //
 
-static void rx_tag(struct rx_lcd *r, lv_obj_t *lcd, int32_t x, int32_t y, int32_t w, const char *text,
-		enum ui_tag_style st)
-{
-	lv_obj_t *t = ui_tag(lcd, x, y, w, text, st);
-
-	if (r->ntags < sizeof(r->tags) / sizeof(r->tags[0]))
-		r->tags[r->ntags++] = t;
-}
-
 static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 {
 	const int32_t x0 = off + (main_rx ? 0 : 10);
 
-	rx_tag(r, lcd, x0 + 8, 30, 0, "BW 3.6k", UI_TAG_BOX);
-	rx_tag(r, lcd, x0 + 96, 30, 0, "SFT        0", UI_TAG_BOX);
-	rx_tag(r, lcd, x0 + 8, 54, 0, "ANT1", UI_TAG_FILL);
-	rx_tag(r, lcd, x0 + 104, 54, 0, "P.AMP", UI_TAG_DIM);
-	rx_tag(r, lcd, x0 + 176, 54, 0, "ATT", UI_TAG_DIM);
-	rx_tag(r, lcd, x0 + 238, 54, 0, "NOTCH", UI_TAG_DIM);
-	rx_tag(r, lcd, x0 + 44, 78, 0, main_rx ? "AGC-SLOW" : "AGC-VR", UI_TAG_BOX);
-	rx_tag(r, lcd, x0 + 236, 78, 0, "NB", UI_TAG_DIM);
-	rx_tag(r, lcd, x0 + 272, 78, 0, "NR", UI_TAG_DIM);
-	rx_tag(r, lcd, x0 + 120, 102, 0, "VSC", UI_TAG_DIM);
+	r->bw = ui_tag(lcd, x0 + 8, 30, 0, "BW ---", UI_TAG_DIM);
+	r->sft = ui_tag(lcd, x0 + 96, 30, 0, "SFT     0", UI_TAG_DIM);
+	r->ant = ui_tag(lcd, x0 + 8, 54, 0, "ANT1", UI_TAG_DIM);
+	r->pamp = ui_tag(lcd, x0 + 104, 54, 0, "P.AMP", UI_TAG_DIM);
+	r->att = ui_tag(lcd, x0 + 176, 54, 0, "ATT", UI_TAG_DIM);
+	r->notch = ui_tag(lcd, x0 + 238, 54, 0, "NOTCH", UI_TAG_DIM);
+	r->agc = ui_tag(lcd, x0 + 44, 78, 0, "AGC", UI_TAG_DIM);
+	r->nb = ui_tag(lcd, x0 + 236, 78, 0, "NB", UI_TAG_DIM);
+	r->nr = ui_tag(lcd, x0 + 272, 78, 0, "NR", UI_TAG_DIM);
+	r->vsc = ui_tag(lcd, x0 + 120, 102, 0, "VSC", UI_TAG_DIM);
 
 	r->mode = ui_tag(lcd, x0 + (main_rx ? 52 : 72), 128, 92, "---", UI_TAG_FILL);
 	lv_obj_set_style_text_font(r->mode, UI_F_MODE, 0);
@@ -435,8 +608,8 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 	r->step = ui_tag(lcd, x0 + (main_rx ? 222 : 242), 130, 0, "TS-100", UI_TAG_BOX);
 
 	if (main_rx) {
-		ui_tag(lcd, x0 + 306, 130, 0, "RIT", UI_TAG_DIM);
-		ui_tag(lcd, x0 + 348, 130, 0, "dTX", UI_TAG_DIM);
+		G_UI.rit_tag = ui_tag(lcd, x0 + 306, 130, 0, "RIT", UI_TAG_DIM);
+		G_UI.dtx_tag = ui_tag(lcd, x0 + 348, 130, 0, "dTX", UI_TAG_DIM);
 	}
 
 	r->freq = ui_text(lcd, x0 + (main_rx ? 76 : 120), main_rx ? 160 : 168, "--.---.--",
@@ -450,9 +623,9 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 
 static void build_lcd(lv_obj_t *body)
 {
+	static const char *const C_MODES[] = { "SSB", "CW", "RTTY", "PSK", "AM", "FM" };
 	lv_obj_t *frame = ui_panel(body, C_LCD_X - 4, C_LCD_Y - 2, C_LCD_W + 8, 420, NULL);
 	lv_obj_t *lcd = ui_box(frame, 3, 2, C_LCD_W, C_LCD_H, UI_C_LCD_BG);
-	static const char *const C_MODES[] = { "SSB", "CW", "RTTY", "PSK", "AM", "FM" };
 
 	G_UI.lcd = lcd;
 	ui_text(lcd, 10, 6, "wfba2", UI_F_TAG, UI_C_LCD_TEXT);
@@ -464,21 +637,22 @@ static void build_lcd(lv_obj_t *body)
 	build_rx(lcd, &G_UI.rx[0], 0, true);
 	build_rx(lcd, &G_UI.rx[1], C_SUB_X, false);
 
-	ui_tag(lcd, 290, 176, 86, "DUAL-W", UI_TAG_DIM);
-	ui_tag(lcd, 290, 224, 86, "SPLIT", UI_TAG_DIM);
-	ui_tag(lcd, 370, 340, 0, "TBW MID", UI_TAG_DIM);
-	ui_tag(lcd, 456, 340, 0, "BKIN", UI_TAG_DIM);
+	G_UI.dualw_tag = ui_tag(lcd, 290, 176, 86, "DUAL-W", UI_TAG_DIM);
+	G_UI.split_tag = ui_tag(lcd, 290, 224, 86, "SPLIT", UI_TAG_DIM);
+	G_UI.tbw_tag = ui_tag(lcd, 370, 340, 0, "TBW", UI_TAG_DIM);
+	G_UI.bkin_tag = ui_tag(lcd, 476, 340, 0, "BKIN", UI_TAG_DIM);
 	build_meters(lcd);
 
 	ui_text(frame, 0, C_LCD_H + 4, "MODE", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	lv_obj_set_width(lv_obj_get_child(frame, -1), C_LCD_W + 8);
 	lv_obj_set_style_text_align(lv_obj_get_child(frame, -1), LV_TEXT_ALIGN_CENTER, 0);
 	for (size_t i = 0; i < sizeof(C_MODES) / sizeof(C_MODES[0]); i++)
-		ui_button(frame, 14 + (int32_t)i * 113, C_LCD_H + 24, 75, 22, C_MODES[i], false);
+		ui_button_on_click(ui_button(frame, 14 + (int32_t)i * 113, C_LCD_H + 24, 75, 22, C_MODES[i], false),
+			on_mode, key(C_MODES[i]));
 }
 
 //
-// Band column
+// Band column: the selected receiver to its last frequency on that band
 //
 
 static void build_band(lv_obj_t *body)
@@ -487,8 +661,9 @@ static void build_band(lv_obj_t *body)
 	lv_obj_t *p = ui_panel(body, 774, 10, 70, 410, "BAND");
 
 	for (size_t i = 0; i < sizeof(C_BANDS) / sizeof(C_BANDS[0]); i++)
-		ui_button(p, 9, 30 + (int32_t)i * 31, 52, 20, C_BANDS[i], false);
-	ui_button(p, 9, 383, 52, 20, "GENE", false);
+		ui_button_on_click(ui_button(p, 9, 30 + (int32_t)i * 31, 52, 20, C_BANDS[i], false), on_band,
+			key(C_BANDS[i]));
+	later(ui_button(p, 9, 383, 52, 20, "GENE", false));
 }
 
 //
@@ -501,17 +676,19 @@ static void build_filter(lv_obj_t *body)
 
 	for (int side = 0; side < 2; side++) {
 		const int32_t x = side == 0 ? 20 : 144;
+		const enum bind_rx rx = side == 0 ? B_MAIN : B_SUB;
 
-		ui_button(p, x, 30, 74, 20, "FILTER", false);
-		ui_slider(p, x + 4, 76, 66, 128);
-		ui_slider(p, x + 4, 103, 66, 128);
-		ui_button(p, x, 122, 74, 20, "PBT-CLR", true);
-		ui_slider(p, x + 4, 196, 66, 128);
-		ui_button(p, x, 214, 74, 20, "NOTCH", true);
-		ui_button(p, x, 273, 74, 20, "APF", true);
-		ui_button(p, x, 304, 74, 20, "TPF", true);
-		ui_button(p, x, 336, 74, 20, "DIGI-SEL", true);
-		ui_button(p, x, 381, 74, 20, side == 0 ? "TONE" : "VSC", true);
+		ui_button_on_click(ui_button(p, x, 30, 74, 20, "FILTER", false), on_filter, (void *)(intptr_t)side);
+		bind(ui_slider(p, x + 4, 76, 66, 128), CTL_PBT_INNER, rx);
+		bind(ui_slider(p, x + 4, 103, 66, 128), CTL_PBT_OUTER, rx);
+		G_UI.btn_pbt_clr[side] = ui_button(p, x, 122, 74, 20, "PBT-CLR", true);
+		ui_button_on_click(G_UI.btn_pbt_clr[side], on_pbt_clr, (void *)(intptr_t)side);
+		bind(ui_slider(p, x + 4, 196, 66, 128), CTL_NOTCH_POS, B_RIG);
+		bind(ui_button(p, x, 214, 74, 20, "NOTCH", true), CTL_NOTCH, rx);
+		bind(ui_button(p, x, 273, 74, 20, "APF", true), CTL_APF, rx);
+		bind(ui_button(p, x, 304, 74, 20, "TPF", true), CTL_TPF, rx);
+		bind(ui_button(p, x, 336, 74, 20, "DIGI-SEL", true), CTL_DIGISEL, rx);
+		later(ui_button(p, x, 381, 74, 20, side == 0 ? "TONE" : "VSC", true));
 	}
 	ui_text(p, 40, 54, "MAIN --- TWIN-PBT --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
 	ui_text(p, 52, 172, "MAIN --- NOTCH --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
@@ -521,66 +698,72 @@ static void build_filter(lv_obj_t *body)
 // Lower panels
 //
 
-static void build_gains(lv_obj_t *body, int32_t x, const char *title)
+static void build_gains(lv_obj_t *body, int32_t x, const char *title, enum bind_rx rx)
 {
 	lv_obj_t *p = ui_panel(body, x, 475, 168, 163, title);
 
 	ui_text(p, 62, 26, "RF GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
-	ui_slider(p, 24, 44, 120, 230);
+	bind(ui_slider(p, 24, 44, 120, 230), CTL_RF_GAIN, rx);
 	ui_text(p, 76, 60, "SQL", UI_F_SMALL, UI_C_PANEL_TITLE);
-	ui_slider(p, 24, 78, 120, 40);
+	bind(ui_slider(p, 24, 78, 120, 40), CTL_SQL, rx);
 	ui_text(p, 80, 94, "AF", UI_F_SMALL, UI_C_PANEL_TITLE);
-	ui_slider(p, 24, 112, 120, 150);
-	ui_button(p, 46, 132, 74, 20, "MUTE", true);
+	bind(ui_slider(p, 24, 112, 120, 150), CTL_AF, rx);
+	bind(ui_button(p, 46, 132, 74, 20, "MUTE", true), CTL_MUTE, rx);
 }
 
 static void build_lower(lv_obj_t *body)
 {
 	lv_obj_t *p;
+	lv_obj_t *s;
 
 	//
-	// RF POWER / CW PITCH
+	// RF POWER / CW PITCH (in Hz)
 	//
 	p = ui_panel(body, 102, 428, 354, 40, NULL);
 	ui_text(p, 56, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);
-	ui_slider(p, 22, 24, 120, 20);
+	bind(ui_slider(p, 22, 24, 120, 20), CTL_RF_POWER, B_RIG);
 	ui_text(p, 238, 4, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
-	ui_slider(p, 210, 24, 120, 128);
+	s = ui_slider(p, 210, 24, 120, 600);
+	lv_slider_set_range(s, 300, 900);
+	lv_slider_set_value(s, 600, LV_ANIM_OFF);
+	bind(s, CTL_CW_PITCH, B_RIG);
 
-	build_gains(body, 102, "MAIN");
-	build_gains(body, 288, "SUB");
+	build_gains(body, 102, "MAIN", B_MAIN);
+	build_gains(body, 288, "SUB", B_SUB);
 
 	//
-	// DUAL-W / SPLIT and MEMORY
+	// DUAL-W / SPLIT and MEMORY (phase 6)
 	//
 	p = ui_panel(body, 473, 428, 194, 210, NULL);
-	ui_button(p, 12, 8, 76, 22, "DUAL-W", true);
-	ui_button(p, 106, 8, 76, 22, "SPLIT", true);
+	bind(ui_button(p, 12, 8, 76, 22, "DUAL-W", true), CTL_DUAL_W, B_RIG);
+	bind(ui_button(p, 106, 8, 76, 22, "SPLIT", true), CTL_SPLIT, B_RIG);
 	ui_text(p, 0, 50, "MEMORY", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	lv_obj_set_width(lv_obj_get_child(p, -1), 194);
 	lv_obj_set_style_text_align(lv_obj_get_child(p, -1), LV_TEXT_ALIGN_CENTER, 0);
-	ui_button(p, 12, 76, 72, 22, "MP-W", false);
-	ui_button(p, 106, 76, 72, 22, "MP-R", false);
+	later(ui_button(p, 12, 76, 72, 22, "MP-W", false));
+	later(ui_button(p, 106, 76, 72, 22, "MP-R", false));
 	ui_text(p, 26, 106, "MEMO", UI_F_TEXT, UI_C_PANEL_TITLE);
 	ui_text(p, 116, 106, "GROUP", UI_F_TEXT, UI_C_PANEL_TITLE);
-	ui_button(p, 12, 124, 34, 22, LV_SYMBOL_DOWN, false);
-	ui_button(p, 52, 124, 34, 22, LV_SYMBOL_UP, false);
-	ui_button(p, 106, 124, 34, 22, LV_SYMBOL_DOWN, false);
-	ui_button(p, 146, 124, 34, 22, LV_SYMBOL_UP, false);
+	later(ui_button(p, 12, 124, 34, 22, LV_SYMBOL_DOWN, false));
+	later(ui_button(p, 52, 124, 34, 22, LV_SYMBOL_UP, false));
+	later(ui_button(p, 106, 124, 34, 22, LV_SYMBOL_DOWN, false));
+	later(ui_button(p, 146, 124, 34, 22, LV_SYMBOL_UP, false));
 	ui_text(p, 12, 148, "DOWN   UP", UI_F_SMALL, UI_C_PANEL_TITLE);
 	ui_text(p, 106, 148, "DOWN   UP", UI_F_SMALL, UI_C_PANEL_TITLE);
-	ui_button(p, 12, 172, 72, 22, "MW", false);
-	ui_button(p, 106, 172, 72, 22, "M-CLR", false);
+	later(ui_button(p, 12, 172, 72, 22, "MW", false));
+	later(ui_button(p, 106, 172, 72, 22, "M-CLR", false));
 
 	//
 	// VFO: MAIN / SUB, M=S, CHANGE, XFC, 1Hz, TS and the main dial
 	//
 	p = ui_panel(body, 682, 428, 200, 210, NULL);
-	ui_button(p, 10, 8, 76, 22, "MAIN", true);
-	ui_button(p, 116, 8, 76, 22, "SUB", true);
-	ui_button(p, 10, 40, 76, 22, "M=S", false);
-	ui_button(p, 116, 40, 76, 22, "CHANGE", false);
-	ui_button(p, 10, 82, 50, 22, "XFC", true);
+	G_UI.btn_select[0] = ui_button(p, 10, 8, 76, 22, "MAIN", true);
+	ui_button_on_click(G_UI.btn_select[0], on_select, (void *)(intptr_t)0);
+	G_UI.btn_select[1] = ui_button(p, 116, 8, 76, 22, "SUB", true);
+	ui_button_on_click(G_UI.btn_select[1], on_select, (void *)(intptr_t)1);
+	ui_button_on_click(ui_button(p, 10, 40, 76, 22, "M=S", false), on_command, key("VFO Equal MS"));
+	ui_button_on_click(ui_button(p, 116, 40, 76, 22, "CHANGE", false), on_command, key("VFO Swap M/S"));
+	bind(ui_button(p, 10, 82, 50, 22, "XFC", true), CTL_XFC, B_RIG);
 	G_UI.btn_1hz = ui_button(p, 10, 146, 50, 22, "1Hz", true);
 	ui_button_on_click(G_UI.btn_1hz, on_1hz, NULL);
 	ui_button_on_click(ui_button(p, 10, 180, 50, 22, "TS", false), on_ts, NULL);
@@ -588,14 +771,15 @@ static void build_lower(lv_obj_t *body)
 	lv_obj_add_event_cb(G_UI.dial[0], on_dial, LV_EVENT_ALL, (void *)(intptr_t)0);
 
 	//
-	// RIT / dTX / CLEAR and the RIT dial
+	// RIT / dTX / CLEAR and the RIT dial (10 Hz a step)
 	//
 	p = ui_panel(body, 895, 428, 197, 100, NULL);
-	ui_button(p, 12, 8, 74, 20, "RIT", true);
-	ui_button(p, 12, 38, 74, 20, "dTX", true);
-	ui_button(p, 12, 68, 74, 20, "CLEAR", false);
+	bind(ui_button(p, 12, 8, 74, 20, "RIT", true), CTL_RIT, B_RIG);
+	bind(ui_button(p, 12, 38, 74, 20, "dTX", true), CTL_DTX, B_RIG);
+	ui_button_on_click(ui_button(p, 12, 68, 74, 20, "CLEAR", false), on_rit_clear, NULL);
 	ui_text(p, 126, 6, "RIT", UI_F_SMALL, UI_C_PANEL_TITLE);
-	ui_dial(p, 108, 22, 60);
+	G_UI.dial[C_DIAL_RIT] = ui_dial(p, 108, 22, 60);
+	lv_obj_add_event_cb(G_UI.dial[C_DIAL_RIT], on_dial, LV_EVENT_ALL, (void *)(intptr_t)C_DIAL_RIT);
 
 	//
 	// SUB dial and TS
@@ -641,13 +825,75 @@ void ui_main_create(lv_obj_t *scr, const struct ui_main_events *ev)
 
 void ui_main_set_status(const char *text)
 {
-	lv_label_set_text(G_UI.status, text);
+	if (strcmp(lv_label_get_text(G_UI.status), text) != 0)
+		lv_label_set_text(G_UI.status, text);
 }
 
 //
 // One receiver half: frequency (RS-BA1 style, 1 Hz digit with 1Hz on), mode,
-// filter and tuning step
+// filter, tuning step and the receiver's tags. ms: MAIN (0) or SUB (1)
 //
+
+
+static void set_label(lv_obj_t *label, const char *text)
+{
+	if (strcmp(lv_label_get_text(label), text) != 0)
+		lv_label_set_text(label, text);
+}
+
+static void update_rx_tags(struct rx_lcd *r, const struct radio_state *st, int ms, bool on)
+{
+	char t[32];
+	int v = 0;
+	int w = 0;
+	const struct radio_value *fw = &st->rx[ms].filter_width;
+	const bool selected = !st->rx_selected.valid || st->rx_selected.value == ms || st->receivers < 2;
+
+	// BW and SFT
+	if (on && (fw->valid || (selected && st->filter_width.valid))) {
+		ctl_bw_text(fw->valid ? fw->value : st->filter_width.value, t, sizeof(t));
+		ui_tag_set(r->bw, t, UI_TAG_BOX);
+	} else {
+		ui_tag_set(r->bw, "BW ---", UI_TAG_DIM);
+	}
+	if (on && ctl_get(st, CTL_PBT_INNER, ms, &v) && ctl_get(st, CTL_PBT_OUTER, ms, &w)) {
+		ctl_shift_text(v, w, t, sizeof(t));
+		ui_tag_set(r->sft, t, UI_TAG_BOX);
+	} else {
+		ui_tag_set(r->sft, "SFT     0", UI_TAG_DIM);
+	}
+
+	// ANT, P.AMP, ATT, NOTCH
+	if (on && ctl_get(st, CTL_ANT, ms, &v)) {
+		snprintf(t, sizeof(t), "ANT%d", v + 1);
+		ui_tag_set(r->ant, t, UI_TAG_FILL);
+	} else {
+		ui_tag_set(r->ant, "ANT", UI_TAG_DIM);
+	}
+	v = 0;
+	ctl_preamp_text(on && ctl_get(st, CTL_PREAMP, ms, &v) ? v : 0, t, sizeof(t));
+	ui_tag_set(r->pamp, t, on && v > 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	v = 0;
+	ctl_att_text(on && ctl_get(st, CTL_ATT, ms, &v) ? v : 0, t, sizeof(t));
+	ui_tag_set(r->att, t, on && v > 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	if (on && ctl_get(st, CTL_NOTCH, ms, &v) && v != 0)
+		ui_tag_set(r->notch, "NOTCH", UI_TAG_BOX);
+	else if (on && ctl_get(st, CTL_AUTO_NOTCH, ms, &v) && v != 0)
+		ui_tag_set(r->notch, "AN", UI_TAG_BOX);
+	else
+		ui_tag_set(r->notch, "NOTCH", UI_TAG_DIM);
+
+	// AGC, NB, NR
+	if (on && ctl_get(st, CTL_AGC, ms, &v)) {
+		ctl_agc_text(v, t, sizeof(t));
+		ui_tag_set(r->agc, t, UI_TAG_BOX);
+	} else {
+		ui_tag_set(r->agc, "AGC", UI_TAG_DIM);
+	}
+	ui_tag_set(r->nb, "NB", on && ctl_get(st, CTL_NB, ms, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	ui_tag_set(r->nr, "NR", on && ctl_get(st, CTL_NR, ms, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	ui_tag_set(r->vsc, "VSC", UI_TAG_DIM);
+}
 
 static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connected, bool active, uint32_t step_hz)
 {
@@ -656,9 +902,9 @@ static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connecte
 
 	if (connected && rx != NULL && rx->freq_valid[0]) {
 		scale_freq_text(rx->freq_hz[0], G_UI.one_hz, text, sizeof(text));
-		lv_label_set_text(r->freq, text);
+		set_label(r->freq, text);
 	} else {
-		lv_label_set_text(r->freq, "--.---.--");
+		set_label(r->freq, "--.---.--");
 	}
 	lv_obj_set_style_text_color(r->freq, lv_color_hex(connected && active ? UI_C_LCD_TEXT : UI_C_LCD_DIM), 0);
 
@@ -671,18 +917,74 @@ static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connecte
 	}
 	scale_step_text(step_hz, text, sizeof(text));
 	ui_tag_set(r->step, text, box);
+}
 
-	for (size_t i = 0; i < r->ntags; i++)
-		lv_obj_set_style_opa(r->tags[i], connected ? LV_OPA_COVER : LV_OPA_40, 0);
+//
+// The tags and lamps of the rig as a whole
+//
+
+static void update_rig_tags(const struct radio_state *st, bool on)
+{
+	char t[32];
+	int v = 0;
+
+	ui_tag_set(G_UI.rit_tag, "RIT", on && ctl_get(st, CTL_RIT, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	ui_tag_set(G_UI.dtx_tag, "dTX", on && ctl_get(st, CTL_DTX, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	ui_tag_set(G_UI.dualw_tag, "DUAL-W", on && ctl_get(st, CTL_DUAL_W, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	ui_tag_set(G_UI.split_tag, "SPLIT", on && ctl_get(st, CTL_SPLIT, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	if (on && ctl_get(st, CTL_TBW, 0, &v)) {
+		ctl_tbw_text(v, t, sizeof(t));
+		ui_tag_set(G_UI.tbw_tag, t, UI_TAG_BOX);
+	} else {
+		ui_tag_set(G_UI.tbw_tag, "TBW", UI_TAG_DIM);
+	}
+	if (on && ctl_get(st, CTL_BKIN, 0, &v) && v != 0)
+		ui_tag_set(G_UI.bkin_tag, v == 2 ? "F-BKIN" : "BKIN", UI_TAG_BOX);
+	else
+		ui_tag_set(G_UI.bkin_tag, "BKIN", UI_TAG_DIM);
+}
+
+static void update_lamps(const struct radio_state *st, bool on)
+{
+	const bool tx = on && st->transmit.valid && st->transmit.value != 0;
+	const uint32_t dim = UI_C_LCD_DIM;
+
+	ui_tag_set(G_UI.tx_lamp, "TX", on ? UI_TAG_BOX : UI_TAG_DIM);
+	ui_tag_set(G_UI.rx_lamp, "RX", on ? UI_TAG_BOX : UI_TAG_DIM);
+	lv_obj_set_style_text_color(G_UI.tx_lamp, lv_color_hex(on && tx ? UI_C_LCD_TX : (on ? UI_C_LCD_TEXT : dim)), 0);
+	lv_obj_set_style_border_color(G_UI.tx_lamp, lv_color_hex(on && tx ? UI_C_LCD_TX : (on ? UI_C_LCD_BOX : dim)), 0);
+	lv_obj_set_style_text_color(G_UI.rx_lamp, lv_color_hex(on && !tx ? UI_C_LCD_RX : (on ? UI_C_LCD_TEXT : dim)), 0);
+	lv_obj_set_style_border_color(G_UI.rx_lamp, lv_color_hex(on && !tx ? UI_C_LCD_RX : (on ? UI_C_LCD_BOX : dim)), 0);
+}
+
+// The S meter of each receiver: its own reading, or the single one for the selected
+// receiver of a rig that does not answer per receiver
+static void update_s_meters(const struct radio_state *st, bool on, int receivers)
+{
+	for (int ms = 0; ms < 2; ms++) {
+		const struct radio_meter_value *m = &st->rx[ms].s_meter;
+		int lit = 0;
+
+		if (!m->valid && ms == G_UI.active)
+			m = &st->meter[RADIO_METER_S];
+		if (on && ms < receivers && m->valid)
+			lit = scale_s_ticks(m->raw, C_METER_TICKS);
+		s_meter_set(ms, lit);
+	}
 }
 
 void ui_main_update(const struct link_view *v)
 {
+	static const struct radio_state C_NONE;
 	const bool connected = v != NULL && v->connected;
 	const bool open = v != NULL && v->open;
-	const int receivers = connected && v->radio.rig_valid ? v->radio.receivers : 1;
-	const int active = connected && v->radio.rx_selected.valid ? v->radio.rx_selected.value : 0;
+	const struct radio_state *st = connected ? &v->radio : &C_NONE;
+	const int receivers = connected && st->rig_valid ? st->receivers : 1;
+	const int active = connected && st->rx_selected.valid ? st->rx_selected.value : 0;
 	const uint32_t step = v != NULL ? v->step_hz : 100;
+
+	G_UI.connected = connected;
+	G_UI.active = active == 1 && receivers > 1 ? 1 : 0;
 
 	//
 	// Toolbar Connect: cyan caption and a blue tile while connected, amber while connecting
@@ -695,43 +997,35 @@ void ui_main_update(const struct link_view *v)
 	//
 	// LCD
 	//
-	if (connected && v->radio.rig_valid) {
+	if (connected && st->rig_valid) {
 		char text[96];
 
-		snprintf(text, sizeof(text), "REMOTE CONTROL SOFTWARE   %s", v->radio.model);
-		lv_label_set_text(G_UI.model, text);
+		snprintf(text, sizeof(text), "REMOTE CONTROL SOFTWARE   %s", st->model);
+		set_label(G_UI.model, text);
 	} else {
-		lv_label_set_text(G_UI.model, "REMOTE CONTROL SOFTWARE");
+		set_label(G_UI.model, "REMOTE CONTROL SOFTWARE");
 	}
 	// The core's rx[0] is the selected receiver: put MAIN and SUB on their own halves
-	update_rx(&G_UI.rx[0], connected ? &v->radio.rx[link_rx_index(&v->radio, 0)] : NULL, connected,
-		active == 0, step);
-	update_rx(&G_UI.rx[1], connected && receivers > 1 ? &v->radio.rx[link_rx_index(&v->radio, 1)] : NULL,
-		connected && receivers > 1, active == 1, step);
+	update_rx(&G_UI.rx[0], connected ? &st->rx[link_rx_index(st, 0)] : NULL, connected, G_UI.active == 0, step);
+	update_rx(&G_UI.rx[1], connected && receivers > 1 ? &st->rx[link_rx_index(st, 1)] : NULL,
+		connected && receivers > 1, G_UI.active == 1, step);
+	update_rx_tags(&G_UI.rx[0], st, 0, connected);
+	update_rx_tags(&G_UI.rx[1], st, 1, connected && receivers > 1);
+	update_rig_tags(st, connected);
+	update_lamps(st, connected);
+	update_s_meters(st, connected, receivers);
 
 	//
-	// S meter: the core reads it for the selected receiver (15 02 without a receiver
-	// byte), so it shows in that half; the other half's stays dark
+	// Buttons and sliders
 	//
-	{
-		const struct radio_meter_value *m = connected ? &v->radio.meter[RADIO_METER_S] : NULL;
-		const int lit = m != NULL && m->valid ? scale_s_ticks(m->raw, C_METER_TICKS) : 0;
+	update_binds(st);
+	for (int ms = 0; ms < 2; ms++) {
+		int in = 128;
+		int out = 128;
+		const bool have = connected && ctl_get(st, CTL_PBT_INNER, ms, &in) && ctl_get(st, CTL_PBT_OUTER, ms, &out);
 
-		s_meter_set(active == 1 ? 1 : 0, lit);
-		s_meter_set(active == 1 ? 0 : 1, 0);
-	}
-
-	{
-		const bool tx = connected && v->radio.transmit.valid && v->radio.transmit.value != 0;
-
-		ui_tag_set(G_UI.tx_lamp, "TX", connected ? UI_TAG_BOX : UI_TAG_DIM);
-		ui_tag_set(G_UI.rx_lamp, "RX", connected ? UI_TAG_BOX : UI_TAG_DIM);
-		if (connected) {
-			lv_obj_set_style_text_color(tx ? G_UI.tx_lamp : G_UI.rx_lamp,
-				lv_color_hex(tx ? UI_C_LCD_TX : UI_C_LCD_RX), 0);
-			lv_obj_set_style_border_color(tx ? G_UI.tx_lamp : G_UI.rx_lamp,
-				lv_color_hex(tx ? UI_C_LCD_TX : UI_C_LCD_RX), 0);
-		}
+		ui_button_set_led(G_UI.btn_select[ms], connected && G_UI.active == ms);
+		ui_button_set_led(G_UI.btn_pbt_clr[ms], have && (in != 128 || out != 128));
 	}
 
 	if (v != NULL)

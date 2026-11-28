@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "app/conns.h"
+#include "app/controls.h"
 #include "core/session.h"
 
 struct link_view {
@@ -79,3 +80,16 @@ void link_scope_windows(bool main_open, bool sub_open);
 
 // The span after half_span_hz in the rig's spans (sorted or not), dir > 0 wider; 0 none
 uint32_t link_next_span(const struct rig_def *def, uint32_t half_span_hz, int dir);
+
+//
+// Controls (UI thread), for MAIN (0) or SUB (1); a control kept once ignores it.
+// Refused (not connected, not in the rig file, out of range): nothing happens
+//
+
+int link_control_press(enum ctl_id id, int main_sub);		/* flip a switch, step a cycle */
+int link_control_set(enum ctl_id id, int main_sub, int value);	/* a slider, a value */
+int link_command(const char *type);				/* M=S, CHANGE: no value */
+int link_mode_key(int main_sub, const char *key);		/* "SSB", "CW", ... */
+int link_filter_next(int main_sub);				/* FIL1 -> FIL2 -> FIL3 */
+int link_band_key(int main_sub, const char *key);		/* "7": last frequency there, else FT8 */
+int link_rit_tune(int steps);					/* 10 Hz a step */

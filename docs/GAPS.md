@@ -3,99 +3,111 @@
 Every control in the RS-BA1 v2 screenshot (IC-7610), mapped to the IC-7610 rig file
 command in `libx6100_app` and to what the core does with it today.
 
-Checked against libx6100_app `21747a7` (2026-11-27); scope rows updated for `7efc20b` (2026-11-28).
+Checked against libx6100_app `465e54a` (2026-11-28, additions 13 to 15).
 
 Core column:
 
 - **yes**: decoded into `struct radio_state` and settable.
-- **single**: decoded, but stored once; RS-BA1 shows it per receiver (MAIN / SUB).
-- **set only**: settable with `session_set_value` / `session_send_cmd`, not decoded, so the UI cannot show the rig's state.
+- **per receiver**: as yes, and kept for each receiver in `radio_state.rx[]` (addition 13).
+- **set only**: settable (`session_set_value` / `session_send_cmd`), not decoded.
 - **missing**: not in the rig file, or needs new core code.
+
+wfba2 column: **done** when the main window shows the rig's value and sets it
+(checked against fakerig), **later** with the phase that brings it.
 
 ## Receiver display (per receiver)
 
-| Control | Rig file command | Core |
-|---|---|---|
-| Frequency MAIN / SUB | Freq (TRX), Selected / Unselected Freq | yes (per receiver) |
-| Mode (USB) | Mode (TRX) | yes (per receiver) |
-| Filter FIL1-3 | Mode (TRX) filter byte | yes (per receiver) |
-| BW | Filter Width | single |
-| SFT | PBT Inner / Outer | single |
-| ANT1 | Antenna | set only |
-| P.AMP | Preamp Status | single |
-| ATT-12 | Attenuator Status | single |
-| NOTCH | Notch Filter, Auto Notch, Manual Notch | Auto Notch single; others set only |
-| AGC-SLOW | AGC Status | yes (per receiver) |
-| NB / NR | Noise Blanker / Noise Reduction | single |
-| VSC | Various Squelch | set only |
-| R-15k (roofing) | none | missing (display only, can be derived or left out) |
-| TS-100 | Tuning Step | yes |
-| RIT / dTX | RIT Frequency, RIT Status, RIT TX Status | set only |
-| DUAL-W / SPLIT | VFO Dual Watch, Split/Duplex | yes |
-| MEMO / GROUP | Memory Mode, Memory Contents | set only; contents need parsing |
-| TBW | SSB TX Bandwidth | set only |
-| TX / RX lamp | Transceiver Status | yes |
+| Control | Rig file command | Core | wfba2 |
+|---|---|---|---|
+| Frequency MAIN / SUB | RX Frequency, Selected / Unselected Freq | per receiver | done |
+| Mode (USB) | RX Mode, Mode Set | per receiver (the unselected one settable since addition 15) | done |
+| Filter FIL1-3 | the mode's filter byte | per receiver | done |
+| BW | Filter Width | per receiver | done |
+| SFT | PBT Inner / Outer | per receiver | done (shown from the twin PBT) |
+| ANT1 / ANT2 | Antenna (with its RX-ANT byte) | per receiver | done |
+| P.AMP | Preamp Status | per receiver | done |
+| ATT-12 | Attenuator Status | per receiver | done |
+| NOTCH | Manual Notch, Auto Notch | per receiver | done (NOTCH / AN) |
+| AGC-SLOW | AGC Status | per receiver | done |
+| NB / NR | Noise Blanker / Noise Reduction | per receiver | done |
+| VSC | none in the IC-7610 rig file (Various Squelch is the squelch status) | missing | shown dim |
+| R-15k (roofing) | none | missing | left out |
+| TS-100 | client step | yes | done |
+| RIT / dTX | RIT Status, RIT TX Status, RIT Frequency | yes | done |
+| DUAL-W / SPLIT | VFO Dual Watch, Split/Duplex | yes | done |
+| MEMO / GROUP | Memory Mode, Memory Contents | set only; contents need parsing (C4) | later (6) |
+| TBW | SSB TX Bandwidth | yes | done |
+| TX / RX lamp | Transceiver Status | yes | done |
 
 ## Left column and transmit
 
-| Control | Rig file command | Core |
-|---|---|---|
-| TRANSMIT | PTT (`tx_ptt`) | yes |
-| TUNER / TUNE | Tuner/ATU Status, `tx_tune` | yes |
-| MONI | Monitor Status, Monitor Gain | yes |
-| BK-IN | Break-In Status | yes |
-| IP+ | IP Plus Status | set only |
-| COMP | Compressor Status / Level | status yes, level set only |
-| MIC SET | Mic Gain | yes |
-| RF POWER | RF Power | yes |
-| CW PITCH | CW Pitch | yes |
-| Meters S, Po, ALC, COMP, SWR | meters | yes |
+| Control | Rig file command | Core | wfba2 |
+|---|---|---|---|
+| TRANSMIT | PTT (`tx_ptt`) | yes | later (5) |
+| TUNER | Tuner/ATU Status | yes | done |
+| TUNE | `tx_tune` | yes | later (5) |
+| ANT | Antenna | per receiver | done (selected receiver) |
+| MONI | Monitor Status | yes | done |
+| BK-IN | Break-In Status | yes | done (OFF, BKIN, F-BKIN) |
+| P.AMP, ATT, IP+, AGC, NB, NR | as above, IP Plus Status | per receiver | done (selected receiver) |
+| COMP | Compressor Status, Compressor Level | yes | status done; level later (6, SET) |
+| TBW | SSB TX Bandwidth | yes | done |
+| MIC SET, SET | Mic Gain; menu settings | yes | later (6) |
+| RF POWER | RF Power | yes | done |
+| CW PITCH | CW Pitch (Hz) | yes (settable since addition 14) | done |
+| Meters S | S Meter | per receiver | done |
+| Meters Po, ALC, COMP, SWR | meters | yes | later (5) |
 
 ## FILTER / NOTCH panel (per receiver)
 
-| Control | Rig file command | Core |
-|---|---|---|
-| TWIN-PBT sliders, PBT-CLR | PBT Inner / Outer | single |
-| NOTCH slider | Manual Notch (position) | set only |
-| APF | Audio Peak Filter, APF Type Level | set only |
-| TPF | Twin Peak Filter | set only |
-| DIGI-SEL | DIGI-Sel Status, DIGI-SEL Shift | set only |
-| TONE | Repeater Tone, Tone Frequency | set only |
+| Control | Rig file command | Core | wfba2 |
+|---|---|---|---|
+| FILTER | the mode's filter byte | per receiver | done (FIL1 -> FIL2 -> FIL3) |
+| TWIN-PBT sliders, PBT-CLR | PBT Inner / Outer | per receiver | done |
+| NOTCH slider | Notch Filter (position) | yes (once: not Command29 on the IC-7610) | done (both sliders move it) |
+| NOTCH | Manual Notch | per receiver | done |
+| APF | Audio Peak Filter, APF Type Level | per receiver | done (on / off) |
+| TPF | Twin Peak Filter | per receiver | done |
+| DIGI-SEL | DIGI-Sel Status, DIGI-SEL Shift | per receiver | done (on / off) |
+| TONE | Repeater Tone, Tone Frequency | not decoded | later |
 
 ## Gains (per receiver)
 
-| Control | Rig file command | Core |
-|---|---|---|
-| RF GAIN | RF Gain | single |
-| SQL | Squelch | single |
-| AF | AF Gain | single |
-| MUTE | AF Mute Status | set only |
+| Control | Rig file command | Core | wfba2 |
+|---|---|---|---|
+| RF GAIN | RF Gain | per receiver | done |
+| SQL | Squelch | per receiver | done |
+| AF | AF Gain | per receiver | done |
+| MUTE | AF Mute Status | per receiver | done |
 
 ## VFO / memory
 
-| Control | Rig file command | Core |
-|---|---|---|
-| MAIN / SUB | VFO Main/Sub Band | yes |
-| M=S, CHANGE | VFO Equal MS, VFO Swap M/S | set only (commands without value) |
-| XFC | XFC Status | set only |
-| MW, M-CLR, memory up / down | Memory Write, Memory Clear, Memory to VFO, Memory Mode | set only |
-| MP-W, MP-R (memo pad) | none | missing |
-| Band keys 1.8 ... 50, GENE | rig file bands; Band Stacking Reg | bands yes; stacking set only |
+| Control | Rig file command | Core | wfba2 |
+|---|---|---|---|
+| MAIN / SUB | VFO Main/Sub Band | yes | done |
+| M=S, CHANGE | VFO Equal MS, VFO Swap M/S | commands without value | done |
+| XFC | XFC Status | yes | done (on / off) |
+| RIT dial, CLEAR | RIT Frequency | yes | done (10 Hz a step) |
+| MW, M-CLR, memory up / down | Memory Write, Memory Clear, Memory to VFO, Memory Mode | set only | later (6) |
+| MP-W, MP-R (memo pad) | none | missing | later (6) |
+| Band keys 1.8 ... 50 | rig file bands | yes | done (last frequency per band in wfba2, FT8 first) |
+| GENE | Band Stacking Reg | set only | later |
 
 ## Scope windows (per receiver)
 
-| Control | Rig file command | Core |
-|---|---|---|
-| Spectrum / waterfall data | Scope Wave Data | yes (rows per receiver) |
-| Both scopes at once | Scope Single/Dual, Scope Main/Sub, Scope Data Output | yes (addition 10); wfba2 sends single or dual to match the open windows |
-| SCROLL-C / CENTER / FIX | Scope Mode | yes |
-| Span / edges | Scope Span, Scope Edge, Scope Fixed Edge Freq | yes |
-| HOLD, MAX HOLD CLEAR | Scope Hold | yes |
-| REF level | Scope Ref | yes (settable in 0.5 dB steps, addition 10; read at start-up, addition 11) |
-| VBW | Scope VBW | yes (addition 10; read at start-up, addition 11) |
-| Averaging | none | done in wfba2 (OFF, 2, 3, 4), as MAX HOLD |
-| ON | Scope On/Off | yes (addition 10; switched on first at start-up, addition 12) |
-| Speed | Scope Speed | yes |
+| Control | Rig file command | Core | wfba2 |
+|---|---|---|---|
+| Spectrum / waterfall data | Scope Wave Data | yes (rows per receiver) | done |
+| Both scopes at once | Scope Single/Dual, Scope Main/Sub, Scope Data Output | yes (addition 10) | done (single or dual to match the open windows) |
+| SCROLL-C / CENTER / FIX | Scope Mode | yes | done |
+| Span / edges | Scope Span, Scope Edge, Scope Fixed Edge Freq | yes | done |
+| HOLD, MAX HOLD CLEAR | Scope Hold | yes | done (MAX HOLD in wfba2) |
+| REF level | Scope Ref | yes (additions 10, 11) | done |
+| VBW | Scope VBW | yes (additions 10, 11) | done |
+| Averaging | none | missing | done in wfba2 |
+| ON | Scope On/Off | yes (additions 10, 12) | done |
+| Speed | Scope Speed | yes | done |
+| ATT, SET | as the main window; scope menu | | later |
 
 ## Toolbar dialogs
 
@@ -107,16 +119,19 @@ Core column:
 
 ## Core work (upstream in libx6100_app, with tests)
 
-| # | Work | Needed for phase |
-|---|---|---|
-| C1 | Per-receiver values for Command29 rigs (as `agc_rx`): S meter (polled with the receiver byte for both receivers), ATT, P.AMP, NB, NR, auto / manual notch, PBT inner / outer, filter width, RF gain, SQL, AF, AF mute, antenna, APF, TPF, DIGI-SEL, IP+ where the rig is per receiver | 4 |
-| C2 | Decode into state: Antenna, IP+, DIGI-SEL (+ shift), Manual Notch (+ position), Notch Filter, APF (+ type), Twin Peak, XFC, RIT (freq, on, dTX), SSB TX Bandwidth, Compressor Level, AF Mute, Various Squelch, Memory Mode | 4 |
-| C3 | Dual scope: Scope Single/Dual, Scope Data Output and On decoded and settable; VBW / RBW / centre type per receiver; REF settable. Done: libx6100_app `cde6767` (addition 10), with a test | 3 |
-| C8 | REF and VBW read at start-up (REF showed after some ten seconds, VBW never). Found with fakerig. Done: libx6100_app `5148371` (addition 11), with a test | 3 |
-| C9 | Sets at Immediate ahead of the start-up reads, scope switched on first (controls waited some 2.5 s after connect, scope rows came some four seconds in). Found with fakerig. Done: libx6100_app `7efc20b` (addition 12), with a test | 3 |
-| C4 | Memory Contents parser (rig file MemFormat), read / write channels and groups | 6 |
-| C5 | Rig file entries not in wfview's IC-7610.rig: voice TX, keyer memories; memo pad if the rig has it (scope averaging is done in wfba2) | 6 |
-| C7 | Set / tune the unselected receiver (RX Frequency with the receiver byte). Done: libx6100_app `02037dc` (addition 9), with a test | 2 |
-| C6 | Poll VFO Main/Sub Band (no rig file does; MAIN / SUB pressed on the rig went unnoticed and MAIN / SUB showed swapped). Found with fakerig. Done: libx6100_app `24e0a52` (master), with a test; submodule bumped | 2 |
+| # | Work | Phase | Status |
+|---|---|---|---|
+| C6 | Poll VFO Main/Sub Band (MAIN / SUB pressed on the rig went unnoticed, MAIN / SUB showed swapped). Found with fakerig | 2 | done, `24e0a52` (addition 8) |
+| C7 | Set / tune the unselected receiver (RX Frequency with the receiver byte) | 2 | done, `02037dc` (addition 9) |
+| C3 | Dual scope: Single/Dual, Data Output and On decoded and settable; VBW / RBW / centre type per receiver; REF settable | 3 | done, `cde6767` (addition 10) |
+| C8 | REF and VBW read at start-up (REF showed after some ten seconds, VBW never). Found with fakerig | 3 | done, `5148371` (addition 11) |
+| C9 | Sets ahead of the start-up reads, scope switched on first (controls waited some 2.5 s after connect, the scope came some four seconds in). Found with fakerig | 3 | done, `7efc20b` (addition 12) |
+| C1 | Command29 commands sent with 29 and the receiver (they never were: every SUB read and set went to the selected receiver); each receiver's own values and S meter in `radio_state.rx[]`; read-back right after a set | 4 | done, `56f8820` (addition 13) |
+| C2 | Decoded and settable: Antenna, RX Antenna, IP+, DIGI-SEL (+ shift), Manual Notch, Notch Filter, APF (+ level), Twin Peak, Filter Shape, XFC, RIT (Hz, on, dTX), SSB TX Bandwidth, Compressor Level, AF Mute, Various Squelch; unpolled values read once at start-up | 4 | done, `56f8820` (addition 13) |
+| C10 | CW Pitch (Hz) and Key Speed (WPM) settable (refused before) | 4 | done, `17060ae` (addition 14) |
+| C11 | The unselected receiver's mode through RX Mode on rigs without Unselected Mode (IC-7610, 7760, 785x: SUB's mode could not be set). Found with fakerig | 4 | done, `465e54a` (addition 15) |
+| C4 | Memory Contents parser (rig file MemFormat), read / write channels and groups | 6 | open |
+| C5 | Rig file entries not in wfview's IC-7610.rig: voice TX, keyer memories; memo pad if the rig has it | 6 | open |
 
-All of these keep libx6100_app's `native` and `android-arm64` targets building.
+All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`
+build is not checked here (no NDK in the build environment).

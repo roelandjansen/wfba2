@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #define FAKERIG_STREAMS		3	/* control, CI-V, audio */
 
@@ -110,3 +111,7 @@ void fakerig_set_mode(struct fakerig *f, int receiver, int mode_reg);
 void fakerig_set_transmit(struct fakerig *f, bool on);
 void fakerig_select(struct fakerig *f, int receiver);	/* MAIN / SUB button: not sent, clients poll it */
 void fakerig_get_stats(struct fakerig *f, struct fakerig_stats *out);
+void fakerig_print_values(struct fakerig *f, FILE *out);	/* every stored value: "TYPE [MAIN|SUB]: hex" */
+
+// A stored value of TYPE (rx 0 MAIN, 1 SUB, -1 for the rig): its bytes, false if none
+bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, size_t *len);

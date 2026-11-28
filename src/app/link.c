@@ -49,6 +49,11 @@ struct link {
 	bool scope_main;
 	bool scope_sub;
 	bool scope_dirty;
+
+	//
+	// BAND keys: the last frequency of each receiver on each rig file band
+	//
+	uint64_t band_hz[2][RIG_MAX_BANDS];
 };
 
 static struct link G_LINK = { .step_hz = 100 };
@@ -386,4 +391,131 @@ void link_scope_windows(bool main_open, bool sub_open)
 	G_LINK.scope_main = main_open;
 	G_LINK.scope_sub = sub_open;
 	G_LINK.scope_dirty = true;
+}
+
+//
+// Controls
+//
+
+static const struct rig_def *rig_def_now(void)
+{
+	return G_LINK.s != NULL ? session_rig_def(G_LINK.s) : NULL;
+}
+
+static uint8_t ctl_rx(enum ctl_id id, int main_sub)
+{
+	return ctl_per_receiver(id) ? (uint8_t)main_sub : 0;
+}
+
+int link_control_press(enum ctl_id id, int main_sub)
+{
+	int v;
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	if (!ctl_next(&G_LINK.last_radio_state, rig_def_now(), id, main_sub, &v))
+		return -1;
+	log_msg("%s: %s%s -> %d", G_LINK.label, ctl_type(id), ctl_per_receiver(id) ? (main_sub == 0 ? " MAIN" : " SUB") : "",
+		v);
+	return session_set_value(G_LINK.s, ctl_type(id), ctl_rx(id, main_sub), v);
+}
+
+int link_control_set(enum ctl_id id, int main_sub, int value)
+{
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	return session_set_value(G_LINK.s, ctl_type(id), ctl_rx(id, main_sub), value);
+}
+
+int link_command(const char *type)
+{
+	if (G_LINK.s == NULL)
+		return -1;
+	return session_send_cmd(G_LINK.s, type);
+}
+
+// The core's rx[] slot of MAIN / SUB (selected 0, unselected 1) and its mode
+static const struct radio_rx *rx_of(int main_sub, uint8_t *slot)
+{
+	const int i = link_rx_index(&G_LINK.last_radio_state, main_sub);
+
+	*slot = (uint8_t)i;
+	return &G_LINK.last_radio_state.rx[i];
+}
+
+int link_mode_key(int main_sub, const char *key)
+{
+	const struct radio_rx *rx;
+	const char *name;
+	uint8_t slot;
+	int num;
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	rx = rx_of(main_sub, &slot);
+	name = ctl_mode_key(key, rx->mode[0].valid ? rx->mode[0].name : NULL, rx->freq_valid[0] ? rx->freq_hz[0] : 0);
+	num = ctl_mode_num(rig_def_now(), name);
+	if (num < 0)
+		return -1;
+	return session_set_mode(G_LINK.s, slot, num, 0, rx->mode[0].valid && rx->mode[0].filter >= 1 ? rx->mode[0].filter : 1);
+}
+
+int link_filter_next(int main_sub)
+{
+	const struct radio_rx *rx;
+	uint8_t slot;
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	rx = rx_of(main_sub, &slot);
+	if (!rx->mode[0].valid)
+		return -1;
+	return session_set_mode(G_LINK.s, slot, rx->mode[0].num, rx->mode[0].data, ctl_next_filter(rx->mode[0].filter));
+}
+
+// The rig file band a frequency is in, -1 none
+static int band_of(const struct rig_def *def, uint64_t hz)
+{
+	for (size_t i = 0; def != NULL && i < def->n_bands && i < RIG_MAX_BANDS; i++) {
+		if (hz >= def->bands[i].start && hz <= def->bands[i].end)
+			return (int)i;
+	}
+	return -1;
+}
+
+int link_band_key(int main_sub, const char *key)
+{
+	const struct rig_def *def = rig_def_now();
+	const uint64_t start = ctl_band_default(key);
+	const struct radio_rx *rx;
+	uint8_t slot;
+	int from;
+	int to;
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1 || start == 0)
+		return -1;
+	rx = rx_of(main_sub, &slot);
+
+	//
+	// Keep where this receiver was on its band, go where it last was on the new one
+	//
+	from = rx->freq_valid[0] ? band_of(def, rx->freq_hz[0]) : -1;
+	if (from >= 0)
+		G_LINK.band_hz[main_sub][from] = rx->freq_hz[0];
+	to = band_of(def, start);
+	if (to >= 0 && G_LINK.band_hz[main_sub][to] != 0 && to != from)
+		return link_set_freq(main_sub, G_LINK.band_hz[main_sub][to]);
+	return link_set_freq(main_sub, start);
+}
+
+int link_rit_tune(int steps)
+{
+	const struct radio_value *v = &G_LINK.last_radio_state.rit_hz;
+	int hz = (v->valid ? v->value : 0) + steps * 10;
+
+	if (hz > 9990)
+		hz = 9990;
+	if (hz < -9990)
+		hz = -9990;
+	return link_control_set(CTL_RIT_HZ, 0, hz);
 }
