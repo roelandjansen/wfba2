@@ -6,6 +6,8 @@
 //	wfba2 --scope main|sub|both  open the scope window(s) at start
 //	wfba2 --connect [NAME]   connect at start: to the saved connection NAME, else the
 //	                         values in use
+//	wfba2 --trace            every CI-V frame sent ("civ >") and received ("civ <") in
+//	                         hex on stderr
 //	wfba2 --shot FILE.ppm    render the main window once and exit (no display needed
 //	                         with SDL_VIDEODRIVER=dummy); --dialog adds Connect Set
 //
@@ -487,6 +489,8 @@ int main(int argc, char *argv[])
 				fprintf(stderr, "error: --scope main|sub|both\n");
 				return EXIT_FAILURE;
 			}
+		} else if (strcmp(argv[i], "--trace") == 0) {
+			link_set_trace(true);
 		} else if (strcmp(argv[i], "--dialog") == 0) {
 			shot_dialog = true;
 		} else if (strcmp(argv[i], "--connect") == 0) {
@@ -494,7 +498,7 @@ int main(int argc, char *argv[])
 			if (i + 1 < argc && argv[i + 1][0] != '-')
 				connect_name = argv[++i];
 		} else {
-			fprintf(stderr, "usage: %s [--connect [NAME]] [--scope main|sub|both] [--shot FILE.ppm [--dialog]]\n", argv[0]);
+			fprintf(stderr, "usage: %s [--connect [NAME]] [--scope main|sub|both] [--trace] [--shot FILE.ppm [--dialog]]\n", argv[0]);
 			return EXIT_FAILURE;
 		}
 	}

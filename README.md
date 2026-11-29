@@ -49,7 +49,11 @@ build/release/wfba2
 build/release/wfba2 --connect
 build/release/wfba2 --connect 'IC-7610 shack'
 build/release/wfba2 --connect --scope both
+build/release/wfba2 --connect --trace 2> civ.log
 ```
+
+`--trace` writes every CI-V frame sent (`civ >`) and received (`civ <`) in hex to stderr,
+to see what a rig answers.
 
 - **Connect Set** (toolbar): saved connections, up to 16, as the libx6100_app connect
   page. Pick one to fill the form; Save keeps the form under its name; Delete removes

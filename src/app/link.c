@@ -44,6 +44,7 @@ struct link {
 	int local_af[2];
 	bool local_mute[2];
 	bool band_exchange;
+	bool trace;		/* --trace: every CI-V frame on stderr (core addition 31) */
 	bool audio;
 	bool capture;		/* TX audio from the capture device */
 	int tx_level;		/* LAN TX level, % */
@@ -268,6 +269,13 @@ bool link_band_exchange(void)
 {
 	return G_LINK.band_exchange;
 }
+
+void link_set_trace(bool on)
+{
+	G_LINK.trace = on;
+	if (G_LINK.s != NULL)
+		session_set_trace(G_LINK.s, on);
+}
 //
 // Lifecycle
 //
@@ -336,6 +344,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	local_apply(0);
 	local_apply(1);
 	session_set_band_exchange(G_LINK.s, G_LINK.band_exchange);
+	session_set_trace(G_LINK.s, G_LINK.trace);
 	if (dev_rate != 0) {
 		audio_sdl_attach(G_LINK.s);
 		G_LINK.audio = true;
