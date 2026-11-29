@@ -9,11 +9,54 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-Status: phases 1 to 12 of `docs/PLAN.md`: the main window with its receiver controls and TX,
-the Connect Set dialog, RX (audio, S meters, tuning), both scope windows with their SET
-dialog, the menus, and the Memory, Voice, CW Keyer and Set Mode panels, a CW decoder window. A few keys stay
-disabled, the rig has no command for them (memo pad, VSC, GROUP). Checked against
-fakerig, and on a real IC-7851. See `docs/GAPS.md` for what the core still needs.
+![wfba2 on an IC-7760: the main window with the arc meters, both scope windows and the CW decoder](docs/wfba2-ic7760.webp)
+
+*wfba2 on an IC-7760: MAIN in CW with the arc meters, the MAIN scope (FIX) and the SUB
+scope (SCROLL-F), and the CW decoder reading MAIN.*
+
+## Status
+
+All of `docs/PLAN.md`: the main window with its receiver controls and TX, the Connect
+Set dialog, RX audio, S meters and tuning, both scope windows with their SET dialog, the
+menus, the Memory, Voice, CW Keyer and Set Mode panels, and since then a CW decoder
+window, the arc meters, resizable windows, the one-receiver layout, a clock and the
+network figures in the status bar. A few keys stay disabled because the rig has no
+command for them (memo pad, VSC, GROUP).
+
+Every feature is checked against fakerig (`make test`, and by hand). On real radios:
+
+| Rig | Receivers | On the radio |
+|---|---|---|
+| IC-7851 | MAIN + SUB (Command29) | tested: MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes |
+| IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch and the CW decoder (the picture above) |
+| IC-9700 | two bands, no Command29 | MAIN, 23 cm, DUP- / DUP+; the SUB band read with Freq Get is new and still to be confirmed |
+| IC-705 | one | the one-receiver layout, checked against fakerig only so far |
+| X6100 (x6100_trx / wfserver) | one | main functions; the 100 kHz spans and 5 W on its battery need x6100_trx rebuilt and are still to be tried |
+
+See `docs/GAPS.md` for every control against the core, and the core work done for it
+(libx6100_app additions 6 to 37).
+
+## Rigs
+
+- **RX audio**: pick a **2ch** RX codec in Connect Set (PCM16 2ch or Opus 2ch) on a rig
+  with two receivers: MAIN comes on the left, SUB on the right, each with its own AF,
+  MUTE, CW decoder and level. On a 1ch codec the rig mixes both into one channel; wfba2
+  says so in the status bar when it connects.
+- **Two receivers with Command29** (IC-7610, IC-785x, IC-7760): every receiver value is
+  read and set per receiver. MAIN stays on the left and SUB on the right whichever is
+  selected; MAIN / SUB only move the highlight, as on the rig. Both S meters are polled
+  (the IC-785x rig file polls MAIN's only).
+- **IC-9700** (two bands, no Command29): the rig answers frequency and mode commands
+  (25 / 26) for the MAIN band only. While SUB is selected its frequency and mode are read
+  straight; while MAIN is selected, every few seconds and never in TX, SUB is selected a
+  moment, read and MAIN selected again (the rig's display shows it; **Option > SUB band
+  read** turns it off). If the rig does not change bands the read is given up for the
+  connection and SUB shows dashes rather than a wrong frequency. SUB is tuned from wfba2
+  while it is selected. DUP- / DUP+ show as such, not as SPLIT.
+- **One receiver** (IC-705, X6100): the one-receiver layout (below).
+- **X6100** through x6100_trx (libx6100): scope spans +-50 / 25 / 12.5 / 6.25 / 3 /
+  1.5 kHz (the 100 kHz IQ, as the stock FFT SPAN), and on its battery 5 W at most, shown
+  as such (PWR and the meter scale follow the supply voltage).
 
 ## Building
 
@@ -72,7 +115,8 @@ to see what a rig answers.
   The FILTER panel (FILTER, TWIN-PBT, PBT-CLR, NOTCH, APF, TPF, DIGI-SEL) and the gain
   panels (RF GAIN, SQL, AF, MUTE) have a MAIN and a SUB side. **MAIN** / **SUB** select
   the receiver, **M=S** and **CHANGE** copy and swap, **RIT** / **dTX** / **CLEAR** and
-  the RIT dial (10 Hz a step) set the RIT. The MODE keys switch the selected receiver
+  the RIT dial (10 Hz a step, only while RIT or dTX is on, as the rig's knob) set the RIT;
+  the offset shows above RIT / dTX on the LCD (+0.03). The MODE keys switch the selected receiver
   (SSB toggles LSB / USB, CW, RTTY and PSK their reverse), the BAND keys take it to its
   last frequency on that band (the FT8 frequency the first time). A LED is lit, a tag
   bright, while the rig reports the function on; values changed on the rig itself show
@@ -146,15 +190,16 @@ to see what a rig answers.
   from the SDL devices there are, applied at the next connect, a device that is gone
   falls back to the default; MIC SET; **Arc meter**: the multi-scale arc meter of
   libx6100_app per receiver in place of the bars (the GROUP row gives way to them), kept
-  between runs; **SUB band read
-  (IC-9700)**, on by default: the 9700 answers for its selected band only, so every few
-  seconds, never in TX, the other band is selected a moment, read and selected back
-  (the rig's display shows it; turn it off here if that disturbs), Help (About: the
+  between runs; **SUB band read (IC-9700)**, on by default: while MAIN is selected the
+  SUB band is selected a moment every few seconds, read and MAIN selected again (see
+  Rigs; turn it off here if the rig's display switching disturbs), Help (About: the
   wfba2 and libx6100_app commits).
+- **Window icon**: an S meter over a strip of waterfall (libx6100_app's app icon), drawn in
+  code, for the main, scope and CW decoder windows.
 
 Settings: `~/.config/wfba2/connections.conf` (mode 0600, it holds passwords) and
 `wfba2.conf` (keyer memories, window positions, scope look, audio devices, AF / MUTE,
-meter type) there, or
+meter type, the CW decoder window) there, or
 `$WFBA2_CONFIG_DIR`. Rig files: `$WFBA2_RIG_DIR`, else `../share/wfba2/rigs` next to the
 program, else the submodule's `rigs/` in the source tree.
 
@@ -166,7 +211,8 @@ program, else the submodule's `rigs/` in the source tree.
 RS-BA1 / wfview UDP protocol and answers every CI-V command of a wfview rig file;
 frequency, mode, both receivers, the VFO buttons, meters, transmit and both scopes are
 modelled, with a few memory channels and the CW and voice memories it would key or
-play, and it sends RX audio (noise, CW on MAIN, a tone on SUB).
+play, and it sends RX audio (noise, CW "CQ" on MAIN at its CW pitch, a tone on SUB).
+As an IC-9700 it answers 25 / 26 for the MAIN band, as the real rig.
 
 ```
 build/release/fakerig --rig IC-785x
@@ -175,7 +221,8 @@ build/release/fakerig --rig IC-7760 --user me --pass secret --port 50001
 
 Then connect wfba2 to `127.0.0.1`, control port `50001` (any login unless `--user` /
 `--pass` are given). On fakerig's console, as if turned on the radio:
-`freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `status`,
+`freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `gap PERCENT`
+(the last PERCENT % of each scope row empty, as a span wider than the data), `status`,
 `values`, `quit` (`status` includes the scope state: on, single or dual, REF, HOLD,
 mode; `values` lists every value set or stored, per receiver).
 The scope honours REF (the trace moves) and HOLD (the trace stands). `--trace` prints

@@ -3,7 +3,8 @@
 Every control in the RS-BA1 v2 screenshot (IC-7610), mapped to the IC-7610 rig file
 command in `libx6100_app` and to what the core does with it today.
 
-Checked against libx6100_app `8ae31f8` (2026-11-28, additions 13 to 21).
+Checked against libx6100_app `8ae31f8` (2026-11-28, additions 13 to 21); the core work
+since then (additions 22 to 37, up to `a1a7c13`, 2026-11-29) is in the table at the end.
 
 Core column:
 
@@ -170,6 +171,16 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C21 | The values no rig file polls read again on idle ticks (a notch switched on the rig never showed) | 10 | done, `eb1e54c` (addition 25) |
 | C22 | A level per receiver in the RX audio (AF / MUTE are wfba2's own) | 10 | done, `0abe5ab` (addition 26) |
 | C23 | IC-9700: the other band read by a band exchange (no Command29: only the selected band answers) | 11 | done, `d52d0e5` (addition 27) |
+| C24 | No link lost for RX audio that never came (wfserver on an X6100 without audio) | 12 | done, `00c5b88` (addition 28) |
+| C25 | Tone Squelch Type and DTCS code / polarity (IC-705, IC-9700: TON/DSQ) | 12 | done, `44509ba` (addition 29) |
+| C26 | Vd read; a 10 W portable on its battery (under 10 V) shown at 5 W | 13 | done, `fcc9ea1` (addition 30) |
+| C27 | A CI-V trace (`--trace`) | 13 | done, `650c019` (addition 31) |
+| C28 | The band exchange checks that the rig changed bands, and gives up if it did not (an IC-9700 trace) | 13 | done, `9c70bf7` (addition 32) |
+| C29 | The S meter of both receivers on a Command29 rig (the IC-785x file polls MAIN's only; a 7851 trace) | 13 | done, `44b05e0` (addition 33) |
+| C30 | Command29 rigs: 25 / 26 with 00 / 01 are MAIN / SUB, not selected / other (`rx_absolute`; MAIN and SUB showed swapped on a 7851 with SUB selected) | 13 | done, `5b86b96` (addition 34) |
+| C31 | IC-9700: 25 / 26 are the MAIN band's whichever band is selected; SUB read with Freq Get / Mode Get (03 / 04), straight while SUB is selected; set with Freq Set while selected (a 9700 trace) | 13 | done, `8a2dda8` (addition 35) |
+| C32 | RX audio tap per receiver (before AF and MUTE) and the CW decoder of x6100_trx (`cw_decode`) | 14 | done, `0e2750e` (addition 36) |
+| C33 | Ping round trip and packet loss in `session_info` (wfview's rtt / loss) | 14 | done, `a1a7c13` (addition 37) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`
