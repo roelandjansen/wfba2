@@ -45,6 +45,8 @@ struct link {
 	bool local_mute[2];
 	bool band_exchange;
 	bool trace;		/* --trace: every CI-V frame on stderr (core addition 31) */
+	uint8_t rx_codec;	/* the connection's RX codec: one channel mixes MAIN and SUB */
+	bool mono_noted;	/* said once per connection that SUB has no channel of its own */
 	bool audio;
 	bool capture;		/* TX audio from the capture device */
 	int tx_level;		/* LAN TX level, % */
@@ -89,6 +91,12 @@ static struct link G_LINK = { .step_hz = 100, .local_af = { 255, 255 }, .band_ex
 //
 // Mapping
 //
+
+// The Icom RX codecs with two channels (MAIN left, SUB right): uLaw, PCM8, PCM16, Opus 2ch
+static bool codec_two_channels(uint8_t codec)
+{
+	return codec == 0x08 || codec == 0x10 || codec == 0x20 || codec == 0x41;
+}
 
 void link_profile(const struct conn *c, const char *rig_dir, uint32_t dev_rate, uint32_t cap_rate,
 		struct profile *out)
@@ -328,6 +336,8 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 		log_msg("TX audio from %s", device_text(true));
 
 	link_profile(c, rig_dir, dev_rate, cap_rate, &p);
+	G_LINK.rx_codec = p.rx_codec;
+	G_LINK.mono_noted = false;
 	log_msg("connect %s (%s:%u as %s, rig files %s, RX audio %s, TX audio %s)", G_LINK.label, p.host,
 		(unsigned int)p.port_control, p.username, p.rig_dir, dev_rate != 0 ? "on" : "off",
 		cap_rate != 0 ? "on" : "off");
@@ -439,6 +449,15 @@ bool link_poll(struct link_view *out)
 	if (out->connected) {
 		session_get_state(G_LINK.s, &out->radio);
 		G_LINK.last_radio_state = out->radio;
+		// A two-receiver rig on a one-channel RX codec: the rig mixes MAIN and SUB into
+		// it, so SUB's AF and MUTE do nothing and MAIN's act on both (IC-7760,
+		// 2026-11-29). Said once; a 2ch codec in Connect Set gives SUB the right channel
+		if (!G_LINK.mono_noted && out->radio.rig_valid && out->radio.receivers > 1 &&
+				!codec_two_channels(G_LINK.rx_codec)) {
+			log_msg("%s: RX audio is one channel, MAIN and SUB mixed: SUB's AF and MUTE need a 2ch codec (Connect Set)",
+				G_LINK.label);
+			G_LINK.mono_noted = true;
+		}
 		if (G_LINK.scope_dirty && out->radio.rig_valid) {
 			scope_apply();
 			G_LINK.scope_dirty = false;
