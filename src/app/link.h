@@ -99,6 +99,11 @@ bool link_band_exchange(void);
 
 // --trace: every CI-V frame sent and received, in hex on stderr
 void link_set_trace(bool on);
+
+// Toolbar Remote: the rig on / off (CI-V 18, core addition 38: the rig layer starts afresh
+// after off). link_has_power: the rig file has Power Control (not the X6100)
+int link_power(bool on);
+bool link_has_power(void);
 void link_close(void);		/* returns at once; the disconnect finishes in the background */
 void link_wait(void);		/* until a background disconnect has finished */
 bool link_poll(struct link_view *out);	/* true when the connection state changed */

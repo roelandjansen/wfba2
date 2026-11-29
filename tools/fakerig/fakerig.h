@@ -51,6 +51,7 @@ struct fakerig_stats {
 	// Connection
 	//
 	bool client;		/* a client is logged in */
+	bool standby;		/* switched off by CI-V (18 00), until 18 01 */
 	bool civ_open;
 	bool audio_open;
 	uint8_t rx_codec;

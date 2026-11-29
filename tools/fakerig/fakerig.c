@@ -572,6 +572,8 @@ static void civ_transceive_freq(struct fakerig *f)
 	const uint8_t cmd = 0x00;
 	uint8_t d[5];
 
+	if (f->stats.standby)
+		return;
 	freq_bcd(f->rx[f->selected].freq, d);
 	civ_reply(f, 0x00, -1, &cmd, 1, d, 5);
 }
@@ -581,6 +583,8 @@ static void civ_transceive_mode(struct fakerig *f)
 	const uint8_t cmd = 0x01;
 	const uint8_t d[2] = { bcd1(f->rx[f->selected].mode), f->rx[f->selected].filter };
 
+	if (f->stats.standby)
+		return;
 	civ_reply(f, 0x00, -1, &cmd, 1, d, 2);
 }
 
@@ -638,6 +642,22 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 			pos += (size_t)snprintf(hex + pos, sizeof(hex) - pos, "%02x ", p[i]);
 		fprintf(stderr, "fakerig: civ in %s\n", hex);
 	}
+
+	// Power (18 00 / 18 01, Power Control): off acked, then silent as a rig in standby
+	// (no CI-V answer, no audio, no scope) until switched on again
+	if (p[0] == 0x18 && len >= 2 && (p[1] == 0x00 || p[1] == 0x01)) {
+		const bool off = p[1] == 0x00;
+
+		if (f->stats.standby && off)
+			return;
+		civ_ack(f, from, true);
+		if (f->stats.standby != off)
+			say(f, "power %s", off ? "off (standby)" : "on");
+		f->stats.standby = off;
+		return;
+	}
+	if (f->stats.standby)
+		return;
 
 	if (f->def.has_command29 && len >= 2 && p[0] == 0x29) {
 		prefix = p[1] <= 1 ? p[1] : 0;
@@ -1094,6 +1114,9 @@ static void handle_civ_data(struct fakerig *f, const uint8_t *b, size_t len)
 
 		if (b[i] != 0xfd)
 			continue;
+		// A run of FE before the frame (power on: up to 150) is the preamble
+		while (i - start >= 3 && b[start] == 0xfe && b[start + 1] == 0xfe && b[start + 2] == 0xfe)
+			start++;
 		n = i + 1 - start;
 		if (n >= 5 && b[start] == 0xfe && b[start + 1] == 0xfe &&
 				(b[start + 2] == (uint8_t)f->def.civ_address || b[start + 2] == 0x00))
@@ -1421,7 +1444,7 @@ static void run_scope(struct fakerig *f, int64_t t)
 		uint8_t speed[C_VALUE_MAX];
 		int64_t period;
 
-		if (!f->scope_dual && rx != f->scope_rx)
+		if (f->stats.standby || (!f->scope_dual && rx != f->scope_rx))	/* standby: no scope */
 			continue;
 		scope_setting(f, "Scope Speed", rx, speed);
 		period = speed[0] == 0 ? 50 : (speed[0] == 1 ? 100 : 200);
@@ -1569,7 +1592,7 @@ static void send_audio_block(struct fakerig *f)
 
 static void run_audio(struct fakerig *f, int64_t t)
 {
-	if (!f->client || !f->audio_ok || !f->st[ST_AUDIO].have_peer)
+	if (!f->client || !f->audio_ok || !f->st[ST_AUDIO].have_peer || f->stats.standby)	/* standby: no audio */
 		return;
 	if (f->t_audio == 0)
 		f->t_audio = t;

@@ -99,6 +99,10 @@ struct ui_main {
 	//
 	lv_obj_t *tool_connect_tile;
 	lv_obj_t *tool_cw;		/* the toolbar CW tile: its drop-down opens under it */
+	lv_obj_t *tool_remote;		/* the toolbar Remote tile: the rig on / off */
+	lv_obj_t *tool_remote_text;
+	bool rig_on;			/* connected and the rig answering (its rig file in) */
+	uint32_t remote_confirm;	/* lv tick of the first click to switch off, 0 none */
 	lv_obj_t *tool_scope_tile[2];
 	bool scope_open[2];		/* the scope windows, for View */
 
@@ -932,6 +936,37 @@ static lv_obj_t *tool(lv_obj_t *bar, int32_t x, const char *symbol, const char *
 	return tile;
 }
 
+//
+// Toolbar Remote (RS-BA1's): the rig on / off. On: one click. Off: a second click within
+// C_REMOTE_CONFIRM_MS (the caption asks "Off?"), so a stray click does not switch a rig
+// off. A rig without Power Control in its file (the X6100: it is the computer that runs
+// the server, nothing could switch it on again) is not switched
+//
+
+#define C_REMOTE_CONFIRM_MS	3000u
+
+static void on_remote(lv_event_t *e)
+{
+	(void)e;
+	if (!G_UI.connected)
+		return;
+	if (!G_UI.rig_on) {
+		G_UI.remote_confirm = 0;
+		link_power(true);
+		return;
+	}
+	if (!link_has_power()) {
+		log_msg("this rig is not switched on or off remotely");
+		return;
+	}
+	if (G_UI.remote_confirm != 0 && lv_tick_elaps(G_UI.remote_confirm) < C_REMOTE_CONFIRM_MS) {
+		G_UI.remote_confirm = 0;
+		link_power(false);
+		return;
+	}
+	G_UI.remote_confirm = lv_tick_get() | 1u;	/* never 0 */
+}
+
 static void build_toolbar(lv_obj_t *scr)
 {
 	lv_obj_t *bar = ui_box(scr, 0, C_TOOLBAR_Y, UI_MAIN_W, C_TOOLBAR_H, UI_C_TOOLBAR_BG);
@@ -942,7 +977,7 @@ static void build_toolbar(lv_obj_t *scr)
 	lv_obj_set_style_bg_grad_dir(bar, LV_GRAD_DIR_VER, 0);
 
 	G_UI.tool_connect_tile = tool(bar, 10, LV_SYMBOL_POWER, "Connect", on_connect, &G_UI.tool_connect_text);
-	tool(bar, 88, LV_SYMBOL_WIFI, "Remote", NULL, NULL);
+	G_UI.tool_remote = tool(bar, 88, LV_SYMBOL_WIFI, "Remote", on_remote, &G_UI.tool_remote_text);
 	tool(bar, 166, LV_SYMBOL_LIST, "Memory", on_memory, NULL);
 	tool(bar, 244, LV_SYMBOL_AUDIO, "Voice", on_voice, NULL);
 	G_UI.tool_cw = tool(bar, 322, LV_SYMBOL_KEYBOARD, "CW", on_keyer, NULL);
@@ -1520,6 +1555,10 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	G_UI.ev = keep.ev;
 	G_UI.tool_connect_tile = keep.tool_connect_tile;
 	G_UI.tool_cw = keep.tool_cw;
+	G_UI.tool_remote = keep.tool_remote;
+	G_UI.tool_remote_text = keep.tool_remote_text;
+	G_UI.rig_on = keep.rig_on;
+	G_UI.remote_confirm = keep.remote_confirm;
 	G_UI.tool_connect_text = keep.tool_connect_text;
 	memcpy(G_UI.tool_scope_tile, keep.tool_scope_tile, sizeof(G_UI.tool_scope_tile));
 	memcpy(G_UI.tool_scope_cap, keep.tool_scope_cap, sizeof(G_UI.tool_scope_cap));
@@ -1917,6 +1956,24 @@ void ui_main_update(const struct link_view *v)
 		lv_color_hex(connected ? UI_C_TOOL_ACTIVE : (open ? 0xffb020 : UI_C_TOOL_TEXT)), 0);
 	lv_obj_set_style_bg_color(G_UI.tool_connect_tile, lv_color_hex(connected ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
 	lv_obj_set_style_bg_grad_color(G_UI.tool_connect_tile, lv_color_hex(connected ? 0x0c3a78 : UI_C_TOOL_TILE2), 0);
+
+	//
+	// Toolbar Remote: a blue tile while the rig is on; "Off?" while a switch-off waits for
+	// its second click; dim when not connected or the rig cannot be switched
+	//
+	{
+		G_UI.rig_on = connected && st->rig_valid;
+		const bool confirm = G_UI.remote_confirm != 0 && lv_tick_elaps(G_UI.remote_confirm) < C_REMOTE_CONFIRM_MS;
+		const bool usable = connected && (!G_UI.rig_on || link_has_power());
+
+		if (!confirm)
+			G_UI.remote_confirm = 0;
+		set_label(G_UI.tool_remote_text, confirm ? "Off?" : "Remote");
+		lv_obj_set_style_text_color(G_UI.tool_remote_text, lv_color_hex(confirm ? 0xffb020 :
+			!usable ? UI_C_LCD_DIM : G_UI.rig_on ? UI_C_TOOL_ACTIVE : UI_C_TOOL_TEXT), 0);
+		lv_obj_set_style_bg_color(G_UI.tool_remote, lv_color_hex(G_UI.rig_on && usable ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
+		lv_obj_set_style_bg_grad_color(G_UI.tool_remote, lv_color_hex(G_UI.rig_on && usable ? 0x0c3a78 : UI_C_TOOL_TILE2), 0);
+	}
 
 	//
 	// LCD

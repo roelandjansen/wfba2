@@ -1003,3 +1003,23 @@ uint32_t link_fixed_edge_seq(void)
 {
 	return G_LINK.s != NULL ? session_fixed_edge_seq(G_LINK.s) : 0;
 }
+
+//
+// Toolbar Remote: the rig on / off
+//
+
+int link_power(bool on)
+{
+	if (G_LINK.s == NULL)
+		return -1;
+	log_msg("%s: switching the rig %s", G_LINK.label, on ? "on" : "off");
+	return session_power(G_LINK.s, on ? 1 : 0);
+}
+
+bool link_has_power(void)
+{
+	const struct rig_def *def = G_LINK.s != NULL ? session_rig_def(G_LINK.s) : NULL;
+	const struct rig_cmd *c = def != NULL ? rigfile_cmd(def, "Power Control") : NULL;
+
+	return c != NULL && c->set;
+}
