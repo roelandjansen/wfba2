@@ -118,6 +118,7 @@ struct ui_main {
 	bool single;
 	int layout_model;		/* the rig the body was built for, -1 none */
 	lv_obj_t *dup_tag;		/* DUP- / DUP+ (one receiver) */
+	lv_obj_t *tone_tag;		/* TONE / TSQL / DTCS on the LCD (one receiver) */
 	lv_obj_t *btn_split;		/* one receiver: SPLIT and DUP from Split/Duplex */
 	lv_obj_t *btn_dup;
 	int split_v;			/* Split/Duplex as last read (ui_main_update) */
@@ -373,6 +374,9 @@ static void update_binds(const struct radio_state *st)
 		const struct bind *b = &G_UI.binds[i];
 		int v = 0;
 		const bool have = G_UI.connected && ctl_get(st, b->id, bind_receiver(b), &v);
+
+		// A command the rig's file lacks (DIGI-SEL on the IC-705): dim, as RS-BA1
+		lv_obj_set_state(b->obj, LV_STATE_DISABLED, G_UI.connected && !link_has(b->id));
 
 		if (b->slider) {
 			// Not while the slider is held: the rig's echo would pull it back
@@ -1091,9 +1095,11 @@ static void build_lcd(lv_obj_t *body)
 	build_rx(sub_parent(lcd), &G_UI.rx[1], C_SUB_X, false);
 
 	G_UI.dualw_tag = ui_tag(sub_parent(lcd), 290, 176, 86, "DUAL-W", UI_TAG_DIM);
-	G_UI.split_tag = ui_tag(lcd, G_UI.single ? 560 : 290, G_UI.single ? 128 : 224, 86, "SPLIT", UI_TAG_DIM);
+	G_UI.split_tag = ui_tag(lcd, G_UI.single ? 562 : 290, G_UI.single ? 128 : 224, 86, "SPLIT", UI_TAG_DIM);
 	if (G_UI.single)
-		G_UI.dup_tag = ui_tag(lcd, 460, 128, 86, "DUP", UI_TAG_DIM);
+		G_UI.dup_tag = ui_tag(lcd, 478, 128, 76, "DUP", UI_TAG_DIM);
+	if (G_UI.single)
+		G_UI.tone_tag = ui_tag(lcd, 400, 128, 70, "TONE", UI_TAG_DIM);
 	G_UI.tbw_tag = ui_tag(lcd, 370, 340, 0, "TBW", UI_TAG_DIM);
 	G_UI.bkin_tag = ui_tag(lcd, 476, 340, 0, "BKIN", UI_TAG_DIM);
 	build_meters(lcd);
@@ -1139,21 +1145,31 @@ static void build_filter(lv_obj_t *body)
 	lv_obj_t *p = ui_panel(body, 854, 10, 238, 410, "FILTER");
 
 	for (int side = 0; side < 2; side++) {
-		// One receiver: a single column in the middle, the SUB one in the sink
+		// One receiver: a single column in the middle with NOTCH 1 / NOTCH 2 (RS-BA1 for
+		// the IC-705: the second notch dim, no rig here has one), the SUB one in the sink
+		const bool one = G_UI.single && side == 0;
 		lv_obj_t *q = side == 1 ? sub_parent(p) : p;
 		const int32_t x = G_UI.single ? 82 : (side == 0 ? 20 : 144);
 		const enum bind_rx rx = side == 0 ? B_MAIN : B_SUB;
+		const int32_t y_apf = one ? 300 : 273;
 
 		ui_button_on_click(ui_button(q, x, 30, 74, 20, "FILTER", false), on_filter, (void *)(intptr_t)side);
 		bind(ui_slider(q, x + 4, 76, 66, 128), CTL_PBT_INNER, rx);
 		bind(ui_slider(q, x + 4, 103, 66, 128), CTL_PBT_OUTER, rx);
 		G_UI.btn_pbt_clr[side] = ui_button(q, x, 122, 74, 20, "PBT-CLR", true);
 		ui_button_on_click(G_UI.btn_pbt_clr[side], on_pbt_clr, (void *)(intptr_t)side);
-		bind(ui_slider(q, x + 4, 196, 66, 128), CTL_NOTCH_POS, B_RIG);
-		bind(ui_button(q, x, 214, 74, 20, "NOTCH", true), CTL_NOTCH, rx);
-		G_UI.btn_apf[side] = bind(ui_button(q, x, 273, 74, 20, "APF", true), CTL_APF, rx);
-		G_UI.btn_tpf[side] = bind(ui_button(q, x, 304, 74, 20, "TPF", true), CTL_TPF, rx);
-		bind(ui_button(q, x, 336, 74, 20, "DIGI-SEL", true), CTL_DIGISEL, rx);
+		if (one) {
+			bind(ui_slider(q, x + 4, 180, 66, 128), CTL_NOTCH_POS, B_RIG);
+			later(ui_slider(q, x + 4, 214, 66, 128));
+			bind(ui_button(q, x, 236, 74, 20, "NOTCH1", true), CTL_NOTCH, rx);
+			later(ui_button(q, x, 264, 74, 20, "NOTCH2", true));
+		} else {
+			bind(ui_slider(q, x + 4, 196, 66, 128), CTL_NOTCH_POS, B_RIG);
+			bind(ui_button(q, x, 214, 74, 20, "NOTCH", true), CTL_NOTCH, rx);
+		}
+		G_UI.btn_apf[side] = bind(ui_button(q, x, y_apf, 74, 20, "APF", true), CTL_APF, rx);
+		G_UI.btn_tpf[side] = bind(ui_button(q, x, y_apf + 31, 74, 20, "TPF", true), CTL_TPF, rx);
+		bind(ui_button(q, x, y_apf + 63, 74, 20, "DIGI-SEL", true), CTL_DIGISEL, rx);
 		if (G_UI.single)
 			continue;	/* TONE / VSC: the SIGNALING panel */
 		if (side == 0) {
@@ -1165,7 +1181,8 @@ static void build_filter(lv_obj_t *body)
 	}
 	if (G_UI.single) {
 		ui_text(p, 92, 54, "TWIN-PBT", UI_F_SMALL, UI_C_PANEL_TITLE);
-		ui_text(p, 100, 172, "NOTCH", UI_F_SMALL, UI_C_PANEL_TITLE);
+		ui_text(p, 98, 162, "NOTCH 1", UI_F_SMALL, UI_C_PANEL_TITLE);
+		ui_text(p, 98, 196, "NOTCH 2", UI_F_SMALL, UI_C_PANEL_TITLE);
 	} else {
 		ui_text(p, 40, 54, "MAIN --- TWIN-PBT --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
 		ui_text(p, 52, 172, "MAIN --- NOTCH --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
@@ -1367,7 +1384,7 @@ static void build_lower(lv_obj_t *body)
 	G_UI.dial[1] = ui_dial(sub_parent(p), 96, 8, 84);
 	lv_obj_add_event_cb(G_UI.dial[1], on_dial, LV_EVENT_ALL, (void *)(intptr_t)1);
 	if (G_UI.single) {
-		G_UI.btn_tone = ui_button(p, 14, 44, 80, 22, "TONE", true);
+		G_UI.btn_tone = ui_button(p, 14, 44, 80, 22, "TON/DSQ", true);
 		ui_button_on_click(G_UI.btn_tone, on_tone, NULL);
 		later(ui_button(p, 104, 44, 80, 22, "VSC", true));
 	} else {
@@ -1785,8 +1802,8 @@ void ui_main_update(const struct link_view *v)
 		const struct radio_rx *mrx = &st->rx[link_rx_index(st, ms)];
 		const char *mode = connected && ms < receivers && mrx->mode[0].valid ? mrx->mode[0].name : "";
 
-		lv_obj_set_state(G_UI.btn_apf[ms], LV_STATE_DISABLED, strncmp(mode, "CW", 2) != 0);
-		lv_obj_set_state(G_UI.btn_tpf[ms], LV_STATE_DISABLED, strncmp(mode, "RTTY", 4) != 0);
+		lv_obj_set_state(G_UI.btn_apf[ms], LV_STATE_DISABLED, strncmp(mode, "CW", 2) != 0 || !link_has(CTL_APF));
+		lv_obj_set_state(G_UI.btn_tpf[ms], LV_STATE_DISABLED, strncmp(mode, "RTTY", 4) != 0 || !link_has(CTL_TPF));
 	}
 	for (int ms = 0; ms < 2; ms++) {
 		int in = 128;
@@ -1802,13 +1819,29 @@ void ui_main_update(const struct link_view *v)
 	//
 	{
 		const struct radio_rx *rx = &st->rx[link_rx_index(st, G_UI.active)];
-		const bool fm = connected && link_has(CTL_TONE) && rx->mode[0].valid &&
+		const bool by_type = connected && link_has(CTL_TONE_TYPE);
+		const bool fm = connected && (by_type || link_has(CTL_TONE)) && rx->mode[0].valid &&
 			strstr(rx->mode[0].name, "FM") != NULL;
 		const int func = connected ? ctl_tone_func(st, G_UI.active) : -1;
+		int type = 0;
+		const bool have_type = by_type && ctl_get(st, CTL_TONE_TYPE, G_UI.active, &type);
+		const char *off = G_UI.single ? "TON/DSQ" : "TONE";
 
+		// TON/DSQ (IC-705, IC-9700): the rig's tone squelch type by name; else TONE / TSQL
 		lv_obj_set_state(G_UI.btn_tone, LV_STATE_DISABLED, !fm);
-		ui_button_set_led(G_UI.btn_tone, fm && func > 0);
-		set_label(lv_obj_get_child(G_UI.btn_tone, 0), func == 2 ? "TSQL" : "TONE");
+		if (by_type) {
+			ui_button_set_led(G_UI.btn_tone, fm && have_type && type > 0);
+			set_label(lv_obj_get_child(G_UI.btn_tone, 0), have_type && type > 0 ? ctl_tone_type_name(type) : off);
+		} else {
+			ui_button_set_led(G_UI.btn_tone, fm && func > 0);
+			set_label(lv_obj_get_child(G_UI.btn_tone, 0), func == 2 ? "TSQL" : func == 1 ? "TONE" : off);
+		}
+		if (G_UI.tone_tag != NULL) {
+			const char *on = by_type ? (have_type && type > 0 ? ctl_tone_type_name(type) : NULL) :
+				(func == 2 ? "TSQL" : func == 1 ? "TONE" : NULL);
+
+			ui_tag_set(G_UI.tone_tag, on != NULL ? on : "TONE", on != NULL ? UI_TAG_BOX : UI_TAG_DIM);
+		}
 
 		//
 		// MODE: the key of the selected receiver's mode in blue, as RS-BA1

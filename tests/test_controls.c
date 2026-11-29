@@ -242,6 +242,25 @@ static void test_band_keys(void)
 	CHECK(ctl_band_keys(&d, k, 4) == 4);
 }
 
+//
+// TON/DSQ: the type's name and cycle, DTCS codes stepped with the polarity kept
+//
+
+static void test_tone_type(void)
+{
+	char t[16];
+
+	CHECK(strcmp(ctl_tone_type_name(0), "") == 0 && strcmp(ctl_tone_type_name(3), "DTCS") == 0);
+	CHECK(strcmp(ctl_tone_type_name(12), "TSQ ?") == 0);
+	CHECK(ctl_tone_type_next(0) == 1 && ctl_tone_type_next(2) == 3 && ctl_tone_type_next(3) == 0);
+	CHECK(ctl_tone_type_next(7) == 0);
+	CHECK(ctl_dtcs_step(23, 1) == 25 && ctl_dtcs_step(2023, -1) == 2023 && ctl_dtcs_step(754, 1) == 754);
+	CHECK(ctl_dtcs_step(1030, 0) == 1031);		/* off the list: the nearest */
+	CHECK(ctl_dtcs_polarity_next(3023) == 23 && ctl_dtcs_polarity_next(23) == 1023);
+	ctl_dtcs_text(2023, t, sizeof(t));
+	check_text(t, "023 RN");
+}
+
 int main(void)
 {
 	char err[256];
@@ -256,6 +275,7 @@ int main(void)
 	test_modes();
 	test_tone();
 	test_band_keys();
+	test_tone_type();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_controls: %d failed\n", G_FAILS);

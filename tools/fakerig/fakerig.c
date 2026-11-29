@@ -401,6 +401,13 @@ static size_t default_value(const struct fakerig *f, const char *type, const uin
 		out[2] = 0x00;
 		return 3;
 	}
+	if (strcmp(type, "DTCS Code/Polarity") == 0) {
+		// 023, TX and RX normal
+		out[0] = 0x00;
+		out[1] = 0x00;
+		out[2] = 0x23;
+		return 3;
+	}
 	if (strcmp(type, "Tone Frequency") == 0 || strcmp(type, "TSQL Frequency") == 0) {
 		// 88.5 Hz, the IC-7610's default tones
 		out[0] = 0x00;
@@ -666,6 +673,12 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		return;
 
 	case K_FREQ_GET:
+		// Selected Freq (25 00) with a frequency is a set
+		if (dl >= 5) {
+			f->rx[f->selected].freq = bcd_freq(d, 5);
+			civ_ack(f, from, true);
+			return;
+		}
 		freq_bcd(f->rx[f->selected].freq, out);
 		civ_reply(f, from, -1, c->bytes, c->n, out, 5);
 		return;
@@ -677,6 +690,18 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		return;
 
 	case K_MODE_GET:
+		// Selected Mode (26 00) with a mode is a set: mode, data, filter
+		if (dl >= 1) {
+			f->rx[f->selected].mode = (uint8_t)unbcd1(d[0]);
+			if (dl >= 3) {
+				f->rx[f->selected].data = d[1];
+				f->rx[f->selected].filter = d[2];
+			} else if (dl == 2) {
+				f->rx[f->selected].filter = d[1];
+			}
+			civ_ack(f, from, true);
+			return;
+		}
 		out[0] = bcd1(f->rx[f->selected].mode);
 		out[1] = f->rx[f->selected].filter;
 		civ_reply(f, from, -1, c->bytes, c->n, out, 2);

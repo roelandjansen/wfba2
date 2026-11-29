@@ -41,6 +41,8 @@ enum ctl_id {
 	CTL_TSQL,		/* Repeater TSQL on / off */
 	CTL_TONE_FREQ,		/* Tone Frequency: tenths of a Hz */
 	CTL_TSQL_FREQ,		/* TSQL Frequency: tenths of a Hz */
+	CTL_TONE_TYPE,		/* Tone Squelch Type: 0 off, 1 TONE, 2 TSQL, 3 DTCS, ... */
+	CTL_DTCS,		/* DTCS Code/Polarity: polarity * 1000 + code */
 
 	//
 	// Once for the rig
@@ -128,6 +130,19 @@ size_t ctl_ctcss_count(void);
 int ctl_ctcss(size_t i);					/* 0 -> 670 (67.0 Hz) */
 int ctl_ctcss_step(int tenths, int steps);			/* the tone steps away, clamped */
 void ctl_tone_text(int tenths, char *out, size_t size);		/* "88.5 Hz" */
+
+//
+// TON/DSQ on rigs with Tone Squelch Type (IC-705, IC-9700): its name ("TONE", "TSQL",
+// "DTCS", "DTCS(T)", ...; "" off), the next a press picks (OFF -> TONE -> TSQL -> DTCS ->
+// OFF), the DTCS code (polarity * 1000 + code) stepped through the 104 codes with its
+// polarity kept, and as text ("023 NN": TX, RX normal / reverse)
+//
+
+const char *ctl_tone_type_name(int type);
+int ctl_tone_type_next(int type);
+int ctl_dtcs_step(int value, int steps);
+int ctl_dtcs_polarity_next(int value);			/* NN -> NR -> RN -> RR -> NN */
+void ctl_dtcs_text(int value, char *out, size_t size);
 
 //
 // Modes and bands: the mode a MODE key picks from the one in use (SSB toggles LSB /

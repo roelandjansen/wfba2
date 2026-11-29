@@ -133,6 +133,7 @@ int link_rit_tune(int steps);					/* 10 Hz a step */
 int link_tone_press(int main_sub);				/* TONE: OFF -> TONE -> TSQL -> OFF */
 int link_tone_step(enum ctl_id id, int main_sub, int steps);	/* CTL_TONE_FREQ / CTL_TSQL_FREQ: the next CTCSS tone */
 bool link_has(enum ctl_id id);					/* the rig file has the control's command */
+int link_dtcs_step(int main_sub, int steps);			/* the next / previous DTCS code; 0: the polarity */
 
 //
 // TX (UI thread). PTT is refused without a TX path (no capture device, the radio

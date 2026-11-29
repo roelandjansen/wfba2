@@ -703,6 +703,14 @@ int link_tone_press(int main_sub)
 
 	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
 		return -1;
+	// TON/DSQ (IC-705, IC-9700): the rig's own Tone Squelch Type, OFF -> TONE -> TSQL -> DTCS
+	if (link_has(CTL_TONE_TYPE)) {
+		int type = 0;
+
+		ctl_get(&G_LINK.last_radio_state, CTL_TONE_TYPE, main_sub, &type);
+		log_msg("%s: TON/DSQ %d -> %d", G_LINK.label, type, ctl_tone_type_next(type));
+		return link_control_set(CTL_TONE_TYPE, main_sub, ctl_tone_type_next(type));
+	}
 	log_msg("%s: TONE %s -> %s", G_LINK.label, main_sub == 0 ? "MAIN" : "SUB", C_NAMES[next]);
 	if (next == 1)
 		return link_control_set(CTL_TONE, main_sub, 1);
@@ -721,6 +729,16 @@ int link_tone_step(enum ctl_id id, int main_sub, int steps)
 		return -1;
 	ctl_get(&G_LINK.last_radio_state, id, main_sub, &tenths);
 	return link_control_set(id, main_sub, ctl_ctcss_step(tenths, steps));
+}
+
+int link_dtcs_step(int main_sub, int steps)
+{
+	int v = 23;
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	ctl_get(&G_LINK.last_radio_state, CTL_DTCS, main_sub, &v);
+	return link_control_set(CTL_DTCS, main_sub, steps == 0 ? ctl_dtcs_polarity_next(v) : ctl_dtcs_step(v, steps));
 }
 
 //

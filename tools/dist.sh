@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+#
+# make dist: a tar.gz with the wfba2 program, the rig files it reads (Icom CI-V and the
+# X6100; Kenwood and Yaesu left out) and the licences, laid out as wfba2 looks for them:
+#
+#	wfba2-<version>-linux-<arch>/bin/wfba2
+#	wfba2-<version>-linux-<arch>/share/wfba2/rigs/*.rig
+#	wfba2-<version>-linux-<arch>/share/doc/wfba2/README.md, LICENSE, licences/
+#	wfba2-<version>-linux-<arch>/INSTALL.md
+#
+# tools/dist.sh PROGRAM APP_DIR OUT_DIR
+#
+
+readonly C_PROGRAM="${1:?program}"
+readonly C_APP="${2:?libx6100_app directory}"
+readonly C_OUT="${3:?output directory}"
+
+G_STAGE=""
+
+#
+# Remove the staging directory
+#
+
+cleanup() {
+	if [[ -n "${G_STAGE}" ]]; then
+		rm -rf -- "${G_STAGE}"
+	fi
+}
+
+trap cleanup EXIT
+
+#
+# The version: the commit (and -dirty with changes), unknown outside git
+#
+
+version() {
+	local L_VERSION
+
+	if ! L_VERSION="$(git describe --always --dirty 2>/dev/null)"; then
+		L_VERSION="unknown"
+	fi
+	printf '%s\n' "${L_VERSION}"
+}
+
+#
+# The rig files wfba2 can use: Icom CI-V rigs, the Icom default and the X6100
+#
+
+copy_rigs() {
+	local L_DEST="$1"
+	local L_RIG
+	local L_NAME
+	local L_COUNT=0
+
+	for L_RIG in "${C_APP}"/rigs/*.rig; do
+		L_NAME="$(basename -- "${L_RIG}")"
+		case "${L_NAME}" in
+		IC-*.rig | ID-*.rig | X6100.rig | DEFAULT-ICOM.rig)
+			cp -- "${L_RIG}" "${L_DEST}/"
+			L_COUNT=$((L_COUNT + 1))
+			;;
+		*)
+			;;
+		esac
+	done
+	printf '%s\n' "${L_COUNT}"
+}
+
+#
+# INSTALL.md of the archive
+#
+
+write_install() {
+	local L_FILE="$1"
+	local L_NAME="$2"
+
+	{
+		printf '%s\n' "# ${L_NAME}" ""
+		printf '%s\n' "wfba2: a Linux remote control client for Icom LAN radios in the style of RS-BA1 v2."
+		printf '%s\n' "" "## Running" ""
+		printf '%s\n' "Unpack anywhere and start \`bin/wfba2\`; it finds its rig files in"
+		printf '%s\n' "\`share/wfba2/rigs\` next to it. The archive can stay where it is unpacked."
+		printf '%s\n' "" '```bash' "bin/wfba2" '```' ""
+		printf '%s\n' "## Requirements" ""
+		printf '%s\n' "- Linux on $(uname -m), glibc"
+		printf '%s\n' "- SDL2 (\`libsdl2-2.0-0\` on Debian / Ubuntu, \`SDL2\` on Fedora / openSUSE)"
+		printf '%s\n' "" "## Settings" ""
+		printf '%s\n' "\`~/.config/wfba2\`: \`connections.conf\` (mode 0600, it holds passwords) and"
+		printf '%s\n' "\`wfba2.conf\`. See \`share/doc/wfba2/README.md\`."
+	} > "${L_FILE}"
+}
+
+#
+# Build the archive
+#
+
+main() {
+	local L_VERSION
+	local L_NAME
+	local L_ROOT
+	local L_RIGS
+
+	if [[ ! -x "${C_PROGRAM}" ]]; then
+		printf '%s\n' "error: ${C_PROGRAM} not built" >&2
+		exit 1
+	fi
+	L_VERSION="$(version)"
+	L_NAME="wfba2-${L_VERSION}-linux-$(uname -m)"
+	G_STAGE="$(mktemp -d)"
+	L_ROOT="${G_STAGE}/${L_NAME}"
+
+	mkdir -p -- "${L_ROOT}/bin" "${L_ROOT}/share/wfba2/rigs" "${L_ROOT}/share/doc/wfba2/licences"
+	install -m 0755 -- "${C_PROGRAM}" "${L_ROOT}/bin/wfba2"
+	L_RIGS="$(copy_rigs "${L_ROOT}/share/wfba2/rigs")"
+
+	cp -- README.md LICENSE "${L_ROOT}/share/doc/wfba2/"
+	cp -- "${C_APP}/LICENSE" "${L_ROOT}/share/doc/wfba2/licences/libx6100_app-LICENSE"
+	cp -- "${C_APP}/third_party/lvgl/LICENCE.txt" "${L_ROOT}/share/doc/wfba2/licences/lvgl-LICENCE.txt"
+	cp -- "${C_APP}/third_party/opus/COPYING" "${L_ROOT}/share/doc/wfba2/licences/opus-COPYING"
+	cp -- "${C_APP}/third_party/adpcm/license.txt" "${L_ROOT}/share/doc/wfba2/licences/adpcm-xq-license.txt"
+	write_install "${L_ROOT}/INSTALL.md" "${L_NAME}"
+
+	mkdir -p -- "${C_OUT}"
+	tar --owner=0 --group=0 --numeric-owner -czf "${C_OUT}/${L_NAME}.tar.gz" -C "${G_STAGE}" -- "${L_NAME}"
+	printf '%s\n' "wrote ${C_OUT}/${L_NAME}.tar.gz (${L_RIGS} rig files)"
+}
+
+main

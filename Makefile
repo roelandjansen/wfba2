@@ -5,6 +5,8 @@
 # make [DEBUG=1]
 # make test
 # make shot            renders the main window to build/<variant>/shot.png
+# make dist            build/<variant>/dist/wfba2-<version>-linux-<arch>.tar.gz: the program,
+#                      its rig files and the licences
 # make clean
 #
 
@@ -22,7 +24,7 @@ include mk/flags.mk
 include mk/app.mk
 include mk/wfba2.mk
 
-.PHONY: all clean test shot
+.PHONY: all clean test shot dist
 
 # keep object files of test programs (otherwise removed as intermediates)
 .SECONDARY:

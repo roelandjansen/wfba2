@@ -47,6 +47,8 @@ static const struct ctl_def C_CTLS[CTL_COUNT] = {
 	[CTL_TSQL] = { "Repeater TSQL", CTL_SWITCH, RX(tsql), ST(tsql) },
 	[CTL_TONE_FREQ] = { "Tone Frequency", CTL_VALUE, RX(tone_freq), ST(tone_freq) },
 	[CTL_TSQL_FREQ] = { "TSQL Frequency", CTL_VALUE, RX(tsql_freq), ST(tsql_freq) },
+	[CTL_TONE_TYPE] = { "Tone Squelch Type", CTL_VALUE, RX(tone_type), ST(tone_type) },
+	[CTL_DTCS] = { "DTCS Code/Polarity", CTL_VALUE, RX(dtcs), ST(dtcs) },
 
 	[CTL_NOTCH_POS] = { "Notch Filter", CTL_LEVEL, 0, ST(notch_pos) },
 	[CTL_RF_POWER] = { "RF Power", CTL_LEVEL, 0, ST(rf_power) },
@@ -322,6 +324,65 @@ int ctl_ctcss_step(int tenths, int steps)
 void ctl_tone_text(int tenths, char *out, size_t size)
 {
 	snprintf(out, size, "%d.%d Hz", tenths / 10, tenths % 10);
+}
+
+//
+// TON/DSQ: Tone Squelch Type and DTCS
+//
+
+const char *ctl_tone_type_name(int type)
+{
+	// 16 5D on the IC-705 / IC-9700 (4 and 5 unused there)
+	static const char *const C_NAMES[] = {
+		"", "TONE", "TSQL", "DTCS", "TSQ 4", "TSQ 5", "DTCS(T)", "T/DTCS", "D/TSQL", "T/TSQL",
+	};
+
+	return type >= 0 && type < (int)(sizeof(C_NAMES) / sizeof(C_NAMES[0])) ? C_NAMES[type] : "TSQ ?";
+}
+
+int ctl_tone_type_next(int type)
+{
+	return type == 0 ? 1 : type == 1 ? 2 : type == 2 ? 3 : 0;
+}
+
+// The 104 DTCS codes
+static const int C_DTCS[] = {
+	23, 25, 26, 31, 32, 36, 43, 47, 51, 53, 54, 65, 71, 72, 73, 74, 114, 115, 116, 122, 125, 131,
+	132, 134, 143, 145, 152, 155, 156, 162, 165, 172, 174, 205, 212, 223, 225, 226, 243, 244, 245,
+	246, 251, 252, 255, 261, 263, 265, 266, 271, 274, 306, 311, 315, 325, 331, 332, 343, 346, 351,
+	356, 364, 365, 371, 411, 412, 413, 423, 431, 432, 445, 446, 452, 454, 455, 462, 464, 465, 466,
+	503, 506, 516, 523, 526, 532, 546, 565, 606, 612, 624, 627, 631, 632, 654, 662, 664, 703, 712,
+	723, 731, 732, 734, 743, 754,
+};
+
+int ctl_dtcs_step(int value, int steps)
+{
+	const int n = (int)(sizeof(C_DTCS) / sizeof(C_DTCS[0]));
+	const int pol = value / 1000;
+	const int code = value % 1000;
+	int k = 0;
+
+	// The nearest code (a rig may hold one off the list), then steps on from it
+	for (int i = 1; i < n; i++) {
+		if (abs(C_DTCS[i] - code) < abs(C_DTCS[k] - code))
+			k = i;
+	}
+	k += steps;
+	k = k < 0 ? 0 : k >= n ? n - 1 : k;
+	return pol * 1000 + C_DTCS[k];
+}
+
+int ctl_dtcs_polarity_next(int value)
+{
+	return ((value / 1000 + 1) % 4) * 1000 + value % 1000;
+}
+
+void ctl_dtcs_text(int value, char *out, size_t size)
+{
+	static const char *const C_POL[] = { "NN", "NR", "RN", "RR" };
+	const int pol = value / 1000;
+
+	snprintf(out, size, "%03d %s", value % 1000, pol >= 0 && pol < 4 ? C_POL[pol] : "??");
 }
 
 //

@@ -55,6 +55,8 @@ struct panels {
 	lv_obj_t *shape;
 	lv_obj_t *tone[2];		/* the selected receiver's tone and TSQL frequency */
 	lv_obj_t *tone_btn[2][2];	/* their - / + */
+	lv_obj_t *dtcs;			/* the DTCS code and polarity (IC-705, IC-9700) */
+	lv_obj_t *dtcs_btn[3];		/* - / + / POL */
 	struct { lv_obj_t *slider; enum ctl_id id; } level[8];
 	size_t nlevel;
 	int active;
@@ -249,6 +251,11 @@ static void on_tone_step(lv_event_t *e)
 	link_tone_step(k / 2 == 0 ? CTL_TONE_FREQ : CTL_TSQL_FREQ, G_P.active, k % 2 == 0 ? -1 : 1);
 }
 
+static void on_dtcs(lv_event_t *e)
+{
+	link_dtcs_step(G_P.active, (int)(intptr_t)lv_event_get_user_data(e));
+}
+
 static void on_setmode_close(lv_event_t *e)
 {
 	(void)e;
@@ -271,7 +278,7 @@ static void level(lv_obj_t *p, int32_t x, int32_t y, const char *title, enum ctl
 
 static void build_setmode(lv_obj_t *scr)
 {
-	lv_obj_t *p = ui_panel(scr, C_KEYER_X, C_KEYER_Y, C_KEYER_W, 372, "SET MODE");
+	lv_obj_t *p = ui_panel(scr, C_KEYER_X, C_KEYER_Y, C_KEYER_W, 408, "SET MODE");
 
 	G_P.setmode = p;
 	G_P.setmode_rx = ui_text(p, 20, 30, "MAIN", UI_F_BUTTON, UI_C_PANEL_TITLE);
@@ -289,6 +296,11 @@ static void build_setmode(lv_obj_t *scr)
 		G_P.tone[k] = ui_text(p, 158, y + 4, "--", UI_F_TEXT, UI_C_PANEL_TITLE);
 		G_P.tone_btn[k][1] = panel_button(p, 236, y, 30, "+", on_tone_step, (void *)(intptr_t)(k * 2 + 1));
 	}
+	ui_text(p, 20, 360, "DTCS", UI_F_SMALL, UI_C_PANEL_TITLE);
+	G_P.dtcs_btn[0] = panel_button(p, 120, 354, 30, "-", on_dtcs, (void *)(intptr_t)-1);
+	G_P.dtcs = ui_text(p, 158, 358, "--", UI_F_TEXT, UI_C_PANEL_TITLE);
+	G_P.dtcs_btn[1] = panel_button(p, 236, 354, 30, "+", on_dtcs, (void *)(intptr_t)1);
+	G_P.dtcs_btn[2] = panel_button(p, 274, 354, 50, "POL", on_dtcs, (void *)(intptr_t)0);
 
 	ui_text(p, 310, 30, "TX", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	level(p, 310, 62, "COMP LEVEL", CTL_COMP_LEVEL);
@@ -334,6 +346,19 @@ static void update_setmode(const struct link_view *v)
 			lv_label_set_text(G_P.tone[k], t);
 		lv_obj_set_state(G_P.tone_btn[k][0], LV_STATE_DISABLED, !has);
 		lv_obj_set_state(G_P.tone_btn[k][1], LV_STATE_DISABLED, !has);
+	}
+
+	// DTCS code and polarity: where the rig file has the command (IC-705, IC-9700)
+	{
+		const bool has = on && link_has(CTL_DTCS);
+		char t[24] = "--";
+
+		if (has && ctl_get(&v->radio, CTL_DTCS, G_P.active, &val))
+			ctl_dtcs_text(val, t, sizeof(t));
+		if (strcmp(lv_label_get_text(G_P.dtcs), t) != 0)
+			lv_label_set_text(G_P.dtcs, t);
+		for (int k = 0; k < 3; k++)
+			lv_obj_set_state(G_P.dtcs_btn[k], LV_STATE_DISABLED, !has);
 	}
 }
 

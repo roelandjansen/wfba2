@@ -29,6 +29,10 @@ make test
 
 `make DEBUG=1` builds with AddressSanitizer and UBSan in `build/debug/`.
 
+`make dist` packs `build/release/dist/wfba2-<version>-linux-<arch>.tar.gz`: the program,
+the rig files it reads (`share/wfba2/rigs`, found next to the program) and the
+licences. Unpack it anywhere and run `bin/wfba2`; it needs SDL2 on the system.
+
 A `git pull` does not move the libx6100_app submodule; `make` stops when it is not at
 the commit wfba2 records. Update it with:
 
@@ -71,7 +75,8 @@ build/release/wfba2 --connect --scope both
   left channel, SUB the right), not the rig's AF gain, and are kept between runs. **APF**
   works in CW only and **TPF** in RTTY only (as on the rig); they are dim otherwise.
   **GENE** goes to general coverage (9.600 MHz the first time). **TONE** (FM only) steps
-  the selected receiver through OFF, TONE and TSQL. **SET** in the left column opens Set
+  the selected receiver through OFF, TONE and TSQL (on rigs with Tone Squelch Type, the
+  IC-705 and IC-9700: OFF, TONE, TSQL, DTCS; the DTCS code in Set Mode). **SET** in the left column opens Set
   Mode.
 - **TX**: **TRANSMIT** keys and unkeys (red while keyed); TX audio comes from the input
   device picked in **Option > Audio**. **TUNE** starts the tuner. **MIC SET** opens a panel with the

@@ -100,3 +100,10 @@ $(FAKERIG): $(call objs,$(SRC_FAKERIG) $(SRC_APP))
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
 
 all: $(FAKERIG)
+
+#
+# The release archive: the program, the rig files it reads, the licences (tools/dist.sh)
+#
+
+dist: $(OUT)
+	tools/dist.sh $(OUT) $(APP) $(BUILD)/dist
