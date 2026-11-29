@@ -607,6 +607,14 @@ static int meter_value(struct fakerig *f, enum kind k, const char *type, int rx)
 	return 40 + (int)(rnd(f) % 40);	/* Comp */
 }
 
+// The band a frequency / mode read or set acts on: 25 / 26 (Selected Freq / Mode) are
+// the MAIN band's whichever band is selected (a real IC-9700, 2026-11-29); 03 / 04 and
+// the rest the selected one's
+static int band_of(const struct fakerig *f, const struct rig_cmd *c)
+{
+	return c->n >= 1 && (c->bytes[0] == 0x25 || c->bytes[0] == 0x26) ? 0 : f->selected;
+}
+
 static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, size_t len)
 {
 	int prefix = -1;
@@ -675,11 +683,11 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 	case K_FREQ_GET:
 		// Selected Freq (25 00) with a frequency is a set
 		if (dl >= 5) {
-			f->rx[f->selected].freq = bcd_freq(d, 5);
+			f->rx[band_of(f, c)].freq = bcd_freq(d, 5);
 			civ_ack(f, from, true);
 			return;
 		}
-		freq_bcd(f->rx[f->selected].freq, out);
+		freq_bcd(f->rx[band_of(f, c)].freq, out);
 		civ_reply(f, from, -1, c->bytes, c->n, out, 5);
 		return;
 
@@ -692,18 +700,18 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 	case K_MODE_GET:
 		// Selected Mode (26 00) with a mode is a set: mode, data, filter
 		if (dl >= 1) {
-			f->rx[f->selected].mode = (uint8_t)unbcd1(d[0]);
+			f->rx[band_of(f, c)].mode = (uint8_t)unbcd1(d[0]);
 			if (dl >= 3) {
-				f->rx[f->selected].data = d[1];
-				f->rx[f->selected].filter = d[2];
+				f->rx[band_of(f, c)].data = d[1];
+				f->rx[band_of(f, c)].filter = d[2];
 			} else if (dl == 2) {
-				f->rx[f->selected].filter = d[1];
+				f->rx[band_of(f, c)].filter = d[1];
 			}
 			civ_ack(f, from, true);
 			return;
 		}
-		out[0] = bcd1(f->rx[f->selected].mode);
-		out[1] = f->rx[f->selected].filter;
+		out[0] = bcd1(f->rx[band_of(f, c)].mode);
+		out[1] = f->rx[band_of(f, c)].filter;
 		civ_reply(f, from, -1, c->bytes, c->n, out, 2);
 		return;
 
