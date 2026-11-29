@@ -17,6 +17,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "app/controls.h"
@@ -132,6 +133,7 @@ struct ui_main {
 	lv_obj_t *tx_lamp;
 	lv_obj_t *rx_lamp;
 	lv_obj_t *rit_tag;
+	lv_obj_t *rit_hz_tag;	/* the RIT / dTX offset, kHz, above RIT and dTX */
 	lv_obj_t *dtx_tag;
 	lv_obj_t *dualw_tag;
 	lv_obj_t *split_tag;
@@ -505,11 +507,12 @@ static void tune(int dial, int steps)
 {
 	if (steps == 0)
 		return;
+	// The RIT dial stands still with RIT and dTX off: it does nothing then
+	if (dial == C_DIAL_RIT && link_rit_tune(steps) != 0)
+		return;
 	G_UI.dial_angle[dial] = (G_UI.dial_angle[dial] + steps * (int32_t)C_DIAL_DEG_PER_STEP) % 360;
 	ui_dial_set_angle(G_UI.dial[dial], G_UI.dial_angle[dial]);
-	if (dial == C_DIAL_RIT)
-		link_rit_tune(steps);
-	else if (G_UI.ev != NULL && G_UI.ev->tune != NULL)
+	if (dial != C_DIAL_RIT && G_UI.ev != NULL && G_UI.ev->tune != NULL)
 		G_UI.ev->tune(dial, steps);
 }
 
@@ -1058,6 +1061,7 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 	if (main_rx) {
 		G_UI.rit_tag = ui_tag(lcd, x0 + 306, 130, 0, "RIT", UI_TAG_DIM);
 		G_UI.dtx_tag = ui_tag(lcd, x0 + 348, 130, 0, "dTX", UI_TAG_DIM);
+		G_UI.rit_hz_tag = ui_tag(lcd, x0 + 306, 102, 78, "+0.00", UI_TAG_DIM);
 	}
 
 	// The frequency in fixed digit cells, right-aligned where "00.000.00" ended before: a
@@ -1608,6 +1612,20 @@ static void update_rig_tags(const struct radio_state *st, bool on)
 
 	ui_tag_set(G_UI.rit_tag, "RIT", on && ctl_get(st, CTL_RIT, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
 	ui_tag_set(G_UI.dtx_tag, "dTX", on && ctl_get(st, CTL_DTX, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	// The offset: lit while RIT or dTX is on; CLEAR shows it back at 0
+	{
+		int rit = 0;
+		int dtx = 0;
+		int hz = 0;
+
+		ctl_get(st, CTL_RIT, 0, &rit);
+		ctl_get(st, CTL_DTX, 0, &dtx);
+		if (on && ctl_get(st, CTL_RIT_HZ, 0, &hz))
+			snprintf(t, sizeof(t), "%c%d.%02d", hz < 0 ? '-' : '+', abs(hz) / 1000, abs(hz) % 1000 / 10);
+		else
+			snprintf(t, sizeof(t), "%s", on ? "+0.00" : "-.--");
+		ui_tag_set(G_UI.rit_hz_tag, t, on && (rit != 0 || dtx != 0) ? UI_TAG_BOX : UI_TAG_DIM);
+	}
 	ui_tag_set(G_UI.dualw_tag, "DUAL-W", on && ctl_get(st, CTL_DUAL_W, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
 	// Split/Duplex: SPLIT is 01 (and, on a rig with two receivers, anything else on);
 	// one receiver: DUP- / DUP+ apart

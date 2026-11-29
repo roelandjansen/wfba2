@@ -682,6 +682,15 @@ int link_rit_tune(int steps)
 {
 	const struct radio_value *v = &G_LINK.last_radio_state.rit_hz;
 	int hz = (v->valid ? v->value : 0) + steps * 10;
+	int rit = 0;
+	int dtx = 0;
+
+	// As the rig's RIT knob: only with RIT or dTX on (it changed the offset with both
+	// off, 2026-11-29)
+	ctl_get(&G_LINK.last_radio_state, CTL_RIT, 0, &rit);
+	ctl_get(&G_LINK.last_radio_state, CTL_DTX, 0, &dtx);
+	if (rit == 0 && dtx == 0)
+		return -1;
 
 	if (hz > 9990)
 		hz = 9990;
