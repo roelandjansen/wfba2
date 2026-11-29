@@ -239,6 +239,26 @@ static void test_scope_data_len(void)
 	CHECK(scale_scope_data_len(b, 0) == 0);
 }
 
+// The clock: ISO 8601, UTC and local time with its offset (POSIX TZ strings, no
+// time zone files needed)
+static void test_clock(void)
+{
+	char t[96];
+
+	setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+	tzset();
+	scale_clock_text((time_t)1795965105, t, sizeof(t));	/* 2026-11-29 15:11:45 UTC */
+	CHECK(strcmp(t, "UTC 2026-11-29T15:11:45Z  LT 2026-11-29T16:11:45+01:00") == 0);
+	scale_clock_text((time_t)1782745905, t, sizeof(t));	/* 2026-06-29 15:11:45 UTC: summer */
+	CHECK(strcmp(t, "UTC 2026-06-29T15:11:45Z  LT 2026-06-29T17:11:45+02:00") == 0);
+	setenv("TZ", "<-0330>3:30", 1);	/* west of UTC, half an hour */
+	tzset();
+	scale_clock_text((time_t)1795965105, t, sizeof(t));
+	CHECK(strcmp(t, "UTC 2026-11-29T15:11:45Z  LT 2026-11-29T11:41:45-03:30") == 0);
+	unsetenv("TZ");
+	tzset();
+}
+
 int main(void)
 {
 	test_freq();
@@ -250,6 +270,7 @@ int main(void)
 	test_parse_mhz();
 	test_po_arc();
 	test_scope_data_len();
+	test_clock();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_scale: %d failed\n", G_FAILS);

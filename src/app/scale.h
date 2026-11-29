@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <time.h>
 
 #include "core/rigfile.h"
 
@@ -28,6 +29,10 @@ void scale_freq_text(uint64_t hz, bool one_hz, char *out, size_t size);
 
 // The tuning step tag: "TS-100", "TS-1k", "TS-12.5k", "TS-1"
 void scale_step_text(uint32_t hz, char *out, size_t size);
+
+// The clock (status bar): the computer's time in ISO 8601, UTC and local time:
+// "UTC 2026-11-29T15:11:45Z  LT 2026-11-29T16:11:45+01:00"
+void scale_clock_text(time_t t, char *out, size_t size);
 
 //
 // S meter

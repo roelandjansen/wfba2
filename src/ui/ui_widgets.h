@@ -55,7 +55,7 @@ void ui_dial_set_angle(lv_obj_t *dial, int32_t deg);
 // colour as set with ui_digits_set_color
 //
 
-#define UI_DIGITS_MAX	16
+#define UI_DIGITS_MAX	64	/* the clock: 55 characters */
 
 lv_obj_t *ui_digits(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, const lv_font_t *font, uint32_t color);
 void ui_digits_set(lv_obj_t *d, const char *text);

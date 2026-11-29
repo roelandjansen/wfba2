@@ -324,3 +324,26 @@ size_t scale_scope_data_len(const uint8_t *bins, size_t len)
 	// All zero: a very quiet row (REF far down), not missing data
 	return n > 0 && len - n >= run_min ? n : len;
 }
+
+//
+// The clock: UTC with Z, local time with its offset as +hh:mm (strftime gives +hhmm)
+//
+
+void scale_clock_text(time_t t, char *out, size_t size)
+{
+	struct tm u;
+	struct tm l;
+	char utc[32];
+	char lt[32];
+	char off[8];
+
+	if (gmtime_r(&t, &u) == NULL || localtime_r(&t, &l) == NULL) {
+		snprintf(out, size, "%s", "");
+		return;
+	}
+	strftime(utc, sizeof(utc), "%Y-%m-%dT%H:%M:%SZ", &u);
+	strftime(lt, sizeof(lt), "%Y-%m-%dT%H:%M:%S", &l);
+	if (strftime(off, sizeof(off), "%z", &l) != 5)
+		snprintf(off, sizeof(off), "%s", "+0000");
+	snprintf(out, size, "UTC %s  LT %s%.3s:%.2s", utc, lt, off, off + 3);
+}

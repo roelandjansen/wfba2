@@ -131,6 +131,8 @@ to see what a rig answers.
   A/B / A=B in the VFO panel, a SIGNALING panel (TONE), one gain panel, one dial and a
   single Scope. The BAND keys follow the rig file for every rig (2 m, 70 cm, 23 cm, 4 m
   where the rig has them), and a DV key appears for rigs with DV.
+- **Clock** (status bar, right): the computer's time in ISO 8601, UTC and local time with
+  its offset: `UTC 2026-11-29T15:11:45Z  LT 2026-11-29T16:11:45+01:00`.
 - **Window size**: every window can be resized and fills it. The main window scales,
   its menu, toolbar and status bar run across the full width and the panels sit in the
   middle. The scope window lays itself out again: the plot as wide as the window,

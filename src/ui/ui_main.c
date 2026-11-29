@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "app/controls.h"
 #include "app/log.h"
@@ -200,6 +201,9 @@ struct ui_main {
 	// Status bar
 	//
 	lv_obj_t *status;
+	lv_obj_t *clock;		/* the status bar's clock: UTC and local time, ISO 8601 */
+	int32_t clock_w;
+	time_t clock_sec;		/* the second shown */
 };
 
 static struct ui_main G_UI;
@@ -1528,6 +1532,9 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	G_UI.toolbar = keep.toolbar;
 	G_UI.statusbar = keep.statusbar;
 	G_UI.status = keep.status;
+	G_UI.clock = keep.clock;
+	G_UI.clock_w = keep.clock_w;
+	G_UI.clock_sec = keep.clock_sec;
 	G_UI.meter_arc = keep.meter_arc;
 	G_UI.one_hz = keep.one_hz;
 
@@ -1581,6 +1588,12 @@ void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev)
 	build_toolbar(root);
 	G_UI.statusbar = ui_box(root, 0, C_STATUS_Y, UI_MAIN_W, C_STATUS_H, UI_C_STATUS_BG);
 	G_UI.status = ui_text(G_UI.statusbar, 8, 3, "Disconnected", UI_F_TEXT, UI_C_STATUS_TEXT);
+	lv_label_set_long_mode(G_UI.status, LV_LABEL_LONG_CLIP);
+	// The clock at the right end (ui_main_fit keeps it there), in fixed digit cells
+	G_UI.clock_w = ui_digits_width(UI_F_TEXT, "UTC 0000-00-00T00:00:00Z  LT 0000-00-00T00:00:00+00:00");
+	G_UI.clock = ui_digits(G_UI.statusbar, UI_MAIN_W - G_UI.clock_w - 8, 3, G_UI.clock_w, UI_F_TEXT,
+		UI_C_STATUS_TEXT);
+	lv_obj_set_width(G_UI.status, UI_MAIN_W - G_UI.clock_w - 32);
 	build_menu_catcher(root);
 
 	// Two receivers until a rig says otherwise
@@ -1597,6 +1610,8 @@ void ui_main_fit(int32_t w, int32_t h)
 	lv_obj_set_width(G_UI.toolbar, w);
 	lv_obj_set_pos(G_UI.statusbar, 0, h - C_STATUS_H);
 	lv_obj_set_width(G_UI.statusbar, w);
+	lv_obj_set_x(G_UI.clock, w - G_UI.clock_w - 8);
+	lv_obj_set_width(G_UI.status, w - G_UI.clock_w - 32);
 	lv_obj_set_size(G_UI.menu_catcher, w, h - C_MENU_H);
 }
 
@@ -1853,6 +1868,19 @@ void ui_main_update(const struct link_view *v)
 	const bool open = v != NULL && v->open;
 	const struct radio_state *st = connected ? &v->radio : &C_NONE;
 	const int receivers = connected && st->rig_valid ? st->receivers : 1;
+
+	// The clock, from the computer's: a new second, a new text
+	{
+		const time_t now = time(NULL);
+
+		if (now != G_UI.clock_sec) {
+			char t[80];
+
+			G_UI.clock_sec = now;
+			scale_clock_text(now, t, sizeof(t));
+			ui_digits_set(G_UI.clock, t);
+		}
+	}
 	const int active = connected && st->rx_selected.valid ? st->rx_selected.value : 0;
 	const uint32_t step = v != NULL ? v->step_hz : 100;
 
