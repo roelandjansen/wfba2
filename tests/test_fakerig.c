@@ -170,7 +170,7 @@ static bool p_sub_selected(const struct link_view *v, const void *arg)
 {
 	(void)arg;
 	return v->radio.rx_selected.valid && v->radio.rx_selected.value == 1 &&
-		v->radio.rx[0].freq_hz[0] == 7074000 && v->radio.rx[1].freq_hz[0] == 14100000;
+		v->radio.rx[0].freq_hz[0] == 14100000 && v->radio.rx[1].freq_hz[0] == 7074000;	/* MAIN / SUB (addition 34) */
 }
 
 static bool p_main_selected(const struct link_view *v, const void *arg)
@@ -434,12 +434,13 @@ static void test_session(void)
 	CHECK(wait_view(p_main_freq, &want, 5.0, &v));
 
 	//
-	// SUB selected: the core's rx[0] becomes SUB, link_rx_index keeps MAIN on MAIN
+	// SUB selected: on a Command29 rig rx[0] / rx[1] stay MAIN / SUB (core addition 34;
+	// a real IC-7851 showed them swapped when they were taken for selected / other)
 	//
 	CHECK(session_set_value(link_session(), "VFO Main/Sub Band", 0, 1) == 0);
 	CHECK(wait_rig(&r, p_rig_sub_selected, NULL, 5.0, &st));
 	CHECK(wait_view(p_sub_selected, NULL, 5.0, &v));
-	CHECK(link_rx_index(&v.radio, 0) == 1 && link_rx_index(&v.radio, 1) == 0);
+	CHECK(v.radio.rx_absolute && link_rx_index(&v.radio, 0) == 0 && link_rx_index(&v.radio, 1) == 1);
 	CHECK(v.radio.rx[link_rx_index(&v.radio, 0)].freq_hz[0] == 14100000);
 	CHECK(v.radio.rx[link_rx_index(&v.radio, 1)].freq_hz[0] == 7074000);
 	fakerig_get_stats(r.f, &st);

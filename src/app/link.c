@@ -165,6 +165,8 @@ int link_rx_index(const struct radio_state *st, int main_sub)
 
 	if (st->receivers < 2)
 		return 0;
+	if (st->rx_absolute)	/* Command29: rx[0] / rx[1] are MAIN / SUB (core addition 34) */
+		return main_sub;
 	return sub_selected ? 1 - main_sub : main_sub;
 }
 

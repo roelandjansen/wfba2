@@ -718,14 +718,15 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 
 	case K_FREQ_RX:
 	case K_MODE_RX: {
-		// 25 / 26: 00 the selected receiver, 01 the other one
+		// 25 / 26: 00 MAIN, 01 SUB, whichever is selected (as a real IC-7851 and wfview;
+		// 2026-11-29: was the selected and the other one)
 		int r;
 
 		if (dl < 1) {
 			civ_ack(f, from, false);
 			return;
 		}
-		r = d[0] == 0 ? f->selected : 1 - f->selected;
+		r = d[0] == 0 ? 0 : 1;
 		if (dl == 1) {
 			out[0] = d[0];
 			if (k == K_FREQ_RX) {
