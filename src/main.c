@@ -35,6 +35,7 @@
 #include "ui/ui_panels.h"
 #include "ui/ui_scope.h"
 #include "ui/ui_scope_set.h"
+#include "ui/ui_sdl.h"
 
 #define C_POLL_MS	50
 #define C_WHEEL_QUEUE	32
@@ -76,6 +77,9 @@ static bool G_START_SCOPE[2];	/* --scope: opened before the main loop */
 static int SDLCALL event_filter(void *user, SDL_Event *ev)
 {
 	(void)user;
+	// Resizing scales the window's design size (ui_sdl): LVGL must not change the resolution
+	if (ui_sdl_drop_event(ev))
+		return 0;
 	if (ev->type == SDL_QUIT) {
 		G.quit = 1;
 		return 0;
@@ -112,6 +116,8 @@ static void handle_wheel(void)
 	for (size_t i = 0; i < G.n_wheel; i++) {
 		const int scope = ui_scope_window(G.wheel[i].win);
 
+		ui_sdl_to_design(G.wheel[i].win, &G.wheel[i].x, &G.wheel[i].y);
+
 		if (scope >= 0)
 			ui_scope_wheel(scope, G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
 		else if (!ui_connect_is_open() && !ui_panels_keyer_open() && !ui_panels_voice_open() &&
@@ -145,9 +151,16 @@ static void remember_scope(int ms, bool open)
 	int y;
 
 	if (ui_scope_position(ms, &x, &y)) {
+		int width;
+		int height;
+
 		w->valid = true;
 		w->x = x;
 		w->y = y;
+		if (ui_scope_size(ms, &width, &height)) {
+			w->w = width;
+			w->h = height;
+		}
 	}
 	w->open = open;
 }
@@ -162,6 +175,8 @@ static void open_scope(int ms)
 	}
 	if (w->valid)
 		ui_scope_move(ms, w->x, w->y);
+	if (w->valid && w->w > 0)
+		ui_scope_resize(ms, w->w, w->h);
 }
 
 static void remember_windows(void)
@@ -172,7 +187,11 @@ static void remember_windows(void)
 
 	if (mw != NULL) {
 		SDL_GetWindowPosition(mw, &x, &y);
-		G.prefs.win[PREFS_WIN_MAIN] = (struct prefs_win){ true, x, y, true };
+		int width;
+		int height;
+
+		SDL_GetWindowSize(mw, &width, &height);
+		G.prefs.win[PREFS_WIN_MAIN] = (struct prefs_win){ true, x, y, true, width, height };
 	}
 	for (int ms = 0; ms < 2; ms++)
 		remember_scope(ms, ui_scope_is_open(ms));
@@ -480,12 +499,14 @@ int main(int argc, char *argv[])
 	sigaction(SIGTERM, &sa, NULL);
 
 	lv_init();
+	ui_sdl_init();
 	G.display = lv_sdl_window_create(UI_MAIN_W, UI_MAIN_H);
 	if (G.display == NULL) {
 		fprintf(stderr, "error: cannot open the window\n");
 		return EXIT_FAILURE;
 	}
 	lv_sdl_window_set_title(G.display, "wfba2 Remote Control");
+	ui_sdl_scalable(G.display, UI_MAIN_W, UI_MAIN_H);
 	{
 		SDL_Window *w = SDL_RenderGetWindow(lv_sdl_window_get_renderer(G.display));
 
@@ -518,8 +539,10 @@ int main(int argc, char *argv[])
 	link_set_audio_devices(G.prefs.audio_out, G.prefs.audio_in);
 	ui_scope_settings(&G.prefs.scope, ui_scope_set_toggle);
 	ui_scope_set_init(&G.prefs.scope, prefs_store);
-	if (G.prefs.win[PREFS_WIN_MAIN].valid && main_window() != NULL)
+	if (G.prefs.win[PREFS_WIN_MAIN].valid && main_window() != NULL) {
 		SDL_SetWindowPosition(main_window(), G.prefs.win[PREFS_WIN_MAIN].x, G.prefs.win[PREFS_WIN_MAIN].y);
+		ui_sdl_set_size(G.display, G.prefs.win[PREFS_WIN_MAIN].w, G.prefs.win[PREFS_WIN_MAIN].h);
+	}
 	if (G.conns.current.label[0] != '\0') {
 		char text[CONN_LABEL_MAX + 32];
 

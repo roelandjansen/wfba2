@@ -45,6 +45,8 @@ bool ui_scope_wheel(int main_sub, int32_t x, int32_t y, int dy);
 
 bool ui_scope_position(int main_sub, int *x, int *y);
 void ui_scope_move(int main_sub, int x, int y);
+bool ui_scope_size(int main_sub, int *w, int *h);	/* the window size (it scales) */
+void ui_scope_resize(int main_sub, int w, int h);	/* 0 x 0: the design size */
 
 //
 // Look (the SET dialog's settings, shared by both windows): the settings in use and

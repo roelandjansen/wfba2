@@ -26,6 +26,8 @@ struct prefs_win {
 	int x;
 	int y;
 	bool open;		/* scope windows: open at the end of the last run */
+	int w;			/* the window's size (it scales the design size); 0 the design size */
+	int h;
 };
 
 //

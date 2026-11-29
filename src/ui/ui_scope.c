@@ -36,6 +36,7 @@
 #include "app/controls.h"
 #include "app/scale.h"
 #include "ui/ui_theme.h"
+#include "ui/ui_sdl.h"
 #include "ui/ui_widgets.h"
 
 #define C_PLOT_X	16
@@ -774,6 +775,7 @@ bool ui_scope_open(int main_sub)
 		return false;
 	}
 	lv_sdl_window_set_title(w->disp, main_sub == 0 ? "Spectrum Scope (MAIN)" : "Spectrum Scope (SUB)");
+	ui_sdl_scalable(w->disp, UI_SCOPE_W, UI_SCOPE_H);
 	sw = SDL_RenderGetWindow(lv_sdl_window_get_renderer(w->disp));
 	w->win_id = sw != NULL ? SDL_GetWindowID(sw) : 0;
 	if (sw != NULL && main_sub == 1) {
@@ -972,6 +974,21 @@ void ui_scope_move(int main_sub, int x, int y)
 	sw = SDL_GetWindowFromID(G_SCOPE[main_sub].win_id);
 	if (sw != NULL)
 		SDL_SetWindowPosition(sw, x, y);
+}
+
+// The window's size (it scales the design size): kept in the settings with its place
+bool ui_scope_size(int main_sub, int *w, int *h)
+{
+	if (!ui_scope_is_open(main_sub))
+		return false;
+	ui_sdl_get_size(G_SCOPE[main_sub].disp, w, h);
+	return *w > 0 && *h > 0;
+}
+
+void ui_scope_resize(int main_sub, int w, int h)
+{
+	if (ui_scope_is_open(main_sub))
+		ui_sdl_set_size(G_SCOPE[main_sub].disp, w, h);
 }
 
 lv_group_t *ui_scope_group(int main_sub)

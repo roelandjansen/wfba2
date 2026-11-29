@@ -42,10 +42,10 @@
 #define C_LCD_W		664
 #define C_LCD_H		366
 #define C_SUB_X		340		/* SUB half of the LCD */
-#define C_ARC_W		196		/* the arc meters: width, places */
-#define C_ARC_Y		252
-#define C_ARC_X_MAIN	60
-#define C_ARC_X_SUB	462
+#define C_ARC_W		240		/* the arc meters: width, places (under MEMO, GROUP hidden) */
+#define C_ARC_Y		229
+#define C_ARC_X_MAIN	34
+#define C_ARC_X_SUB	(C_SUB_X + 46)
 
 #define C_METER_TICKS	60
 #define C_BINDS		64
@@ -82,6 +82,8 @@ struct rx_lcd {
 	lv_obj_t *nr;
 	lv_obj_t *vsc;
 	lv_obj_t *memo;		/* the memory channel and its name */
+	lv_obj_t *group_tag;		/* GROUP row: hidden with the arc meters (they take its place) */
+	lv_obj_t *group_val;
 };
 
 struct ui_main {
@@ -1030,9 +1032,9 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 	}
 
 	ui_tag(lcd, x0 + (main_rx ? 10 : 40), 208, 0, "MEMO", UI_TAG_BOX);
-	ui_tag(lcd, x0 + (main_rx ? 10 : 40), 228, 0, "GROUP", UI_TAG_BOX);
+	r->group_tag = ui_tag(lcd, x0 + (main_rx ? 10 : 40), 228, 0, "GROUP", UI_TAG_BOX);
 	r->memo = ui_text(lcd, x0 + (main_rx ? 84 : 112), 210, "--", UI_F_TAG, UI_C_LCD_TEXT);
-	ui_text(lcd, x0 + (main_rx ? 84 : 112), 230, "1:", UI_F_TAG, UI_C_LCD_TEXT);
+	r->group_val = ui_text(lcd, x0 + (main_rx ? 84 : 112), 230, "1:", UI_F_TAG, UI_C_LCD_TEXT);
 }
 
 static void build_lcd(lv_obj_t *body)
@@ -1655,7 +1657,11 @@ void ui_main_set_meter_arc(bool arc)
 	G_UI.meter_arc = arc;
 	lv_obj_update_flag(G_UI.meter_bars, LV_OBJ_FLAG_HIDDEN, arc);
 	lv_obj_update_flag(G_UI.meter_arcs, LV_OBJ_FLAG_HIDDEN, !arc);
-	// TBW / BKIN between the two arcs, clear of the SUB one
-	lv_obj_set_pos(G_UI.tbw_tag, arc ? 266 : 370, 340);
-	lv_obj_set_pos(G_UI.bkin_tag, arc ? 266 + 100 : 476, 340);
+	// TBW / BKIN stacked in the gap between the two arcs
+	lv_obj_set_pos(G_UI.tbw_tag, arc ? 280 : 370, arc ? 316 : 340);
+	lv_obj_set_pos(G_UI.bkin_tag, arc ? 280 : 476, arc ? 342 : 340);
+	for (int ms = 0; ms < 2; ms++) {
+		lv_obj_update_flag(G_UI.rx[ms].group_tag, LV_OBJ_FLAG_HIDDEN, arc);
+		lv_obj_update_flag(G_UI.rx[ms].group_val, LV_OBJ_FLAG_HIDDEN, arc);
+	}
 }

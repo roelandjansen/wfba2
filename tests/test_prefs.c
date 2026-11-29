@@ -53,8 +53,8 @@ int main(void)
 	p.mute[0] = true;
 	p.meter_arc = true;
 	p.band_exchange = false;
-	p.win[PREFS_WIN_MAIN] = (struct prefs_win){ true, 40, 30, false };
-	p.win[PREFS_WIN_SCOPE_SUB] = (struct prefs_win){ true, 1150, 470, true };
+	p.win[PREFS_WIN_MAIN] = (struct prefs_win){ true, 40, 30, false, 0, 0 };
+	p.win[PREFS_WIN_SCOPE_SUB] = (struct prefs_win){ true, 1150, 470, true, 1032, 664 };
 	CHECK(prefs_save(&p, path) == 0);
 	CHECK(stat(path, &sb) == 0 && (sb.st_mode & 0777) == 0600);
 	prefs_init(&q);
@@ -68,6 +68,8 @@ int main(void)
 	CHECK(q.win[PREFS_WIN_MAIN].valid && q.win[PREFS_WIN_MAIN].x == 40 && q.win[PREFS_WIN_MAIN].y == 30);
 	CHECK(q.win[PREFS_WIN_SCOPE_SUB].valid && q.win[PREFS_WIN_SCOPE_SUB].open);
 	CHECK(q.win[PREFS_WIN_SCOPE_SUB].x == 1150 && q.win[PREFS_WIN_SCOPE_SUB].y == 470);
+	CHECK(q.win[PREFS_WIN_SCOPE_SUB].w == 1032 && q.win[PREFS_WIN_SCOPE_SUB].h == 664);
+	CHECK(q.win[PREFS_WIN_MAIN].w == 0 && q.win[PREFS_WIN_MAIN].h == 0);
 	CHECK(!q.win[PREFS_WIN_SCOPE_MAIN].valid);
 
 	//
@@ -76,12 +78,15 @@ int main(void)
 	f = fopen(path, "w");
 	if (f != NULL) {
 		fprintf(f, "# comment\nnonsense\nscope_main=abc\nkeyer9=lost\nkeyer0=lost\nfuture=1\n");
+		fprintf(f, "main=12,34\nscope_sub=5,6,open,0,99\n");	/* older entries, a size of 0 */
 		fprintf(f, "keyer1=%s\n", "0123456789012345678901234567890123456789012345678901234567890123456789XYZ");
 		fclose(f);
 	}
 	prefs_init(&q);
 	CHECK(prefs_load(&q, path) == 0);
 	CHECK(!q.win[PREFS_WIN_SCOPE_MAIN].valid);
+	CHECK(q.win[PREFS_WIN_MAIN].valid && q.win[PREFS_WIN_MAIN].x == 12 && q.win[PREFS_WIN_MAIN].w == 0);
+	CHECK(q.win[PREFS_WIN_SCOPE_SUB].open && q.win[PREFS_WIN_SCOPE_SUB].w == 0 && q.win[PREFS_WIN_SCOPE_SUB].h == 0);
 	CHECK(strlen(q.keyer[0]) == 70);
 	CHECK(strcmp(q.keyer[1], "599 TU") == 0);
 

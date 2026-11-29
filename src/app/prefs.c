@@ -67,12 +67,17 @@ static void parse_win(struct prefs_win *w, const char *v)
 	char state[16] = "";
 	int x;
 	int y;
+	int width = 0;
+	int height = 0;
 
-	if (sscanf(v, "%d,%d,%15s", &x, &y, state) >= 2) {
+	// x,y[,open|closed[,width,height]]: the size since the windows scale (older files: none)
+	if (sscanf(v, "%d,%d,%15[^,],%d,%d", &x, &y, state, &width, &height) >= 2) {
 		w->valid = true;
 		w->x = x;
 		w->y = y;
 		w->open = strcmp(state, "open") == 0;
+		w->w = width > 0 && height > 0 ? width : 0;
+		w->h = width > 0 && height > 0 ? height : 0;
 	}
 }
 
@@ -212,11 +217,11 @@ int prefs_save(const struct prefs *p, const char *path)
 	for (int w = 0; w < PREFS_WIN_COUNT; w++) {
 		if (!p->win[w].valid)
 			continue;
-		if (w == PREFS_WIN_MAIN)
-			fprintf(f, "%s=%d,%d\n", C_WIN_KEYS[w], p->win[w].x, p->win[w].y);
-		else
-			fprintf(f, "%s=%d,%d,%s\n", C_WIN_KEYS[w], p->win[w].x, p->win[w].y,
-				p->win[w].open ? "open" : "closed");
+		fprintf(f, "%s=%d,%d,%s", C_WIN_KEYS[w], p->win[w].x, p->win[w].y,
+			w == PREFS_WIN_MAIN || p->win[w].open ? "open" : "closed");
+		if (p->win[w].w > 0 && p->win[w].h > 0)
+			fprintf(f, ",%d,%d", p->win[w].w, p->win[w].h);
+		fprintf(f, "\n");
 	}
 
 	ok = fflush(f) == 0 && fsync(fileno(f)) == 0;
