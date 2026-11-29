@@ -153,14 +153,21 @@ bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_
 
 	switch (id) {
 	case CTL_ATT: {
-		// OFF, 6, 12, 18 dB as the rig's ATT key, those the rig file lists
+		// OFF, 6, 12, 18 dB as the rig's ATT key, those the rig file lists. A rig with
+		// other steps (X6100: 0 and 20 dB) steps through its own list: with only OFF of
+		// the four left the key did nothing (2026-11-29)
 		static const int C_STEPS[] = { 0, 6, 12, 18 };
-		int list[4];
+		int list[RIG_MAX_SIMPLE];
 		size_t n = 0;
 
 		for (size_t i = 0; i < 4; i++) {
 			if (def == NULL || def->n_attenuators == 0 || listed(def->attenuators, def->n_attenuators, C_STEPS[i]))
 				list[n++] = C_STEPS[i];
+		}
+		if (n < 2 && def != NULL) {
+			n = 0;
+			for (size_t i = 0; i < def->n_attenuators && n < RIG_MAX_SIMPLE; i++)
+				list[n++] = def->attenuators[i].num;
 		}
 		if (n < 2)
 			return false;

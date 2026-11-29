@@ -97,6 +97,20 @@ static void test_next(void)
 	set(&st.rx[1].attenuator, 9);	/* set on the rig: back to the start of the key */
 	CHECK(ctl_next(&st, &G_DEF, CTL_ATT, 1, &v) && v == 0);
 
+	// ATT on a rig with other steps (X6100: 0 and 20 dB): its own list
+	{
+		struct rig_def x;
+
+		memset(&x, 0, sizeof(x));
+		x.n_attenuators = 2;
+		x.attenuators[0].num = 0;
+		x.attenuators[1].num = 20;
+		set(&st.rx[1].attenuator, 0);
+		CHECK(ctl_next(&st, &x, CTL_ATT, 1, &v) && v == 20);
+		set(&st.rx[1].attenuator, 20);
+		CHECK(ctl_next(&st, &x, CTL_ATT, 1, &v) && v == 0);
+	}
+
 	// P.AMP: the rig's OFF, PRE1, PRE2
 	set(&st.rx[0].preamp, 1);
 	CHECK(ctl_next(&st, &G_DEF, CTL_PREAMP, 0, &v) && v == 2);
