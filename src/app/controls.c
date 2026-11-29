@@ -202,6 +202,11 @@ bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_
 		*next = next_in(C_THREE, 3, have ? cur : 0);
 		return true;
 	}
+	case CTL_SPLIT:
+		// SPLIT on is 01; the duplex values (10 simplex, 11 DUP-, 12 DUP+) are no split:
+		// with DUP- on the key sent split off and nothing changed (IC-9700, 2026-11-29)
+		*next = have && cur != 0 && cur < 0x10 ? 0 : 1;
+		return true;
 	case CTL_ANT:
 	case CTL_SELECT:
 		*next = have && cur != 0 ? 0 : 1;

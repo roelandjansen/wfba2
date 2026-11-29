@@ -97,6 +97,15 @@ static void test_next(void)
 	set(&st.rx[1].attenuator, 9);	/* set on the rig: back to the start of the key */
 	CHECK(ctl_next(&st, &G_DEF, CTL_ATT, 1, &v) && v == 0);
 
+	// SPLIT: on is 01; with DUP- (11) or simplex (10) on the key turns split on, not off
+	CHECK(ctl_next(&st, &G_DEF, CTL_SPLIT, 0, &v) && v == 1);
+	set(&st.split, 1);
+	CHECK(ctl_next(&st, &G_DEF, CTL_SPLIT, 0, &v) && v == 0);
+	set(&st.split, 0x11);
+	CHECK(ctl_next(&st, &G_DEF, CTL_SPLIT, 0, &v) && v == 1);
+	set(&st.split, 0x10);
+	CHECK(ctl_next(&st, &G_DEF, CTL_SPLIT, 0, &v) && v == 1);
+
 	// ATT on a rig with other steps (X6100: 0 and 20 dB): its own list
 	{
 		struct rig_def x;

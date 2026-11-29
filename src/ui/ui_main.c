@@ -392,7 +392,8 @@ static void update_binds(const struct radio_state *st)
 			if (have && !lv_obj_has_state(b->obj, LV_STATE_PRESSED) && lv_slider_get_value(b->obj) != v)
 				lv_slider_set_value(b->obj, v, LV_ANIM_OFF);
 		} else {
-			ui_button_set_led(b->obj, have && v != 0);
+			// SPLIT: 01; the duplex values (10-12) are no split
+			ui_button_set_led(b->obj, have && v != 0 && (b->id != CTL_SPLIT || v < 0x10));
 		}
 	}
 }
@@ -1643,7 +1644,7 @@ static void update_rig_tags(const struct radio_state *st, bool on)
 		ui_tag_set(G_UI.rit_hz_tag, t, on && (rit != 0 || dtx != 0) ? UI_TAG_BOX : UI_TAG_DIM);
 	}
 	ui_tag_set(G_UI.dualw_tag, "DUAL-W", on && ctl_get(st, CTL_DUAL_W, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
-	// Split/Duplex: SPLIT is 01 (and, on a rig with two receivers, anything else on);
+	// Split/Duplex: SPLIT is 01 (and, on a rig with two receivers, anything else under 10);
 	// one receiver: DUP- / DUP+ apart
 	{
 		const bool have = on && ctl_get(st, CTL_SPLIT, 0, &v);
@@ -1656,7 +1657,10 @@ static void update_rig_tags(const struct radio_state *st, bool on)
 			ui_button_set_led(G_UI.btn_split, have && v == 1);
 			ui_button_set_led(G_UI.btn_dup, have && (v == C_DUP_MINUS || v == C_DUP_PLUS));
 		} else {
-			ui_tag_set(G_UI.split_tag, "SPLIT", have && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+			// Two receivers: SPLIT on anything under 10 (as the rig sends it); DUP- / DUP+
+			// (IC-9700) in the same place, no split
+			ui_tag_set(G_UI.split_tag, have && v == C_DUP_MINUS ? "DUP-" : have && v == C_DUP_PLUS ? "DUP+" : "SPLIT",
+				have && v != 0 && v != C_DUP_OFF ? UI_TAG_BOX : UI_TAG_DIM);
 		}
 	}
 	if (on && ctl_get(st, CTL_TBW, 0, &v)) {
