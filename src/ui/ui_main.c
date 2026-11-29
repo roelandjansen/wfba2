@@ -377,8 +377,13 @@ static void update_binds(const struct radio_state *st)
 		int v = 0;
 		const bool have = G_UI.connected && ctl_get(st, b->id, bind_receiver(b), &v);
 
-		// A command the rig's file lacks (DIGI-SEL on the IC-705): dim, as RS-BA1
-		lv_obj_set_state(b->obj, LV_STATE_DISABLED, G_UI.connected && !link_has(b->id));
+		// A command the rig's file lacks (DIGI-SEL on the IC-705): dim, as RS-BA1. APF and
+		// TPF are dimmed with their mode further on: set here as well they went enabled and
+		// disabled again on every update, and each disable resets LVGL's pointer, so a
+		// dial being dragged lost its turn every few steps (only MAIN's long drags got
+		// a step through, 2026-11-29)
+		if (b->id != CTL_APF && b->id != CTL_TPF)
+			lv_obj_set_state(b->obj, LV_STATE_DISABLED, G_UI.connected && !link_has(b->id));
 
 		if (b->slider) {
 			// Not while the slider is held: the rig's echo would pull it back
