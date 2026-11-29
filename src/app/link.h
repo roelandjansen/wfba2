@@ -84,6 +84,10 @@ void link_set_local_af(int main_sub, int level);		/* 0-255 */
 void link_set_local_mute(int main_sub, bool on);
 int link_local_af(int main_sub);
 bool link_local_mute(int main_sub);
+
+// The IC-9700's SUB band read (band exchange), kept for the next connect and applied now
+void link_set_band_exchange(bool on);
+bool link_band_exchange(void);
 void link_close(void);		/* returns at once; the disconnect finishes in the background */
 void link_wait(void);		/* until a background disconnect has finished */
 bool link_poll(struct link_view *out);	/* true when the connection state changed */

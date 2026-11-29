@@ -101,6 +101,11 @@ struct prefs {
 	// Meters (Option > Meter): bars as RS-BA1, or the arc of libx6100_app
 	//
 	bool meter_arc;
+
+	//
+	// Option > SUB band read: the IC-9700's band exchange (libx6100_app addition 27)
+	//
+	bool band_exchange;
 };
 
 //

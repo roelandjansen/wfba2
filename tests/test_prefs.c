@@ -40,6 +40,7 @@ int main(void)
 	CHECK(strcmp(p.keyer[0], "CQ CQ CQ DE") == 0);
 	CHECK(p.keyer[7][0] == '\0');
 	CHECK(p.af[0] == 255 && p.af[1] == 255 && !p.mute[0] && !p.meter_arc);
+	CHECK(p.band_exchange);
 	CHECK(!p.win[PREFS_WIN_MAIN].valid);
 	CHECK(prefs_load(&p, path) == 0);
 
@@ -51,6 +52,7 @@ int main(void)
 	p.af[1] = 40;
 	p.mute[0] = true;
 	p.meter_arc = true;
+	p.band_exchange = false;
 	p.win[PREFS_WIN_MAIN] = (struct prefs_win){ true, 40, 30, false };
 	p.win[PREFS_WIN_SCOPE_SUB] = (struct prefs_win){ true, 1150, 470, true };
 	CHECK(prefs_save(&p, path) == 0);
@@ -62,6 +64,7 @@ int main(void)
 	CHECK(strcmp(q.audio_out, "USB Audio CODEC Analog Stereo") == 0);
 	CHECK(q.audio_in[0] == '\0');
 	CHECK(q.af[0] == 255 && q.af[1] == 40 && q.mute[0] && !q.mute[1] && q.meter_arc);
+	CHECK(!q.band_exchange);
 	CHECK(q.win[PREFS_WIN_MAIN].valid && q.win[PREFS_WIN_MAIN].x == 40 && q.win[PREFS_WIN_MAIN].y == 30);
 	CHECK(q.win[PREFS_WIN_SCOPE_SUB].valid && q.win[PREFS_WIN_SCOPE_SUB].open);
 	CHECK(q.win[PREFS_WIN_SCOPE_SUB].x == 1150 && q.win[PREFS_WIN_SCOPE_SUB].y == 470);

@@ -9,7 +9,7 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-Status: phases 1 to 10 of `docs/PLAN.md`: the main window with its receiver controls and TX,
+Status: phases 1 to 11 of `docs/PLAN.md`: the main window with its receiver controls and TX,
 the Connect Set dialog, RX (audio, S meters, tuning), both scope windows with their SET
 dialog, the menus, and the Memory, Voice, CW Keyer and Set Mode panels. A few keys stay
 disabled, the rig has no command for them (memo pad, VSC, GROUP). Checked against
@@ -113,7 +113,10 @@ build/release/wfba2 --connect --scope both
   and panels, ticked while open), Option (**Audio**: the RX output and the microphone
   from the SDL devices there are, applied at the next connect, a device that is gone
   falls back to the default; MIC SET; **Arc meter**: the multi-scale arc meter of
-  libx6100_app per receiver in place of the bars, kept between runs), Help (About: the
+  libx6100_app per receiver in place of the bars, kept between runs; **SUB band read
+  (IC-9700)**, on by default: the 9700 answers for its selected band only, so every few
+  seconds, never in TX, the other band is selected a moment, read and selected back
+  (the rig's display shows it; turn it off here if that disturbs), Help (About: the
   wfba2 and libx6100_app commits).
 
 Settings: `~/.config/wfba2/connections.conf` (mode 0600, it holds passwords) and

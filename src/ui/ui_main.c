@@ -613,6 +613,14 @@ static bool scope_main_open(void) { return G_UI.scope_open[0]; }
 static bool scope_sub_open(void) { return G_UI.scope_open[1]; }
 static bool mic_set_open(void) { return !lv_obj_has_flag(G_UI.mic_panel, LV_OBJ_FLAG_HIDDEN); }
 static bool meter_is_arc(void) { return G_UI.meter_arc; }
+static bool band_exchange_on(void) { return link_band_exchange(); }
+
+static void ev_band_exchange(void)
+{
+	link_set_band_exchange(!link_band_exchange());
+	if (G_UI.ev->band_exchange_changed != NULL)
+		G_UI.ev->band_exchange_changed(link_band_exchange());
+}
 
 static void ev_meter(void)
 {
@@ -640,6 +648,7 @@ static const struct menu_item C_MENU_OPTION[] = {
 	{ "Audio...", NULL, NULL, NULL, ui_audio_toggle },
 	{ "MIC SET", NULL, NULL, mic_set_open, ev_mic_set },
 	{ "Arc meter", NULL, NULL, meter_is_arc, ev_meter },
+	{ "SUB band read (IC-9700)", NULL, NULL, band_exchange_on, ev_band_exchange },
 };
 
 static const struct menu_item C_MENU_HELP[] = {

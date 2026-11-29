@@ -342,10 +342,17 @@ static void on_meter_changed(bool arc)
 	prefs_store();
 }
 
+// Option > SUB band read into the settings
+static void on_band_exchange_changed(bool on)
+{
+	G.prefs.band_exchange = on;
+	prefs_store();
+}
+
 static const struct ui_main_events C_MAIN_EVENTS = {
 	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle,
 	on_voice_toggle, on_keyer_toggle, on_setmode_toggle, on_memory_toggle,
-	on_local_audio_changed, on_meter_changed
+	on_local_audio_changed, on_meter_changed, on_band_exchange_changed
 };
 
 //
@@ -502,6 +509,7 @@ int main(int argc, char *argv[])
 		link_set_local_af(ms, G.prefs.af[ms]);
 		link_set_local_mute(ms, G.prefs.mute[ms]);
 	}
+	link_set_band_exchange(G.prefs.band_exchange);
 	ui_main_create(G.screen, &C_MAIN_EVENTS);
 	ui_main_set_meter_arc(G.prefs.meter_arc);
 	ui_panels_create(G.screen, &G.prefs, prefs_store);

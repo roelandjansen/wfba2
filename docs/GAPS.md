@@ -169,6 +169,7 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C20 | SDL playback and capture devices by name, listed, with a fall-back to the default (native target) | 9 | done, `062502c` (addition 24) |
 | C21 | The values no rig file polls read again on idle ticks (a notch switched on the rig never showed) | 10 | done, `eb1e54c` (addition 25) |
 | C22 | A level per receiver in the RX audio (AF / MUTE are wfba2's own) | 10 | done, `0abe5ab` (addition 26) |
+| C23 | IC-9700: the other band read by a band exchange (no Command29: only the selected band answers) | 11 | done, `d52d0e5` (addition 27) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`

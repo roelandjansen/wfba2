@@ -44,6 +44,7 @@ void prefs_init(struct prefs *p)
 	prefs_scope_defaults(&p->scope);
 	p->af[0] = 255;
 	p->af[1] = 255;
+	p->band_exchange = true;
 }
 
 int prefs_file(char *out, size_t size)
@@ -116,6 +117,8 @@ static bool parse_misc(struct prefs *p, const char *key, const char *v)
 		p->mute[0] = n == 1;
 	else if (strcmp(key, "mute_sub") == 0 && (n == 0 || n == 1))
 		p->mute[1] = n == 1;
+	else if (strcmp(key, "band_exchange") == 0 && (n == 0 || n == 1))
+		p->band_exchange = n == 1;
 	else if (strcmp(key, "meter") == 0 && (strcmp(v, "bar") == 0 || strcmp(v, "arc") == 0))
 		p->meter_arc = strcmp(v, "arc") == 0;
 	else
@@ -205,6 +208,7 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "af_main=%d\naf_sub=%d\n", p->af[0], p->af[1]);
 	fprintf(f, "mute_main=%d\nmute_sub=%d\n", p->mute[0] ? 1 : 0, p->mute[1] ? 1 : 0);
 	fprintf(f, "meter=%s\n", p->meter_arc ? "arc" : "bar");
+	fprintf(f, "band_exchange=%d\n", p->band_exchange ? 1 : 0);
 	for (int w = 0; w < PREFS_WIN_COUNT; w++) {
 		if (!p->win[w].valid)
 			continue;

@@ -43,6 +43,7 @@ struct link {
 	// AF / MUTE per receiver: wfba2's own level (session_set_rx_volume)
 	int local_af[2];
 	bool local_mute[2];
+	bool band_exchange;
 	bool audio;
 	bool capture;		/* TX audio from the capture device */
 	int tx_level;		/* LAN TX level, % */
@@ -82,7 +83,7 @@ struct link {
 	int mem_end;
 };
 
-static struct link G_LINK = { .step_hz = 100, .local_af = { 255, 255 } };
+static struct link G_LINK = { .step_hz = 100, .local_af = { 255, 255 }, .band_exchange = true };
 
 //
 // Mapping
@@ -255,6 +256,18 @@ bool link_local_mute(int main_sub)
 {
 	return main_sub >= 0 && main_sub <= 1 && G_LINK.local_mute[main_sub];
 }
+
+void link_set_band_exchange(bool on)
+{
+	G_LINK.band_exchange = on;
+	if (G_LINK.s != NULL)
+		session_set_band_exchange(G_LINK.s, on);
+}
+
+bool link_band_exchange(void)
+{
+	return G_LINK.band_exchange;
+}
 //
 // Lifecycle
 //
@@ -322,6 +335,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	session_set_step(G_LINK.s, G_LINK.step_hz);
 	local_apply(0);
 	local_apply(1);
+	session_set_band_exchange(G_LINK.s, G_LINK.band_exchange);
 	if (dev_rate != 0) {
 		audio_sdl_attach(G_LINK.s);
 		G_LINK.audio = true;
