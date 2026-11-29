@@ -102,9 +102,12 @@ to see what a rig answers.
 - **Connect Set** (toolbar): saved connections, up to 16, as the libx6100_app connect
   page. Pick one to fill the form; Save keeps the form under its name; Delete removes
   the picked one; Connect connects with the form.
-- **Remote** (toolbar): the rig on / off, as RS-BA1's. Blue while the rig is on; a click
-  asks "Off?" and a second click within 3 s switches it off (standby: the connection stays,
-  the rig shows as off); a click switches it on again. Dim on a rig without Power Control
+- **Remote** (toolbar): the rig on / standby, as RS-BA1's (standby - on - standby: the rig
+  keeps its LAN in standby, its Power OFF setting for remote on Standby). Blue while the rig
+  is on; a click
+  asks "Stby?" and a second click within 3 s sends it to standby (the connection stays,
+  the status bar says the rig may be in standby); a click switches it on again ("switching
+  on ..." until it answers). Dim on a rig without Power Control
   in its rig file (the X6100: it is the computer that runs the server, nothing could switch
   it on again).
 - **Connect** (toolbar): connects with the values last used, or disconnects. RX audio

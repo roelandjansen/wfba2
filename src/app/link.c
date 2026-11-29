@@ -1005,14 +1005,14 @@ uint32_t link_fixed_edge_seq(void)
 }
 
 //
-// Toolbar Remote: the rig on / off
+// Toolbar Remote: the rig on / to standby (and back: the rig keeps its LAN in standby)
 //
 
 int link_power(bool on)
 {
 	if (G_LINK.s == NULL)
 		return -1;
-	log_msg("%s: switching the rig %s", G_LINK.label, on ? "on" : "off");
+	log_msg("%s: switching the rig %s", G_LINK.label, on ? "on" : "to standby");
 	return session_power(G_LINK.s, on ? 1 : 0);
 }
 

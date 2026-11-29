@@ -102,7 +102,8 @@ struct ui_main {
 	lv_obj_t *tool_remote;		/* the toolbar Remote tile: the rig on / off */
 	lv_obj_t *tool_remote_text;
 	bool rig_on;			/* connected and the rig answering (its rig file in) */
-	uint32_t remote_confirm;	/* lv tick of the first click to switch off, 0 none */
+	uint32_t remote_confirm;	/* lv tick of the first click to standby, 0 none */
+	bool power_on_sent;		/* switched on from Remote: "switching on" until the rig answers */
 	lv_obj_t *tool_scope_tile[2];
 	bool scope_open[2];		/* the scope windows, for View */
 
@@ -937,9 +938,10 @@ static lv_obj_t *tool(lv_obj_t *bar, int32_t x, const char *symbol, const char *
 }
 
 //
-// Toolbar Remote (RS-BA1's): the rig on / off. On: one click. Off: a second click within
-// C_REMOTE_CONFIRM_MS (the caption asks "Off?"), so a stray click does not switch a rig
-// off. A rig without Power Control in its file (the X6100: it is the computer that runs
+// Toolbar Remote (RS-BA1's): the rig on / to standby (stby - on - stby: the rig keeps its LAN
+// in standby, so it can be switched on again). On: one click. Standby: a second click within
+// C_REMOTE_CONFIRM_MS (the caption asks "Stby?"), so a stray click does not send the rig to
+// standby. A rig without Power Control in its file (the X6100: it is the computer that runs
 // the server, nothing could switch it on again) is not switched
 //
 
@@ -952,7 +954,8 @@ static void on_remote(lv_event_t *e)
 		return;
 	if (!G_UI.rig_on) {
 		G_UI.remote_confirm = 0;
-		link_power(true);
+		if (link_power(true) == 0)
+			G_UI.power_on_sent = true;
 		return;
 	}
 	if (!link_has_power()) {
@@ -1559,6 +1562,7 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	G_UI.tool_remote_text = keep.tool_remote_text;
 	G_UI.rig_on = keep.rig_on;
 	G_UI.remote_confirm = keep.remote_confirm;
+	G_UI.power_on_sent = keep.power_on_sent;
 	G_UI.tool_connect_text = keep.tool_connect_text;
 	memcpy(G_UI.tool_scope_tile, keep.tool_scope_tile, sizeof(G_UI.tool_scope_tile));
 	memcpy(G_UI.tool_scope_cap, keep.tool_scope_cap, sizeof(G_UI.tool_scope_cap));
@@ -1963,12 +1967,14 @@ void ui_main_update(const struct link_view *v)
 	//
 	{
 		G_UI.rig_on = connected && st->rig_valid;
+		if (G_UI.rig_on || !connected)
+			G_UI.power_on_sent = false;
 		const bool confirm = G_UI.remote_confirm != 0 && lv_tick_elaps(G_UI.remote_confirm) < C_REMOTE_CONFIRM_MS;
 		const bool usable = connected && (!G_UI.rig_on || link_has_power());
 
 		if (!confirm)
 			G_UI.remote_confirm = 0;
-		set_label(G_UI.tool_remote_text, confirm ? "Off?" : "Remote");
+		set_label(G_UI.tool_remote_text, confirm ? "Stby?" : "Remote");
 		lv_obj_set_style_text_color(G_UI.tool_remote_text, lv_color_hex(confirm ? 0xffb020 :
 			!usable ? UI_C_LCD_DIM : G_UI.rig_on ? UI_C_TOOL_ACTIVE : UI_C_TOOL_TEXT), 0);
 		lv_obj_set_style_bg_color(G_UI.tool_remote, lv_color_hex(G_UI.rig_on && usable ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
@@ -2111,6 +2117,9 @@ void ui_main_update(const struct link_view *v)
 			snprintf(text, sizeof(text), "%s   TX", v->text);
 		else if (connected && v->tx_refused)
 			snprintf(text, sizeof(text), "%s   TX in use by another client", v->text);
+		else if (connected && !v->radio.rig_valid)	/* the rig on / standby: as libx6100_app's overlay */
+			snprintf(text, sizeof(text), "%s", G_UI.power_on_sent ? "Switching the rig on ..." :
+				"Rig in standby? Remote switches it on");
 		else if (connected && !v->capture)
 			snprintf(text, sizeof(text), "%s   no microphone: TX off", v->text);
 		else
