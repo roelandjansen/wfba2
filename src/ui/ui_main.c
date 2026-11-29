@@ -47,8 +47,8 @@
 #define C_LCD_W		664
 #define C_LCD_H		366
 #define C_SUB_X		340		/* SUB half of the LCD */
-#define C_ARC_W		240		/* the arc meters: width, places (under MEMO, GROUP hidden) */
-#define C_ARC_Y		229
+#define C_ARC_W		234		/* the arc meters: width, places (under MEMO, GROUP hidden) */
+#define C_ARC_Y		232		/* clear of MEMO's border (ends at 230); 232 + 133 high: the LCD's 366 */
 #define C_ARC_X_MAIN	34
 #define C_ARC_X_SUB	(C_SUB_X + 46)
 
