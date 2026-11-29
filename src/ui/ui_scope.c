@@ -44,8 +44,7 @@
 #define C_EDGE_Y	24
 #define C_EDGE_H	18
 #define C_SPEC_Y	42
-#define C_SPEC_H	160
-#define C_WF_Y		(C_SPEC_Y + C_SPEC_H)
+#define C_SPEC_H	160		/* at the design size; spectrum and waterfall share a taller window */
 #define C_WF_H		150		/* at the design size; it grows with a taller window */
 #define C_AXIS_H	20		/* the axis labels under the waterfall */
 #define C_PLOT_MAX	3000		/* the widest plot: a window this wide (design scale) */
@@ -91,6 +90,7 @@ struct scope_win {
 	uint32_t *spec_px;
 	uint32_t *wf_px;
 	int plot_w;				/* the plot's width: the window's less the margins */
+	int spec_h;				/* the spectrum's height */
 	int wf_h;				/* the waterfall's height */
 	uint8_t cur[C_PLOT_MAX];
 	uint8_t peak[C_PLOT_MAX];
@@ -251,13 +251,13 @@ static void build_palette(void)
 // Drawing
 //
 
-static int level_y(int v, int amp)
+static int level_y(int v, int amp, int h)
 {
 	if (v > amp)
 		v = amp;
 	if (v < 0)
 		v = 0;
-	return C_SPEC_H - 1 - v * (C_SPEC_H - 1) / amp;
+	return h - 1 - v * (h - 1) / amp;
 }
 
 static int marker_x(const struct scope_win *w)
@@ -271,7 +271,7 @@ static void draw_spectrum(struct scope_win *w)
 {
 	const struct prefs_scope *s = settings();
 	const int W = w->plot_w;
-	const int H = C_SPEC_H;
+	const int H = w->spec_h;
 	const int amp = w->amp_max > 0 ? w->amp_max : 200;
 	const int marker = marker_x(w);
 	const bool fill = s->waveform != PREFS_WAVE_LINE;
@@ -297,7 +297,7 @@ static void draw_spectrum(struct scope_win *w)
 	}
 
 	for (int x = 0; x < W; x++) {
-		const int top = level_y((int)(w->avg[x] + 0.5f), amp);
+		const int top = level_y((int)(w->avg[x] + 0.5f), amp, H);
 
 		// No data from the rig here: hatched, no waveform
 		if (x >= data_w) {
@@ -311,7 +311,7 @@ static void draw_spectrum(struct scope_win *w)
 		// Max hold behind, the current waveform over it, its outline on top (joined to
 		// the column before, so a steep edge is a line)
 		if (s->max_hold != PREFS_HOLD_OFF) {
-			const int ptop = level_y(w->peak[x], amp);
+			const int ptop = level_y(w->peak[x], amp, H);
 
 			for (int y = ptop; y < H; y++)
 				w->spec_px[(size_t)y * (size_t)W + (size_t)x] = c_peak;
@@ -339,7 +339,7 @@ static void draw_spectrum(struct scope_win *w)
 
 		lv_obj_update_flag(w->nodata, LV_OBJ_FLAG_HIDDEN, !show);
 		if (show)
-			lv_obj_set_pos(w->nodata, C_PLOT_X + data_w + (W - data_w) / 2 - 22, C_SPEC_Y + C_SPEC_H / 2 - 7);
+			lv_obj_set_pos(w->nodata, C_PLOT_X + data_w + (W - data_w) / 2 - 22, C_SPEC_Y + w->spec_h / 2 - 7);
 	}
 	lv_obj_invalidate(w->spec);
 }
@@ -749,14 +749,14 @@ static void build_bar(lv_obj_t *scr, struct scope_win *w)
 
 
 //
-// Window size: the plot as wide as the window, the waterfall as tall; the header and
+// Window size: the plot as wide as the window, spectrum and waterfall as tall; the header and
 // the bottom bar across, their right-hand parts kept at the right edge
 //
 
 static void layout(struct scope_win *w, int32_t sw, int32_t sh)
 {
 	const int32_t dx = sw - UI_SCOPE_W;
-	const int32_t axis_y = C_WF_Y + w->wf_h;
+	const int32_t axis_y = C_SPEC_Y + w->spec_h + w->wf_h;
 	const int32_t bar_y = axis_y + C_AXIS_H;
 
 	lv_obj_set_width(w->head, sw);
@@ -765,6 +765,7 @@ static void layout(struct scope_win *w, int32_t sw, int32_t sh)
 	lv_obj_set_x(w->rx_tag, 536 + dx);
 	lv_obj_set_x(w->grid, 592 + dx);
 	lv_obj_set_x(w->edge_hi, C_PLOT_X + w->plot_w - 118);
+	lv_obj_set_y(w->wf, C_SPEC_Y + w->spec_h);
 	for (int i = 0; i < C_AXIS_N; i++) {
 		const int32_t x = C_PLOT_X + i * (w->plot_w - 1) / (C_AXIS_N - 1);
 
@@ -781,7 +782,10 @@ static void scope_fit(lv_display_t *disp, int32_t sw, int32_t sh, void *user)
 {
 	struct scope_win *w = user;
 	int plot_w = (int)sw - (UI_SCOPE_W - UI_SCOPE_PLOT_W);
-	int wf_h = C_WF_H + (int)(sh - UI_SCOPE_H);
+	// Extra height shared as at the design size: 160 spectrum to 150 waterfall
+	const int extra = (int)(sh - UI_SCOPE_H);
+	int spec_h = C_SPEC_H + extra * C_SPEC_H / (C_SPEC_H + C_WF_H);
+	int wf_h = C_WF_H + extra - (spec_h - C_SPEC_H);
 	uint32_t *spec;
 	uint32_t *wf;
 
@@ -790,23 +794,26 @@ static void scope_fit(lv_display_t *disp, int32_t sw, int32_t sh, void *user)
 		plot_w = C_PLOT_MAX;
 	if (plot_w < UI_SCOPE_PLOT_W / 2)
 		plot_w = UI_SCOPE_PLOT_W / 2;
+	if (spec_h < C_SPEC_H / 2)
+		spec_h = C_SPEC_H / 2;
 	if (wf_h < C_WF_H / 2)
 		wf_h = C_WF_H / 2;
-	if (plot_w != w->plot_w || wf_h != w->wf_h) {
-		spec = malloc((size_t)plot_w * C_SPEC_H * sizeof(uint32_t));
+	if (plot_w != w->plot_w || spec_h != w->spec_h || wf_h != w->wf_h) {
+		spec = malloc((size_t)plot_w * (size_t)spec_h * sizeof(uint32_t));
 		wf = malloc((size_t)plot_w * (size_t)wf_h * sizeof(uint32_t));
 		if (spec == NULL || wf == NULL) {
 			free(spec);
 			free(wf);
 			return;		/* the old size stays */
 		}
-		lv_canvas_set_buffer(w->spec, spec, plot_w, C_SPEC_H, LV_COLOR_FORMAT_ARGB8888);
+		lv_canvas_set_buffer(w->spec, spec, plot_w, spec_h, LV_COLOR_FORMAT_ARGB8888);
 		lv_canvas_set_buffer(w->wf, wf, plot_w, wf_h, LV_COLOR_FORMAT_ARGB8888);
 		free(w->spec_px);
 		free(w->wf_px);
 		w->spec_px = spec;
 		w->wf_px = wf;
 		w->plot_w = plot_w;
+		w->spec_h = spec_h;
 		w->wf_h = wf_h;
 		memset(w->cur, 0, sizeof(w->cur));
 		memset(w->avg, 0, sizeof(w->avg));
@@ -863,7 +870,8 @@ bool ui_scope_open(int main_sub)
 	w->centre_mode = true;
 	w->plot_w = UI_SCOPE_PLOT_W;
 	w->wf_h = C_WF_H;
-	w->spec_px = malloc((size_t)w->plot_w * C_SPEC_H * sizeof(uint32_t));
+	w->spec_h = C_SPEC_H;
+	w->spec_px = malloc((size_t)w->plot_w * (size_t)w->spec_h * sizeof(uint32_t));
 	w->wf_px = malloc((size_t)w->plot_w * (size_t)w->wf_h * sizeof(uint32_t));
 	w->disp = w->spec_px != NULL && w->wf_px != NULL ? lv_sdl_window_create(UI_SCOPE_W, UI_SCOPE_H) : NULL;
 	if (w->disp == NULL) {
@@ -904,10 +912,10 @@ bool ui_scope_open(int main_sub)
 
 	build_header(scr, w);
 	build_edges_axis(scr, w);
-	w->spec = canvas(scr, w, C_SPEC_Y, C_SPEC_H, w->spec_px);
+	w->spec = canvas(scr, w, C_SPEC_Y, w->spec_h, w->spec_px);
 	w->nodata = ui_text(scr, 0, 0, "no data", UI_F_TEXT, 0x9a9a9a);
 	lv_obj_add_flag(w->nodata, LV_OBJ_FLAG_HIDDEN);
-	w->wf = canvas(scr, w, C_WF_Y, w->wf_h, w->wf_px);
+	w->wf = canvas(scr, w, C_SPEC_Y + w->spec_h, w->wf_h, w->wf_px);
 	build_bar(scr, w);
 	layout(w, UI_SCOPE_W, UI_SCOPE_H);
 
@@ -1045,7 +1053,7 @@ bool ui_scope_wheel(int main_sub, int32_t x, int32_t y, int dy)
 		link_scope_span(main_sub, dy > 0 ? 1 : -1);
 		return true;
 	}
-	if (x < C_PLOT_X || x >= C_PLOT_X + w->plot_w || y < C_SPEC_Y || y >= C_WF_Y + w->wf_h)
+	if (x < C_PLOT_X || x >= C_PLOT_X + w->plot_w || y < C_SPEC_Y || y >= C_SPEC_Y + w->spec_h + w->wf_h)
 		return false;
 	return link_tune(main_sub, dy) == 0;
 }

@@ -111,8 +111,8 @@ build/release/wfba2 --connect --scope both
   positions and sizes, and the scope windows that were open, come back at the next start.
 - **Window size**: every window can be resized and fills it. The main window scales,
   its menu, toolbar and status bar run across the full width and the panels sit in the
-  middle. The scope window lays itself out again: the plot as wide as the window, the
-  waterfall as tall.
+  middle. The scope window lays itself out again: the plot as wide as the window,
+  spectrum and waterfall sharing the height as at the design size.
 - **Menus**: File (Connect / Disconnect, Connect Set, Exit), View (the scope windows
   and panels, ticked while open), Option (**Audio**: the RX output and the microphone
   from the SDL devices there are, applied at the next connect, a device that is gone
