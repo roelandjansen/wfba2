@@ -347,3 +347,23 @@ void scale_clock_text(time_t t, char *out, size_t size)
 		snprintf(off, sizeof(off), "%s", "+0000");
 	snprintf(out, size, "UTC %s  LT %s%.3s:%.2s", utc, lt, off, off + 3);
 }
+
+//
+// The network figures (libx6100_app addition 37), wfview's wording
+//
+
+void scale_net_text(int rx_latency_ms, int rtt_ms, uint32_t sent, uint32_t lost, char *out, size_t size)
+{
+	char rx[16];
+	char rtt[16];
+
+	if (rx_latency_ms > 0)
+		snprintf(rx, sizeof(rx), "%d", rx_latency_ms);
+	else
+		snprintf(rx, sizeof(rx), "%s", "---");
+	if (rtt_ms >= 0)
+		snprintf(rtt, sizeof(rtt), "%d", rtt_ms);
+	else
+		snprintf(rtt, sizeof(rtt), "%s", "---");
+	snprintf(out, size, "rx latency %s ms / rtt %s ms / loss %" PRIu32 "/%" PRIu32, rx, rtt, lost, sent);
+}

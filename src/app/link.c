@@ -435,6 +435,10 @@ bool link_poll(struct link_view *out)
 	//
 	out->capture = G_LINK.capture;
 	out->tx_available = info.tx_available;
+	out->rx_latency_ms = info.audio_latency_ms;	/* the network figures (core addition 37) */
+	out->rtt_ms = info.rtt_ms;
+	out->packets_sent = info.packets_sent;
+	out->packets_lost = info.packets_lost;
 	out->tx_refused = info.tx_refused;
 	out->ptt = info.ptt;
 	out->ptt_remaining_s = info.ptt ? info.ptt_remaining_s : 0;

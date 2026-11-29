@@ -204,6 +204,8 @@ struct ui_main {
 	lv_obj_t *clock;		/* the status bar's clock: UTC and local time, ISO 8601 */
 	int32_t clock_w;
 	time_t clock_sec;		/* the second shown */
+	lv_obj_t *net;			/* rx latency / rtt / loss (wfview's line), left of the clock */
+	int32_t net_w;
 };
 
 static struct ui_main G_UI;
@@ -1535,6 +1537,8 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	G_UI.clock = keep.clock;
 	G_UI.clock_w = keep.clock_w;
 	G_UI.clock_sec = keep.clock_sec;
+	G_UI.net = keep.net;
+	G_UI.net_w = keep.net_w;
 	G_UI.meter_arc = keep.meter_arc;
 	G_UI.one_hz = keep.one_hz;
 
@@ -1593,7 +1597,10 @@ void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev)
 	G_UI.clock_w = ui_digits_width(UI_F_TEXT, "UTC 0000-00-00T00:00:00Z  LT 0000-00-00T00:00:00+00:00");
 	G_UI.clock = ui_digits(G_UI.statusbar, UI_MAIN_W - G_UI.clock_w - 8, 3, G_UI.clock_w, UI_F_TEXT,
 		UI_C_STATUS_TEXT);
-	lv_obj_set_width(G_UI.status, UI_MAIN_W - G_UI.clock_w - 32);
+	G_UI.net_w = ui_digits_width(UI_F_TEXT, "rx latency 0000 ms / rtt 0000 ms / loss 00000/000000");
+	G_UI.net = ui_digits(G_UI.statusbar, UI_MAIN_W - G_UI.clock_w - G_UI.net_w - 32, 3, G_UI.net_w, UI_F_TEXT,
+		UI_C_STATUS_TEXT);
+	lv_obj_set_width(G_UI.status, UI_MAIN_W - G_UI.clock_w - G_UI.net_w - 48);
 	build_menu_catcher(root);
 
 	// Two receivers until a rig says otherwise
@@ -1611,7 +1618,8 @@ void ui_main_fit(int32_t w, int32_t h)
 	lv_obj_set_pos(G_UI.statusbar, 0, h - C_STATUS_H);
 	lv_obj_set_width(G_UI.statusbar, w);
 	lv_obj_set_x(G_UI.clock, w - G_UI.clock_w - 8);
-	lv_obj_set_width(G_UI.status, w - G_UI.clock_w - 32);
+	lv_obj_set_x(G_UI.net, w - G_UI.clock_w - G_UI.net_w - 32);
+	lv_obj_set_width(G_UI.status, w - G_UI.clock_w - G_UI.net_w - 48);
 	lv_obj_set_size(G_UI.menu_catcher, w, h - C_MENU_H);
 }
 
@@ -1880,6 +1888,17 @@ void ui_main_update(const struct link_view *v)
 			scale_clock_text(now, t, sizeof(t));
 			ui_digits_set(G_UI.clock, t);
 		}
+	}
+
+	// The network while connected, as wfview's status line (libx6100_app addition 37)
+	{
+		char t[96];
+
+		if (connected)
+			scale_net_text(v->rx_latency_ms, v->rtt_ms, v->packets_sent, v->packets_lost, t, sizeof(t));
+		else
+			t[0] = '\0';
+		ui_digits_set(G_UI.net, t);
 	}
 	const int active = connected && st->rx_selected.valid ? st->rx_selected.value : 0;
 	const uint32_t step = v != NULL ? v->step_hz : 100;

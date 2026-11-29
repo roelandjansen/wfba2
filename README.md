@@ -133,6 +133,9 @@ to see what a rig answers.
   where the rig has them), and a DV key appears for rigs with DV.
 - **Clock** (status bar, right): the computer's time in ISO 8601, UTC and local time with
   its offset: `UTC 2026-11-29T15:11:45Z  LT 2026-11-29T16:11:45+01:00`.
+  Left of it, while connected, the network as wfview shows it: `rx latency 152 ms / rtt
+  3 ms / loss 0/1234` (the RX audio buffered, the ping round trip, the packets the
+  radio asked for again out of those sent).
 - **Window size**: every window can be resized and fills it. The main window scales,
   its menu, toolbar and status bar run across the full width and the panels sit in the
   middle. The scope window lays itself out again: the plot as wide as the window,

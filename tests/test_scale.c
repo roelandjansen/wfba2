@@ -259,6 +259,19 @@ static void test_clock(void)
 	tzset();
 }
 
+// The network figures, wfview's wording; unknown ones as ---
+static void test_net(void)
+{
+	char t[96];
+
+	scale_net_text(152, 3, 1234u, 0u, t, sizeof(t));
+	CHECK(strcmp(t, "rx latency 152 ms / rtt 3 ms / loss 0/1234") == 0);
+	scale_net_text(0, -1, 0u, 0u, t, sizeof(t));
+	CHECK(strcmp(t, "rx latency --- ms / rtt --- ms / loss 0/0") == 0);
+	scale_net_text(80, 0, 99999u, 12u, t, sizeof(t));
+	CHECK(strcmp(t, "rx latency 80 ms / rtt 0 ms / loss 12/99999") == 0);
+}
+
 int main(void)
 {
 	test_freq();
@@ -271,6 +284,7 @@ int main(void)
 	test_po_arc();
 	test_scope_data_len();
 	test_clock();
+	test_net();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_scale: %d failed\n", G_FAILS);
