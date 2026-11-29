@@ -9,7 +9,7 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-Status: phases 1 to 11 of `docs/PLAN.md`: the main window with its receiver controls and TX,
+Status: phases 1 to 12 of `docs/PLAN.md`: the main window with its receiver controls and TX,
 the Connect Set dialog, RX (audio, S meters, tuning), both scope windows with their SET
 dialog, the menus, and the Memory, Voice, CW Keyer and Set Mode panels. A few keys stay
 disabled, the rig has no command for them (memo pad, VSC, GROUP). Checked against
@@ -109,6 +109,11 @@ build/release/wfba2 --connect --scope both
   down / up step through the channels, **MW** writes and **M-CLR** clears the one shown.
 - **Exit**, closing the main window or Ctrl-C disconnect cleanly first. The window
   positions and sizes, and the scope windows that were open, come back at the next start.
+- **One-receiver rigs** (IC-705, X6100): the window changes to RS-BA1's one-receiver layout
+  when such a rig connects: one LCD with DUP and SPLIT, one FILTER column, SPLIT / DUP /
+  A/B / A=B in the VFO panel, a SIGNALING panel (TONE), one gain panel, one dial and a
+  single Scope. The BAND keys follow the rig file for every rig (2 m, 70 cm, 23 cm, 4 m
+  where the rig has them), and a DV key appears for rigs with DV.
 - **Window size**: every window can be resized and fills it. The main window scales,
   its menu, toolbar and status bar run across the full width and the panels sit in the
   middle. The scope window lays itself out again: the plot as wide as the window,

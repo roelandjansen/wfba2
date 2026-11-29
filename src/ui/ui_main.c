@@ -107,6 +107,20 @@ struct ui_main {
 	lv_obj_t *statusbar;
 	int menu_open;
 	lv_obj_t *tool_connect_text;
+	lv_obj_t *tool_scope_cap[2];	/* "Scope(MAIN)" / "Scope(SUB)"; one "Scope" for one receiver */
+	lv_obj_t *tool_tail[3];		/* Set Mode, Connect Set, Exit: one tile left with one Scope */
+	lv_obj_t *tool_tail_cap[3];
+
+	// The body: rebuilt for the rig in use (two receivers or one). In the one-receiver
+	// layout the SUB parts go to the hidden sink, so every pointer stays good
+	lv_obj_t *body;
+	lv_obj_t *sink;
+	bool single;
+	int layout_model;		/* the rig the body was built for, -1 none */
+	lv_obj_t *dup_tag;		/* DUP- / DUP+ (one receiver) */
+	lv_obj_t *btn_split;		/* one receiver: SPLIT and DUP from Split/Duplex */
+	lv_obj_t *btn_dup;
+	int split_v;			/* Split/Duplex as last read (ui_main_update) */
 
 	//
 	// LCD
@@ -169,7 +183,8 @@ struct ui_main {
 	lv_obj_t *local_mute[2];
 	lv_obj_t *btn_apf[2];		/* CW only, as on the rig */
 	lv_obj_t *btn_tpf[2];		/* RTTY only */
-	lv_obj_t *btn_mode[6];		/* SSB, CW, RTTY, PSK, AM, FM: the selected receiver's blue */
+	lv_obj_t *btn_mode[7];		/* SSB, CW, RTTY, PSK, AM, FM (DV): the selected receiver's blue */
+	size_t n_mode_keys;
 	int active;			/* the selected receiver: 0 MAIN, 1 SUB */
 	int mem_channel;		/* the rig's memory channel, 0 unknown */
 	bool connected;
@@ -825,13 +840,13 @@ static void build_toolbar(lv_obj_t *scr)
 	tool(bar, 166, LV_SYMBOL_LIST, "Memory", on_memory, NULL);
 	tool(bar, 244, LV_SYMBOL_AUDIO, "Voice", on_voice, NULL);
 	tool(bar, 322, LV_SYMBOL_KEYBOARD, "CW Keyer", on_keyer, NULL);
-	G_UI.tool_scope_tile[0] = tool(bar, 400, LV_SYMBOL_IMAGE, "Scope(MAIN)", NULL, NULL);
+	G_UI.tool_scope_tile[0] = tool(bar, 400, LV_SYMBOL_IMAGE, "Scope(MAIN)", NULL, &G_UI.tool_scope_cap[0]);
 	lv_obj_add_event_cb(G_UI.tool_scope_tile[0], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)0);
-	G_UI.tool_scope_tile[1] = tool(bar, 478, LV_SYMBOL_IMAGE, "Scope(SUB)", NULL, NULL);
+	G_UI.tool_scope_tile[1] = tool(bar, 478, LV_SYMBOL_IMAGE, "Scope(SUB)", NULL, &G_UI.tool_scope_cap[1]);
 	lv_obj_add_event_cb(G_UI.tool_scope_tile[1], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)1);
-	tool(bar, 556, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, NULL);
-	tool(bar, 634, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, NULL);
-	tool(bar, 712, LV_SYMBOL_CLOSE, "Exit", on_quit, NULL);
+	G_UI.tool_tail[0] = tool(bar, 556, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, &G_UI.tool_tail_cap[0]);
+	G_UI.tool_tail[1] = tool(bar, 634, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, &G_UI.tool_tail_cap[1]);
+	G_UI.tool_tail[2] = tool(bar, 712, LV_SYMBOL_CLOSE, "Exit", on_quit, &G_UI.tool_tail_cap[2]);
 }
 
 //
@@ -882,6 +897,18 @@ static void build_mic_panel(lv_obj_t *body)
 	b = ui_button(p, 160, 104, 84, 24, "CLOSE", false);
 	ui_button_on_click(b, on_mic_set, NULL);
 	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+}
+
+//
+// The rig the body is being built for (rebuild_body) and the parent of a SUB part: the
+// hidden sink in the one-receiver layout
+//
+
+static const struct rig_def *G_BUILD_DEF;
+
+static lv_obj_t *sub_parent(lv_obj_t *p)
+{
+	return G_UI.single ? G_UI.sink : p;
 }
 
 //
@@ -967,16 +994,16 @@ static void build_meters(lv_obj_t *lcd)
 	//
 	// SUB: S only
 	//
-	s_scale(bars, C_SUB_X + 48, 268, true);
-	ui_text(bars, C_SUB_X + 34, 285, "S", UI_F_SMALL, UI_C_LCD_DIM);
-	meter_row(bars, C_SUB_X + 48, 284, 240, G_UI.s_ticks[1]);
+	s_scale(sub_parent(bars), C_SUB_X + 48, 268, true);
+	ui_text(sub_parent(bars), C_SUB_X + 34, 285, "S", UI_F_SMALL, UI_C_LCD_DIM);
+	meter_row(sub_parent(bars), C_SUB_X + 48, 284, 240, G_UI.s_ticks[1]);
 
 	//
 	// Arc meters (Option > Arc meter): one a receiver, in place of the bars
 	//
 	G_UI.meter_arcs = meter_layer(lcd);
 	for (int ms = 0; ms < 2; ms++) {
-		G_UI.arc[ms] = ui_arc_create(G_UI.meter_arcs, C_ARC_W);
+		G_UI.arc[ms] = ui_arc_create(ms == 0 ? G_UI.meter_arcs : sub_parent(G_UI.meter_arcs), C_ARC_W);
 		if (G_UI.arc[ms] != NULL)
 			lv_obj_set_pos(ui_arc_obj(G_UI.arc[ms]), ms == 0 ? C_ARC_X_MAIN : C_ARC_X_SUB, C_ARC_Y);
 	}
@@ -1049,7 +1076,7 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 
 static void build_lcd(lv_obj_t *body)
 {
-	static const char *const C_MODES[] = { "SSB", "CW", "RTTY", "PSK", "AM", "FM" };
+	static const char *const C_MODES[] = { "SSB", "CW", "RTTY", "PSK", "AM", "FM", "DV" };
 	lv_obj_t *frame = ui_panel(body, C_LCD_X - 4, C_LCD_Y - 2, C_LCD_W + 8, 420, NULL);
 	lv_obj_t *lcd = ui_box(frame, 3, 2, C_LCD_W, C_LCD_H, UI_C_LCD_BG);
 
@@ -1061,10 +1088,12 @@ static void build_lcd(lv_obj_t *body)
 	G_UI.rx_lamp = ui_tag(lcd, 10, 140, 34, "RX", UI_TAG_DIM);
 
 	build_rx(lcd, &G_UI.rx[0], 0, true);
-	build_rx(lcd, &G_UI.rx[1], C_SUB_X, false);
+	build_rx(sub_parent(lcd), &G_UI.rx[1], C_SUB_X, false);
 
-	G_UI.dualw_tag = ui_tag(lcd, 290, 176, 86, "DUAL-W", UI_TAG_DIM);
-	G_UI.split_tag = ui_tag(lcd, 290, 224, 86, "SPLIT", UI_TAG_DIM);
+	G_UI.dualw_tag = ui_tag(sub_parent(lcd), 290, 176, 86, "DUAL-W", UI_TAG_DIM);
+	G_UI.split_tag = ui_tag(lcd, G_UI.single ? 560 : 290, G_UI.single ? 128 : 224, 86, "SPLIT", UI_TAG_DIM);
+	if (G_UI.single)
+		G_UI.dup_tag = ui_tag(lcd, 460, 128, 86, "DUP", UI_TAG_DIM);
 	G_UI.tbw_tag = ui_tag(lcd, 370, 340, 0, "TBW", UI_TAG_DIM);
 	G_UI.bkin_tag = ui_tag(lcd, 476, 340, 0, "BKIN", UI_TAG_DIM);
 	build_meters(lcd);
@@ -1072,29 +1101,37 @@ static void build_lcd(lv_obj_t *body)
 	ui_text(frame, 0, C_LCD_H + 4, "MODE", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	lv_obj_set_width(lv_obj_get_child(frame, -1), C_LCD_W + 8);
 	lv_obj_set_style_text_align(lv_obj_get_child(frame, -1), LV_TEXT_ALIGN_CENTER, 0);
-	for (size_t i = 0; i < sizeof(C_MODES) / sizeof(C_MODES[0]); i++) {
-		G_UI.btn_mode[i] = ui_button(frame, 14 + (int32_t)i * 113, C_LCD_H + 24, 75, 22, C_MODES[i], false);
+	// DV where the rig has it (IC-705): seven keys, closer together
+	G_UI.n_mode_keys = ctl_mode_num(G_BUILD_DEF, "DV") >= 0 ? 7 : 6;
+	for (size_t i = 0; i < G_UI.n_mode_keys; i++) {
+		const int32_t step = G_UI.n_mode_keys == 7 ? 95 : 113;
+
+		G_UI.btn_mode[i] = ui_button(frame, 14 + (int32_t)i * step, C_LCD_H + 24, 75, 22, C_MODES[i], false);
 		ui_button_on_click(G_UI.btn_mode[i], on_mode, key(C_MODES[i]));
 	}
 }
 
 //
-// Band column: the selected receiver to its last frequency on that band
+// Band column: the selected receiver to its last frequency on that band; the keys from
+// the rig file
 //
 
 static void build_band(lv_obj_t *body)
 {
-	static const char *const C_BANDS[] = { "1.8", "3.5", "7", "10", "14", "18", "21", "24", "28", "50" };
+	const char *keys[16];
+	const size_t n = ctl_band_keys(G_BUILD_DEF, keys, sizeof(keys) / sizeof(keys[0]));
+	const int32_t step = n > 11 ? (int32_t)(344 / n) + 1 : 31;
 	lv_obj_t *p = ui_panel(body, 774, 10, 70, 410, "BAND");
 
-	for (size_t i = 0; i < sizeof(C_BANDS) / sizeof(C_BANDS[0]); i++)
-		ui_button_on_click(ui_button(p, 9, 30 + (int32_t)i * 31, 52, 20, C_BANDS[i], false), on_band,
-			key(C_BANDS[i]));
+	// The rig file's bands (HF, 4 m, 2 m, 70 cm, 23 cm as the rig has them), GENE at the foot
+	for (size_t i = 0; i < n; i++)
+		ui_button_on_click(ui_button(p, 9, 30 + (int32_t)i * step, 52, 20, keys[i], false), on_band,
+			key(keys[i]));
 	ui_button_on_click(ui_button(p, 9, 383, 52, 20, "GENE", false), on_band, key("GENE"));
 }
 
 //
-// FILTER / NOTCH panel (MAIN left, SUB right)
+// FILTER / NOTCH panel (MAIN left, SUB right; one column for one receiver)
 //
 
 static void build_filter(lv_obj_t *body)
@@ -1102,19 +1139,23 @@ static void build_filter(lv_obj_t *body)
 	lv_obj_t *p = ui_panel(body, 854, 10, 238, 410, "FILTER");
 
 	for (int side = 0; side < 2; side++) {
-		const int32_t x = side == 0 ? 20 : 144;
+		// One receiver: a single column in the middle, the SUB one in the sink
+		lv_obj_t *q = side == 1 ? sub_parent(p) : p;
+		const int32_t x = G_UI.single ? 82 : (side == 0 ? 20 : 144);
 		const enum bind_rx rx = side == 0 ? B_MAIN : B_SUB;
 
-		ui_button_on_click(ui_button(p, x, 30, 74, 20, "FILTER", false), on_filter, (void *)(intptr_t)side);
-		bind(ui_slider(p, x + 4, 76, 66, 128), CTL_PBT_INNER, rx);
-		bind(ui_slider(p, x + 4, 103, 66, 128), CTL_PBT_OUTER, rx);
-		G_UI.btn_pbt_clr[side] = ui_button(p, x, 122, 74, 20, "PBT-CLR", true);
+		ui_button_on_click(ui_button(q, x, 30, 74, 20, "FILTER", false), on_filter, (void *)(intptr_t)side);
+		bind(ui_slider(q, x + 4, 76, 66, 128), CTL_PBT_INNER, rx);
+		bind(ui_slider(q, x + 4, 103, 66, 128), CTL_PBT_OUTER, rx);
+		G_UI.btn_pbt_clr[side] = ui_button(q, x, 122, 74, 20, "PBT-CLR", true);
 		ui_button_on_click(G_UI.btn_pbt_clr[side], on_pbt_clr, (void *)(intptr_t)side);
-		bind(ui_slider(p, x + 4, 196, 66, 128), CTL_NOTCH_POS, B_RIG);
-		bind(ui_button(p, x, 214, 74, 20, "NOTCH", true), CTL_NOTCH, rx);
-		G_UI.btn_apf[side] = bind(ui_button(p, x, 273, 74, 20, "APF", true), CTL_APF, rx);
-		G_UI.btn_tpf[side] = bind(ui_button(p, x, 304, 74, 20, "TPF", true), CTL_TPF, rx);
-		bind(ui_button(p, x, 336, 74, 20, "DIGI-SEL", true), CTL_DIGISEL, rx);
+		bind(ui_slider(q, x + 4, 196, 66, 128), CTL_NOTCH_POS, B_RIG);
+		bind(ui_button(q, x, 214, 74, 20, "NOTCH", true), CTL_NOTCH, rx);
+		G_UI.btn_apf[side] = bind(ui_button(q, x, 273, 74, 20, "APF", true), CTL_APF, rx);
+		G_UI.btn_tpf[side] = bind(ui_button(q, x, 304, 74, 20, "TPF", true), CTL_TPF, rx);
+		bind(ui_button(q, x, 336, 74, 20, "DIGI-SEL", true), CTL_DIGISEL, rx);
+		if (G_UI.single)
+			continue;	/* TONE / VSC: the SIGNALING panel */
 		if (side == 0) {
 			G_UI.btn_tone = ui_button(p, x, 381, 74, 20, "TONE", true);
 			ui_button_on_click(G_UI.btn_tone, on_tone, NULL);
@@ -1122,8 +1163,13 @@ static void build_filter(lv_obj_t *body)
 			later(ui_button(p, x, 381, 74, 20, "VSC", true));
 		}
 	}
-	ui_text(p, 40, 54, "MAIN --- TWIN-PBT --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
-	ui_text(p, 52, 172, "MAIN --- NOTCH --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
+	if (G_UI.single) {
+		ui_text(p, 92, 54, "TWIN-PBT", UI_F_SMALL, UI_C_PANEL_TITLE);
+		ui_text(p, 100, 172, "NOTCH", UI_F_SMALL, UI_C_PANEL_TITLE);
+	} else {
+		ui_text(p, 40, 54, "MAIN --- TWIN-PBT --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
+		ui_text(p, 52, 172, "MAIN --- NOTCH --- SUB", UI_F_SMALL, UI_C_PANEL_TITLE);
+	}
 }
 
 //
@@ -1173,32 +1219,91 @@ static void build_gains(lv_obj_t *body, int32_t x, const char *title, enum bind_
 	ui_button_on_click(G_UI.local_mute[ms], on_local_mute, (void *)(intptr_t)ms);
 }
 
+//
+// One receiver: SPLIT and DUP from Split/Duplex (0F: 00 off, 01 split, 10 simplex,
+// 11 DUP-, 12 DUP+); DUP steps DUP- -> DUP+ -> off
+//
+
+#define C_DUP_OFF	0x10
+#define C_DUP_MINUS	0x11
+#define C_DUP_PLUS	0x12
+
+static int split_value(void)
+{
+	return G_UI.split_v;
+}
+
+static void on_split(lv_event_t *e)
+{
+	(void)e;
+	link_control_set(CTL_SPLIT, 0, split_value() == 1 ? 0 : 1);
+}
+
+static void on_dup(lv_event_t *e)
+{
+	const int v = split_value();
+
+	(void)e;
+	link_control_set(CTL_SPLIT, 0, v == C_DUP_MINUS ? C_DUP_PLUS : v == C_DUP_PLUS ? C_DUP_OFF : C_DUP_MINUS);
+}
+
+// One receiver: RF POWER, CW PITCH, RF GAIN on the left; SQL, AF, MUTE on the right
+static void build_gains_single(lv_obj_t *body)
+{
+	lv_obj_t *p = ui_panel(body, 102, 428, 354, 210, NULL);
+	lv_obj_t *s;
+
+	ui_text(p, 56, 14, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);
+	bind(ui_slider(p, 22, 34, 140, 20), CTL_RF_POWER, B_RIG);
+	ui_text(p, 58, 74, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
+	s = ui_slider(p, 22, 94, 140, 600);
+	lv_slider_set_range(s, 300, 900);
+	lv_slider_set_value(s, 600, LV_ANIM_OFF);
+	bind(s, CTL_CW_PITCH, B_RIG);
+	ui_text(p, 62, 134, "RF GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
+	bind(ui_slider(p, 22, 154, 140, 230), CTL_RF_GAIN, B_MAIN);
+
+	ui_text(p, 248, 14, "SQL", UI_F_SMALL, UI_C_PANEL_TITLE);
+	bind(ui_slider(p, 192, 34, 140, 40), CTL_SQL, B_MAIN);
+	ui_text(p, 252, 74, "AF", UI_F_SMALL, UI_C_PANEL_TITLE);
+	G_UI.local_af[0] = ui_slider(p, 192, 94, 140, link_local_af(0));
+	lv_obj_add_event_cb(G_UI.local_af[0], on_local_af, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)0);
+	G_UI.local_mute[0] = ui_button(p, 224, 146, 74, 22, "MUTE", true);
+	ui_button_on_click(G_UI.local_mute[0], on_local_mute, (void *)(intptr_t)0);
+}
+
 static void build_lower(lv_obj_t *body)
 {
 	lv_obj_t *p;
 	lv_obj_t *s;
 
 	//
-	// RF POWER / CW PITCH (in Hz)
+	// RF POWER / CW PITCH (in Hz) and the gains: a column per receiver, or one panel
 	//
-	p = ui_panel(body, 102, 428, 354, 40, NULL);
-	ui_text(p, 56, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);
-	bind(ui_slider(p, 22, 24, 120, 20), CTL_RF_POWER, B_RIG);
-	ui_text(p, 238, 4, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
-	s = ui_slider(p, 210, 24, 120, 600);
-	lv_slider_set_range(s, 300, 900);
-	lv_slider_set_value(s, 600, LV_ANIM_OFF);
-	bind(s, CTL_CW_PITCH, B_RIG);
-
-	build_gains(body, 102, "MAIN", B_MAIN);
-	build_gains(body, 288, "SUB", B_SUB);
+	if (G_UI.single) {
+		build_gains_single(body);
+		build_gains(G_UI.sink, 0, "SUB", B_SUB);
+	} else {
+		p = ui_panel(body, 102, 428, 354, 40, NULL);
+		ui_text(p, 56, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);
+		bind(ui_slider(p, 22, 24, 120, 20), CTL_RF_POWER, B_RIG);
+		ui_text(p, 238, 4, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
+		s = ui_slider(p, 210, 24, 120, 600);
+		lv_slider_set_range(s, 300, 900);
+		lv_slider_set_value(s, 600, LV_ANIM_OFF);
+		bind(s, CTL_CW_PITCH, B_RIG);
+		build_gains(body, 102, "MAIN", B_MAIN);
+		build_gains(body, 288, "SUB", B_SUB);
+	}
 
 	//
-	// DUAL-W / SPLIT and MEMORY (phase 6)
+	// DUAL-W / SPLIT (two receivers) and MEMORY
 	//
 	p = ui_panel(body, 473, 428, 194, 210, NULL);
-	bind(ui_button(p, 12, 8, 76, 22, "DUAL-W", true), CTL_DUAL_W, B_RIG);
-	bind(ui_button(p, 106, 8, 76, 22, "SPLIT", true), CTL_SPLIT, B_RIG);
+	if (!G_UI.single) {
+		bind(ui_button(p, 12, 8, 76, 22, "DUAL-W", true), CTL_DUAL_W, B_RIG);
+		bind(ui_button(p, 106, 8, 76, 22, "SPLIT", true), CTL_SPLIT, B_RIG);
+	}
 	ui_text(p, 0, 50, "MEMORY", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	lv_obj_set_width(lv_obj_get_child(p, -1), 194);
 	lv_obj_set_style_text_align(lv_obj_get_child(p, -1), LV_TEXT_ALIGN_CENTER, 0);
@@ -1216,16 +1321,28 @@ static void build_lower(lv_obj_t *body)
 	ui_button_on_click(ui_button(p, 106, 172, 72, 22, "M-CLR", false), on_mclr, NULL);
 
 	//
-	// VFO: MAIN / SUB, M=S, CHANGE, XFC, 1Hz, TS and the main dial
+	// VFO: MAIN / SUB, M=S, CHANGE (two receivers) or SPLIT, DUP, A/B, A=B (one, as
+	// RS-BA1 for the IC-705); XFC (AFC for one), 1Hz, TS and the main dial
 	//
 	p = ui_panel(body, 682, 428, 200, 210, NULL);
-	G_UI.btn_select[0] = ui_button(p, 10, 8, 76, 22, "MAIN", true);
+	G_UI.btn_select[0] = ui_button(sub_parent(p), 10, 8, 76, 22, "MAIN", true);
 	ui_button_on_click(G_UI.btn_select[0], on_select, (void *)(intptr_t)0);
-	G_UI.btn_select[1] = ui_button(p, 116, 8, 76, 22, "SUB", true);
+	G_UI.btn_select[1] = ui_button(sub_parent(p), 116, 8, 76, 22, "SUB", true);
 	ui_button_on_click(G_UI.btn_select[1], on_select, (void *)(intptr_t)1);
-	ui_button_on_click(ui_button(p, 10, 40, 76, 22, "M=S", false), on_command, key("VFO Equal MS"));
-	ui_button_on_click(ui_button(p, 116, 40, 76, 22, "CHANGE", false), on_command, key("VFO Swap M/S"));
-	bind(ui_button(p, 10, 82, 50, 22, "XFC", true), CTL_XFC, B_RIG);
+	if (G_UI.single) {
+		G_UI.btn_split = ui_button(p, 10, 8, 76, 22, "SPLIT", true);
+		ui_button_on_click(G_UI.btn_split, on_split, NULL);
+		G_UI.btn_dup = ui_button(p, 116, 8, 76, 22, "DUP", true);
+		ui_button_on_click(G_UI.btn_dup, on_dup, NULL);
+		ui_button_on_click(ui_button(p, 10, 40, 76, 22, "A/B", false), on_command, key("VFO Swap A/B"));
+		ui_button_on_click(ui_button(p, 116, 40, 76, 22, "A=B", false), on_command, key("VFO Equal AB"));
+		bind(ui_button(p, 10, 76, 50, 22, "XFC", true), CTL_XFC, B_RIG);
+		later(ui_button(p, 10, 108, 50, 22, "AFC", true));
+	} else {
+		ui_button_on_click(ui_button(p, 10, 40, 76, 22, "M=S", false), on_command, key("VFO Equal MS"));
+		ui_button_on_click(ui_button(p, 116, 40, 76, 22, "CHANGE", false), on_command, key("VFO Swap M/S"));
+		bind(ui_button(p, 10, 82, 50, 22, "XFC", true), CTL_XFC, B_RIG);
+	}
 	G_UI.btn_1hz = ui_button(p, 10, 146, 50, 22, "1Hz", true);
 	ui_button_on_click(G_UI.btn_1hz, on_1hz, NULL);
 	ui_button_on_click(ui_button(p, 10, 180, 50, 22, "TS", false), on_ts, NULL);
@@ -1244,22 +1361,95 @@ static void build_lower(lv_obj_t *body)
 	lv_obj_add_event_cb(G_UI.dial[C_DIAL_RIT], on_dial, LV_EVENT_ALL, (void *)(intptr_t)C_DIAL_RIT);
 
 	//
-	// SUB dial and TS
+	// Two receivers: the SUB dial and TS. One: SIGNALING (TONE, VSC), as RS-BA1
 	//
-	p = ui_panel(body, 895, 538, 197, 100, NULL);
-	G_UI.dial[1] = ui_dial(p, 96, 8, 84);
+	p = ui_panel(body, 895, 538, 197, 100, G_UI.single ? "SIGNALING" : NULL);
+	G_UI.dial[1] = ui_dial(sub_parent(p), 96, 8, 84);
 	lv_obj_add_event_cb(G_UI.dial[1], on_dial, LV_EVENT_ALL, (void *)(intptr_t)1);
-	ui_button_on_click(ui_button(p, 38, 70, 50, 22, "TS", false), on_ts, NULL);
+	if (G_UI.single) {
+		G_UI.btn_tone = ui_button(p, 14, 44, 80, 22, "TONE", true);
+		ui_button_on_click(G_UI.btn_tone, on_tone, NULL);
+		later(ui_button(p, 104, 44, 80, 22, "VSC", true));
+	} else {
+		ui_button_on_click(ui_button(p, 38, 70, 50, 22, "TS", false), on_ts, NULL);
+	}
 }
 
 //
 // Window
 //
 
+//
+// The body for the rig in use: two receivers (RS-BA1 for the IC-7610) or one (as RS-BA1
+// for the IC-705: one LCD, one FILTER column, SPLIT / DUP / A/B / A=B, SIGNALING, one
+// gain panel, one dial, one Scope). Built again when another rig connects; what lives
+// outside the body (menu, toolbar, status bar, the settings it shows) is kept
+//
+
+static void rebuild_body(bool single, const struct rig_def *def, int model)
+{
+	struct ui_main keep = G_UI;
+
+	if (G_UI.body != NULL) {
+		for (int ms = 0; ms < 2; ms++)
+			ui_arc_destroy(G_UI.arc[ms]);	/* their canvases first, the body after */
+		lv_obj_delete(G_UI.body);
+	}
+	memset(&G_UI, 0, sizeof(G_UI));
+	G_UI.ev = keep.ev;
+	G_UI.tool_connect_tile = keep.tool_connect_tile;
+	G_UI.tool_connect_text = keep.tool_connect_text;
+	memcpy(G_UI.tool_scope_tile, keep.tool_scope_tile, sizeof(G_UI.tool_scope_tile));
+	memcpy(G_UI.tool_scope_cap, keep.tool_scope_cap, sizeof(G_UI.tool_scope_cap));
+	memcpy(G_UI.tool_tail, keep.tool_tail, sizeof(G_UI.tool_tail));
+	memcpy(G_UI.tool_tail_cap, keep.tool_tail_cap, sizeof(G_UI.tool_tail_cap));
+	memcpy(G_UI.scope_open, keep.scope_open, sizeof(G_UI.scope_open));
+	memcpy(G_UI.menu_title, keep.menu_title, sizeof(G_UI.menu_title));
+	G_UI.menu_catcher = keep.menu_catcher;
+	G_UI.menu_open = keep.menu_open;
+	G_UI.page = keep.page;
+	G_UI.menubar = keep.menubar;
+	G_UI.toolbar = keep.toolbar;
+	G_UI.statusbar = keep.statusbar;
+	G_UI.status = keep.status;
+	G_UI.meter_arc = keep.meter_arc;
+	G_UI.one_hz = keep.one_hz;
+
+	G_UI.single = single;
+	G_UI.layout_model = model;
+	G_BUILD_DEF = def;
+
+	G_UI.body = ui_box(G_UI.page, 0, C_BODY_Y, UI_MAIN_W, C_BODY_H, UI_C_BODY_BG);
+	lv_obj_move_background(G_UI.body);
+	if (single) {
+		G_UI.sink = lv_obj_create(G_UI.body);
+		lv_obj_add_flag(G_UI.sink, LV_OBJ_FLAG_HIDDEN);
+	}
+	build_left(G_UI.body);
+	build_lcd(G_UI.body);
+	build_band(G_UI.body);
+	build_filter(G_UI.body);
+	build_lower(G_UI.body);
+	build_mic_panel(G_UI.body);
+	G_BUILD_DEF = NULL;
+
+	// One receiver: one Scope tile, as RS-BA1
+	lv_label_set_text(G_UI.tool_scope_cap[0], single ? "Scope" : "Scope(MAIN)");
+	lv_obj_update_flag(G_UI.tool_scope_tile[1], LV_OBJ_FLAG_HIDDEN, single);
+	lv_obj_update_flag(G_UI.tool_scope_cap[1], LV_OBJ_FLAG_HIDDEN, single);
+	for (int i = 0; i < 3; i++) {
+		const int32_t x = 556 + i * 78 - (single ? 78 : 0);
+
+		lv_obj_set_x(G_UI.tool_tail[i], x + 10);	/* as tool(): the tile 10 in, the caption 5 out */
+		lv_obj_set_x(G_UI.tool_tail_cap[i], x - 5);
+	}
+	ui_main_set_meter_arc(G_UI.meter_arc);
+	ui_button_set_led(G_UI.btn_1hz, G_UI.one_hz);
+}
+
 void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev)
 {
 	lv_obj_t *root = lv_obj_get_parent(page);
-	lv_obj_t *body;
 
 	memset(&G_UI, 0, sizeof(G_UI));
 	G_UI.ev = ev;
@@ -1273,18 +1463,12 @@ void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev)
 
 	build_menu(root);
 	build_toolbar(root);
-
-	body = ui_box(page, 0, C_BODY_Y, UI_MAIN_W, C_BODY_H, UI_C_BODY_BG);
-	build_left(body);
-	build_lcd(body);
-	build_band(body);
-	build_filter(body);
-	build_lower(body);
-	build_mic_panel(body);
-
 	G_UI.statusbar = ui_box(root, 0, C_STATUS_Y, UI_MAIN_W, C_STATUS_H, UI_C_STATUS_BG);
 	G_UI.status = ui_text(G_UI.statusbar, 8, 3, "Disconnected", UI_F_TEXT, UI_C_STATUS_TEXT);
 	build_menu_catcher(root);
+
+	// Two receivers until a rig says otherwise
+	rebuild_body(false, NULL, -1);
 	ui_main_update(NULL);
 }
 
@@ -1408,7 +1592,22 @@ static void update_rig_tags(const struct radio_state *st, bool on)
 	ui_tag_set(G_UI.rit_tag, "RIT", on && ctl_get(st, CTL_RIT, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
 	ui_tag_set(G_UI.dtx_tag, "dTX", on && ctl_get(st, CTL_DTX, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
 	ui_tag_set(G_UI.dualw_tag, "DUAL-W", on && ctl_get(st, CTL_DUAL_W, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
-	ui_tag_set(G_UI.split_tag, "SPLIT", on && ctl_get(st, CTL_SPLIT, 0, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+	// Split/Duplex: SPLIT is 01 (and, on a rig with two receivers, anything else on);
+	// one receiver: DUP- / DUP+ apart
+	{
+		const bool have = on && ctl_get(st, CTL_SPLIT, 0, &v);
+
+		G_UI.split_v = have ? v : 0;
+		if (G_UI.single) {
+			ui_tag_set(G_UI.split_tag, "SPLIT", have && v == 1 ? UI_TAG_BOX : UI_TAG_DIM);
+			ui_tag_set(G_UI.dup_tag, have && v == C_DUP_MINUS ? "DUP-" : have && v == C_DUP_PLUS ? "DUP+" : "DUP",
+				have && (v == C_DUP_MINUS || v == C_DUP_PLUS) ? UI_TAG_BOX : UI_TAG_DIM);
+			ui_button_set_led(G_UI.btn_split, have && v == 1);
+			ui_button_set_led(G_UI.btn_dup, have && (v == C_DUP_MINUS || v == C_DUP_PLUS));
+		} else {
+			ui_tag_set(G_UI.split_tag, "SPLIT", have && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
+		}
+	}
 	if (on && ctl_get(st, CTL_TBW, 0, &v)) {
 		ctl_tbw_text(v, t, sizeof(t));
 		ui_tag_set(G_UI.tbw_tag, t, UI_TAG_BOX);
@@ -1524,6 +1723,10 @@ void ui_main_update(const struct link_view *v)
 	const int active = connected && st->rx_selected.valid ? st->rx_selected.value : 0;
 	const uint32_t step = v != NULL ? v->step_hz : 100;
 
+	// Another rig: the body built for it (one receiver or two, its bands and modes)
+	if (connected && st->rig_valid && st->model_id != G_UI.layout_model)
+		rebuild_body(st->receivers < 2, link_session() != NULL ? session_rig_def(link_session()) : NULL,
+			st->model_id);
 	G_UI.connected = connected;
 	G_UI.active = active == 1 && receivers > 1 ? 1 : 0;
 
@@ -1613,7 +1816,7 @@ void ui_main_update(const struct link_view *v)
 		{
 			const char *k = connected && rx->mode[0].valid ? ctl_mode_key_of(rx->mode[0].name) : NULL;
 
-			for (size_t i = 0; i < sizeof(G_UI.btn_mode) / sizeof(G_UI.btn_mode[0]); i++) {
+			for (size_t i = 0; i < G_UI.n_mode_keys; i++) {
 				const bool sel = k != NULL &&
 					strcmp(lv_label_get_text(lv_obj_get_child(G_UI.btn_mode[i], 0)), k) == 0;
 

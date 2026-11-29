@@ -141,3 +141,6 @@ int ctl_mode_num(const struct rig_def *def, const char *name);	/* -1 none */
 const char *ctl_mode_name(const struct rig_def *def, int reg);	/* "USB"; "" none */
 int ctl_next_filter(int filter);				/* 1 -> 2 -> 3 -> 1 */
 uint64_t ctl_band_default(const char *key);			/* "7" -> 7074000, 0 none */
+
+// The BAND keys of a rig, from its rig file's bands (no rig: 1.8 to 50), in order; their count
+size_t ctl_band_keys(const struct rig_def *def, const char **keys, size_t max);

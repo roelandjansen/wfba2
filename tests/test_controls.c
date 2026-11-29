@@ -170,10 +170,14 @@ static void test_modes(void)
 	CHECK(ctl_band_default("7") == 7074000);
 	CHECK(ctl_band_default("50") == 50313000);
 	CHECK(ctl_band_default("GENE") == 9600000);
-	CHECK(ctl_band_default("70") == 0);
+	CHECK(ctl_band_default("70") == 70154000);
+	CHECK(ctl_band_default("1200") == 1296174000u);
+	CHECK(ctl_band_default("2400") == 0);
 	CHECK(strcmp(ctl_mode_key_of("USB"), "SSB") == 0);
 	CHECK(strcmp(ctl_mode_key_of("CW-R"), "CW") == 0);
 	CHECK(strcmp(ctl_mode_key_of("FM"), "FM") == 0);
+	CHECK(strcmp(ctl_mode_key_of("DV"), "DV") == 0);
+	CHECK(strcmp(ctl_mode_key("DV", "USB", 145000000), "DV") == 0);
 	CHECK(ctl_mode_key_of("WFM") == NULL && ctl_mode_key_of(NULL) == NULL);
 }
 
@@ -213,6 +217,31 @@ static void test_tone(void)
 	check_text(t, "254.1 Hz");
 }
 
+//
+// BAND keys from the rig file: HF to 6 m on the IC-7610, VHF / UHF on the IC-9700,
+// both on the IC-705, the HF keys with no rig
+//
+
+static void test_band_keys(void)
+{
+	static struct rig_def d;
+	const char *k[20];
+	char err[256];
+	size_t n;
+
+	n = ctl_band_keys(NULL, k, 20);
+	CHECK(n == 10 && strcmp(k[0], "1.8") == 0 && strcmp(k[9], "50") == 0);
+	n = ctl_band_keys(&G_DEF, k, 20);
+	CHECK(n == 10 && strcmp(k[9], "50") == 0);
+	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-9700.rig", err, sizeof(err)) == 0);
+	n = ctl_band_keys(&d, k, 20);
+	CHECK(n == 3 && strcmp(k[0], "144") == 0 && strcmp(k[2], "1200") == 0);
+	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-705.rig", err, sizeof(err)) == 0);
+	n = ctl_band_keys(&d, k, 20);
+	CHECK(n == 12 && strcmp(k[10], "144") == 0 && strcmp(k[11], "430") == 0);
+	CHECK(ctl_band_keys(&d, k, 4) == 4);
+}
+
 int main(void)
 {
 	char err[256];
@@ -226,6 +255,7 @@ int main(void)
 	test_text();
 	test_modes();
 	test_tone();
+	test_band_keys();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_controls: %d failed\n", G_FAILS);

@@ -336,7 +336,7 @@ const char *ctl_mode_key(const char *key, const char *current, uint64_t hz)
 		const char *b;
 	} C_KEYS[] = {
 		{ "CW", "CW", "CW-R" }, { "RTTY", "RTTY", "RTTY-R" }, { "PSK", "PSK", "PSK-R" },
-		{ "AM", "AM", "AM" }, { "FM", "FM", "FM" },
+		{ "AM", "AM", "AM" }, { "FM", "FM", "FM" }, { "DV", "DV", "DV" },
 	};
 
 	if (strcmp(key, "SSB") == 0) {
@@ -364,6 +364,7 @@ const char *ctl_mode_key_of(const char *mode)
 	} C_OF[] = {
 		{ "LSB", "SSB" }, { "USB", "SSB" }, { "CW", "CW" }, { "CW-R", "CW" }, { "RTTY", "RTTY" },
 		{ "RTTY-R", "RTTY" }, { "PSK", "PSK" }, { "PSK-R", "PSK" }, { "AM", "AM" }, { "FM", "FM" },
+		{ "DV", "DV" },
 	};
 
 	for (size_t i = 0; mode != NULL && i < sizeof(C_OF) / sizeof(C_OF[0]); i++) {
@@ -397,7 +398,8 @@ uint64_t ctl_band_default(const char *key)
 	} C_BANDS[] = {
 		{ "1.8", 1840000 }, { "3.5", 3573000 }, { "7", 7074000 }, { "10", 10136000 },
 		{ "14", 14074000 }, { "18", 18100000 }, { "21", 21074000 }, { "24", 24915000 },
-		{ "28", 28074000 }, { "50", 50313000 }, { "GENE", 9600000 },
+		{ "28", 28074000 }, { "50", 50313000 }, { "70", 70154000 }, { "144", 144174000 },
+		{ "430", 432174000 }, { "1200", 1296174000 }, { "GENE", 9600000 },
 	};
 
 	for (size_t i = 0; i < sizeof(C_BANDS) / sizeof(C_BANDS[0]); i++) {
@@ -405,6 +407,31 @@ uint64_t ctl_band_default(const char *key)
 			return C_BANDS[i].hz;
 	}
 	return 0;
+}
+
+size_t ctl_band_keys(const struct rig_def *def, const char **keys, size_t max)
+{
+	static const struct {
+		const char *key;
+		const char *band;	/* the rig file's band name */
+	} C_KEYS[] = {
+		{ "1.8", "160m" }, { "3.5", "80m" }, { "7", "40m" }, { "10", "30m" }, { "14", "20m" },
+		{ "18", "17m" }, { "21", "15m" }, { "24", "12m" }, { "28", "10m" }, { "50", "6m" },
+		{ "70", "4m" }, { "144", "2m" }, { "430", "70cm" }, { "1200", "23cm" },
+	};
+	size_t n = 0;
+
+	for (size_t i = 0; i < sizeof(C_KEYS) / sizeof(C_KEYS[0]) && n < max; i++) {
+		bool have = def == NULL && i < 10;	/* no rig yet: the HF keys */
+
+		for (size_t b = 0; def != NULL && b < def->n_bands && b < RIG_MAX_BANDS; b++) {
+			if (strcmp(def->bands[b].name, C_KEYS[i].band) == 0)
+				have = true;
+		}
+		if (have)
+			keys[n++] = C_KEYS[i].key;
+	}
+	return n;
 }
 
 const char *ctl_mode_name(const struct rig_def *def, int reg)

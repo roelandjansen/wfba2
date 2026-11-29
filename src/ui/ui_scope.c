@@ -140,6 +140,7 @@ struct scope_win {
 	lv_obj_t *rx_tag;
 	lv_obj_t *bar;
 	lv_obj_t *clear_btn;
+	bool single_title;	/* titled "Spectrum Scope" (one receiver) */
 	lv_obj_t *ref;
 	lv_obj_t *vbw;
 	lv_obj_t *avg_lbl;
@@ -482,9 +483,28 @@ static void update_controls(struct scope_win *w, const struct radio_state *st, b
 		tag_set(w->att, "ATT OFF", connected, 0);
 	}
 
-	// M / S / T: the scope shows MAIN, SUB, and TX
-	tag_set(w->mst[0], "M", connected && (dual || on_rx == 0), 0);
-	tag_set(w->mst[1], "S", connected && (dual || on_rx == 1), 0);
+	// M / S / T: the scope shows MAIN, SUB, and TX. One receiver (IC-705, X6100): R / T,
+	// "Spectrum Scope" and no MAIN tag, as RS-BA1
+	if (connected && st->rig_valid && st->receivers < 2) {
+		tag_set(w->mst[0], "R", !tx, 0);
+		lv_obj_add_flag(w->mst[1], LV_OBJ_FLAG_HIDDEN);
+		lv_obj_set_x(w->mst[2], 94);
+		lv_obj_add_flag(w->rx_tag, LV_OBJ_FLAG_HIDDEN);
+		if (!w->single_title) {
+			lv_sdl_window_set_title(w->disp, "Spectrum Scope");
+			w->single_title = true;
+		}
+	} else {
+		tag_set(w->mst[0], "M", connected && (dual || on_rx == 0), 0);
+		tag_set(w->mst[1], "S", connected && (dual || on_rx == 1), 0);
+		lv_obj_remove_flag(w->mst[1], LV_OBJ_FLAG_HIDDEN);
+		lv_obj_set_x(w->mst[2], 114);
+		lv_obj_remove_flag(w->rx_tag, LV_OBJ_FLAG_HIDDEN);
+		if (w->single_title) {
+			lv_sdl_window_set_title(w->disp, w->ms == 0 ? "Spectrum Scope (MAIN)" : "Spectrum Scope (SUB)");
+			w->single_title = false;
+		}
+	}
 	tag_set(w->mst[2], "T", tx, 0);
 	tag_set(w->hold, "HOLD", connected && c->hold.valid && c->hold.value != 0, 0);
 
