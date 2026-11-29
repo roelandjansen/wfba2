@@ -80,37 +80,129 @@ static struct {
 } G_WIN[C_WINDOWS];
 
 //
-// The window icon: 64 x 64, the toolbar's Connect tile (blue, rounded) with the power
-// sign in white, drawn here so no image file is needed
+// The window icon: 64 x 64, libx6100_app's launcher icon (Android) larger: the S meter
+// (white scale, red above S9, white needle) over a strip of waterfall on a dark rounded
+// tile. Drawn here in the icon's 108 x 108 space (the tile 20-88), 4 x 4 samples a pixel,
+// so no image file is needed (2026-11-29; was a blue power button)
 //
 
 #define C_ICON		64
+#define C_ICON_SS	4
+#define C_ICON_PI	3.14159265f
+
+struct icon_px {
+	float r;
+	float g;
+	float b;
+	float a;
+};
+
+static void icon_over(struct icon_px *d, uint32_t rgb)
+{
+	d->r = (float)((rgb >> 16) & 0xff) / 255.0f;
+	d->g = (float)((rgb >> 8) & 0xff) / 255.0f;
+	d->b = (float)(rgb & 0xff) / 255.0f;
+	d->a = 1.0f;
+}
+
+// Distance from a point to a segment
+static float icon_seg(float x, float y, float ax, float ay, float bx, float by)
+{
+	const float vx = bx - ax;
+	const float vy = by - ay;
+	float t = ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy);
+
+	t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+	return hypotf(x - ax - t * vx, y - ay - t * vy);
+}
+
+// Distance from a point to an arc round (cx, cy), radius r, from angle a0 to a1
+// (degrees, counter-clockwise, y up), with round ends
+static float icon_arc(float x, float y, float cx, float cy, float r, float a0, float a1)
+{
+	const float d2r = C_ICON_PI / 180.0f;
+	const float a = atan2f(cy - y, x - cx) / d2r;
+	const float d0 = hypotf(x - cx - r * cosf(a0 * d2r), y - cy + r * sinf(a0 * d2r));
+	const float d1 = hypotf(x - cx - r * cosf(a1 * d2r), y - cy + r * sinf(a1 * d2r));
+
+	if (a >= fminf(a0, a1) && a <= fmaxf(a0, a1))
+		return fabsf(hypotf(x - cx, y - cy) - r);
+	return fminf(d0, d1);
+}
+
+// One sample in the 108 x 108 space
+static struct icon_px icon_sample(float x, float y)
+{
+	static const struct {
+		float x;
+		float w;
+		uint32_t rgb;
+	} C_LINES[] = {
+		{ 33.0f, 3.0f, 0x1e6fd8 }, { 45.0f, 2.0f, 0x22d3ee }, { 53.0f, 4.0f, 0xfde047 },
+		{ 64.0f, 2.0f, 0x1e6fd8 }, { 73.0f, 3.0f, 0x22d3ee },
+	};
+	const float r2d = 180.0f / C_ICON_PI;
+	const float cx = 54.0f;
+	const float cy = 68.0f;		/* the pivot */
+	const float s9 = atan2f(74.0f - 45.02f, 61.76f - 54.0f) * r2d;
+	const float s0 = atan2f(74.0f - 59.0f, 28.0f - 54.0f) * r2d;
+	struct icon_px p = { 0.0f, 0.0f, 0.0f, 0.0f };
+	const float qx = x < 32.0f ? 32.0f : x > 76.0f ? 76.0f : x;
+	const float qy = y < 32.0f ? 32.0f : y > 76.0f ? 76.0f : y;
+
+	// The tile, corners rounded 12
+	if (x < 20.0f || x > 88.0f || y < 20.0f || y > 88.0f || hypotf(x - qx, y - qy) > 12.0f)
+		return p;
+	icon_over(&p, 0x0a1420);
+
+	// The waterfall strip
+	if (x >= 27.0f && x <= 81.0f && y >= 74.0f && y <= 84.0f) {
+		icon_over(&p, 0x0a1a6e);
+		for (size_t i = 0; i < sizeof(C_LINES) / sizeof(C_LINES[0]); i++) {
+			if (x >= C_LINES[i].x && x <= C_LINES[i].x + C_LINES[i].w)
+				icon_over(&p, C_LINES[i].rgb);
+		}
+	}
+
+	// The scale to S9 white, beyond it red; the ticks; the needle and its pivot
+	if (icon_arc(x, y, cx, cy, 30.0f, s9, s0) <= 2.0f)
+		icon_over(&p, 0xf0f0f0);
+	if (icon_arc(x, y, cx, cy, 30.0f, 180.0f - s0, s9) <= 3.0f)
+		icon_over(&p, 0xe02828);
+	if (icon_seg(x, y, 30.67f, 44.67f, 27.84f, 41.84f) <= 1.25f ||
+			icon_seg(x, y, 42.71f, 36.99f, 41.35f, 33.23f) <= 1.25f ||
+			icon_seg(x, y, 56.88f, 35.13f, 57.23f, 31.14f) <= 1.25f)
+		icon_over(&p, 0xf0f0f0);
+	if (icon_seg(x, y, cx, cy, 68.37f, 37.19f) <= 1.5f || hypotf(x - cx, y - cy) <= 3.5f)
+		icon_over(&p, 0xffffff);
+	return p;
+}
 
 static uint32_t icon_px(int x, int y)
 {
-	const float cx = (float)x + 0.5f - C_ICON / 2.0f;
-	const float cy = (float)y + 0.5f - C_ICON / 2.0f;
-	const float r = sqrtf(cx * cx + cy * cy);
-	const int corner = 12;
-	int dx = x < corner ? corner - x : x >= C_ICON - corner ? x - (C_ICON - corner - 1) : 0;
-	int dy = y < corner ? corner - y : y >= C_ICON - corner ? y - (C_ICON - corner - 1) : 0;
-	const float t = (float)y / (C_ICON - 1);
-	const uint32_t top = 0x1f6fc0;
-	const uint32_t bottom = 0x0c3a78;
-	uint32_t rgb;
+	const float step = 68.0f / C_ICON;
+	float r = 0.0f;
+	float g = 0.0f;
+	float b = 0.0f;
+	float a = 0.0f;
 
-	if (dx * dx + dy * dy > corner * corner)
-		return 0;	/* transparent corner */
+	for (int j = 0; j < C_ICON_SS; j++) {
+		for (int i = 0; i < C_ICON_SS; i++) {
+			const struct icon_px p = icon_sample(20.0f + ((float)x + ((float)i + 0.5f) / C_ICON_SS) * step,
+				20.0f + ((float)y + ((float)j + 0.5f) / C_ICON_SS) * step);
 
-	// The power sign: a ring open at the top, a bar through the gap
-	if ((r > 15.0f && r < 21.0f && !(cy < 0.0f && fabsf(cx) < 9.0f)) ||
-			(fabsf(cx) < 3.0f && cy > -24.0f && cy < -2.0f))
-		return 0xffffffffu;
-
-	rgb = ((uint32_t)((float)((top >> 16) & 0xff) * (1.0f - t) + (float)((bottom >> 16) & 0xff) * t) << 16) |
-		((uint32_t)((float)((top >> 8) & 0xff) * (1.0f - t) + (float)((bottom >> 8) & 0xff) * t) << 8) |
-		(uint32_t)((float)(top & 0xff) * (1.0f - t) + (float)(bottom & 0xff) * t);
-	return 0xff000000u | rgb;
+			r += p.r * p.a;
+			g += p.g * p.a;
+			b += p.b * p.a;
+			a += p.a;
+		}
+	}
+	if (a <= 0.0f)
+		return 0;	/* transparent */
+	return ((uint32_t)lroundf(a / (C_ICON_SS * C_ICON_SS) * 255.0f) << 24) |
+		((uint32_t)lroundf(r / a * 255.0f) << 16) |
+		((uint32_t)lroundf(g / a * 255.0f) << 8) |
+		(uint32_t)lroundf(b / a * 255.0f);
 }
 
 static void set_icon(SDL_Window *win)
