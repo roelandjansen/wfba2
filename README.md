@@ -11,7 +11,7 @@ Phil Taylor (M0VSE), GPLv3).
 
 Status: phases 1 to 12 of `docs/PLAN.md`: the main window with its receiver controls and TX,
 the Connect Set dialog, RX (audio, S meters, tuning), both scope windows with their SET
-dialog, the menus, and the Memory, Voice, CW Keyer and Set Mode panels. A few keys stay
+dialog, the menus, and the Memory, Voice, CW Keyer and Set Mode panels, a CW decoder window. A few keys stay
 disabled, the rig has no command for them (memo pad, VSC, GROUP). Checked against
 fakerig, and on a real IC-7851. See `docs/GAPS.md` for what the core still needs.
 
@@ -108,9 +108,15 @@ to see what a rig answers.
   Colors), waterfall speed, peak colour level and marker auto-hide, kept in
   `wfba2.conf` for both windows. Fixed Edges lists the rig's four edges for each band
   range; pick a row, type low and high in MHz, SET.
-- **CW Keyer** (toolbar): memories M1-M8, edited in place and kept between runs;
-  **SEND** (or Enter in the field) has the rig key it, **STOP** stops it; the rig's key
-  speed. **Voice** (toolbar): plays the rig's voice TX memories T1-T8, **STOP** stops.
+- **CW** (toolbar): a drop-down with the memories M1-M8 (a click has the rig key it),
+  **CW Keyer...** and **CW Decoder**. The CW Keyer panel: memories M1-M8, edited in place
+  and kept between runs; **SEND** (or Enter in the field) has the rig key it, **STOP**
+  stops it; the rig's key speed. The **CW Decoder** window (also under View) decodes
+  MAIN or SUB in CW / CW-R at the rig's CW pitch: the text, the speed in WPM, the tone
+  level and **CLEAR**; it hears the audio before AF and MUTE (SUB needs a 2ch RX codec).
+  The decoder is x6100_trx's (libx6100_app addition 36); it can put a stray character
+  before the first letter after silence. **Voice** (toolbar): plays the rig's voice TX
+  memories T1-T8, **STOP** stops.
 - **Set Mode** (toolbar): the rig's level settings, NR, NB and APF level, DIGI-SEL
   shift and filter shape for the selected receiver, COMP level, MONI gain, VOX and
   anti-VOX gain for the rig, and the tone and TSQL frequencies (the CTCSS tones).

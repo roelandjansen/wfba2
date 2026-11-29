@@ -50,6 +50,13 @@ struct ui_main_events {
 	void (*local_audio_changed)(void);
 	void (*meter_changed)(bool arc);	/* Option > Arc meter */
 	void (*band_exchange_changed)(bool on);	/* Option > SUB band read */
+
+	//
+	// Toolbar CW: the keyer memories M1-M8 (for its drop-down, NULL or "" empty), and the
+	// CW decoder window opened or closed
+	//
+	const char *(*keyer_text)(int i);
+	void (*cwdec_toggle)(void);
 };
 
 //

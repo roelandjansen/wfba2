@@ -26,6 +26,7 @@
 #include "ui/ui_about.h"
 #include "ui/ui_arc.h"
 #include "ui/ui_audio.h"
+#include "ui/ui_cwdec.h"
 #include "ui/ui_panels.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
@@ -96,6 +97,7 @@ struct ui_main {
 	// Toolbar
 	//
 	lv_obj_t *tool_connect_tile;
+	lv_obj_t *tool_cw;		/* the toolbar CW tile: its drop-down opens under it */
 	lv_obj_t *tool_scope_tile[2];
 	bool scope_open[2];		/* the scope windows, for View */
 
@@ -228,11 +230,17 @@ static void on_voice(lv_event_t *e)
 		G_UI.ev->voice_toggle();
 }
 
+static void cw_menu_open(void);	/* below, with the menus */
+static void menu_close(void);
+
+// Toolbar CW: its drop-down (memories, CW Keyer, CW Decoder), or closed again
 static void on_keyer(lv_event_t *e)
 {
 	(void)e;
-	if (G_UI.ev != NULL && G_UI.ev->keyer_toggle != NULL)
-		G_UI.ev->keyer_toggle();
+	if (G_UI.menu_open == C_MENU_COUNT)
+		menu_close();
+	else
+		cw_menu_open();
 }
 
 static void on_setmode(lv_event_t *e)
@@ -653,6 +661,7 @@ static void ev_memory(void) { if (G_UI.ev->memory_toggle != NULL) G_UI.ev->memor
 static void ev_voice(void) { if (G_UI.ev->voice_toggle != NULL) G_UI.ev->voice_toggle(); }
 static void ev_keyer(void) { if (G_UI.ev->keyer_toggle != NULL) G_UI.ev->keyer_toggle(); }
 static void ev_setmode(void) { if (G_UI.ev->setmode_toggle != NULL) G_UI.ev->setmode_toggle(); }
+static void ev_cwdec(void) { if (G_UI.ev->cwdec_toggle != NULL) G_UI.ev->cwdec_toggle(); }
 static void ev_mic_set(void) { on_mic_set(NULL); }
 static bool is_connected(void) { return G_UI.connected; }
 static bool scope_main_open(void) { return G_UI.scope_open[0]; }
@@ -687,6 +696,7 @@ static const struct menu_item C_MENU_VIEW[] = {
 	{ "Memory", NULL, NULL, ui_panels_memory_open, ev_memory },
 	{ "Voice", NULL, NULL, ui_panels_voice_open, ev_voice },
 	{ "CW Keyer", NULL, NULL, ui_panels_keyer_open, ev_keyer },
+	{ "CW Decoder", NULL, NULL, ui_cwdec_is_open, ev_cwdec },
 	{ "Set Mode", NULL, NULL, ui_panels_setmode_open, ev_setmode },
 };
 
@@ -716,7 +726,8 @@ static void menu_close(void)
 {
 	if (G_UI.menu_open < 0)
 		return;
-	lv_obj_set_style_bg_opa(G_UI.menu_title[G_UI.menu_open], LV_OPA_TRANSP, 0);
+	if (G_UI.menu_open < C_MENU_COUNT)	/* not the toolbar CW drop-down */
+		lv_obj_set_style_bg_opa(G_UI.menu_title[G_UI.menu_open], LV_OPA_TRANSP, 0);
 	lv_obj_clean(G_UI.menu_catcher);
 	lv_obj_add_flag(G_UI.menu_catcher, LV_OBJ_FLAG_HIDDEN);
 	G_UI.menu_open = -1;
@@ -727,7 +738,7 @@ static void on_menu_item(lv_event_t *e)
 	const uintptr_t k = (uintptr_t)lv_event_get_user_data(e);
 	const struct menu_item *it;
 
-	if (G_UI.menu_open < 0)
+	if (G_UI.menu_open < 0 || G_UI.menu_open >= C_MENU_COUNT)
 		return;
 	if (k >= C_MENUS[G_UI.menu_open].n) {
 		menu_close();
@@ -768,6 +779,72 @@ static void menu_open(int m)
 		if (it->checked != NULL && it->checked())
 			ui_text(row, 6, 5, LV_SYMBOL_OK, UI_F_TEXT, UI_C_MENU_TEXT);
 		ui_text(row, 26, 5, text, UI_F_TEXT, UI_C_MENU_TEXT);
+	}
+	lv_obj_remove_flag(G_UI.menu_catcher, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_move_foreground(G_UI.menu_catcher);
+}
+
+//
+// Toolbar CW: a drop-down under the tile with the keyer memories M1-M8 (a click has the
+// rig send it), the CW Keyer panel (to edit them) and the CW Decoder window
+//
+
+#define C_MENU_CW	C_MENU_COUNT	/* G_UI.menu_open for the CW drop-down */
+#define C_CW_MEMS	8
+#define C_CW_ROWS	(C_CW_MEMS + 2)
+#define C_CW_MENU_W	320
+
+static void on_cw_item(lv_event_t *e)
+{
+	const int k = (int)(intptr_t)lv_event_get_user_data(e);
+	const char *text = k < C_CW_MEMS && G_UI.ev->keyer_text != NULL ? G_UI.ev->keyer_text(k) : NULL;
+
+	menu_close();
+	if (k < C_CW_MEMS) {
+		if (text != NULL && text[0] != '\0' && G_UI.connected)
+			link_send_cw(text);
+	} else if (k == C_CW_MEMS) {
+		if (G_UI.ev->keyer_toggle != NULL)
+			G_UI.ev->keyer_toggle();
+	} else if (G_UI.ev->cwdec_toggle != NULL) {
+		G_UI.ev->cwdec_toggle();
+	}
+}
+
+static void cw_menu_open(void)
+{
+	const int32_t x = lv_obj_get_x(G_UI.tool_cw);
+	lv_obj_t *box;
+
+	menu_close();
+	G_UI.menu_open = C_MENU_CW;
+	box = ui_box(G_UI.menu_catcher, x, C_TOOLBAR_Y + C_TOOLBAR_H - C_MENU_H, C_CW_MENU_W,
+		C_CW_ROWS * C_MENU_ITEM_H + 6 + 5, 0xf8f8f8);
+	lv_obj_set_style_border_width(box, 1, 0);
+	lv_obj_set_style_border_color(box, lv_color_hex(0x9a9a9a), 0);
+	for (int i = 0; i < C_CW_ROWS; i++) {
+		const int32_t y = 2 + i * C_MENU_ITEM_H + (i >= C_CW_MEMS ? 5 : 0);
+		lv_obj_t *row = ui_box(box, 2, y, C_CW_MENU_W - 6, C_MENU_ITEM_H, 0xf8f8f8);
+		char t[64];
+		uint32_t color = UI_C_MENU_TEXT;
+
+		if (i < C_CW_MEMS) {
+			const char *m = G_UI.ev->keyer_text != NULL ? G_UI.ev->keyer_text(i) : NULL;
+
+			snprintf(t, sizeof(t), "M%d  %.48s", i + 1, m != NULL && m[0] != '\0' ? m : "(empty)");
+			if (m == NULL || m[0] == '\0' || !G_UI.connected)
+				color = 0x9a9a9a;
+		} else {
+			snprintf(t, sizeof(t), "%s", i == C_CW_MEMS ? "CW Keyer..." : "CW Decoder");
+			if (i == C_CW_MEMS + 1 && ui_cwdec_is_open())
+				ui_text(row, 6, 5, LV_SYMBOL_OK, UI_F_TEXT, UI_C_MENU_TEXT);
+		}
+		if (i == C_CW_MEMS)
+			ui_box(box, 4, y - 4, C_CW_MENU_W - 10, 1, 0xc8c8c8);	/* a line under the memories */
+		lv_obj_set_style_bg_color(row, lv_color_hex(0xcce4f7), LV_STATE_PRESSED);
+		lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_add_event_cb(row, on_cw_item, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+		lv_label_set_long_mode(ui_text(row, 26, 5, t, UI_F_TEXT, color), LV_LABEL_LONG_CLIP);
 	}
 	lv_obj_remove_flag(G_UI.menu_catcher, LV_OBJ_FLAG_HIDDEN);
 	lv_obj_move_foreground(G_UI.menu_catcher);
@@ -862,7 +939,7 @@ static void build_toolbar(lv_obj_t *scr)
 	tool(bar, 88, LV_SYMBOL_WIFI, "Remote", NULL, NULL);
 	tool(bar, 166, LV_SYMBOL_LIST, "Memory", on_memory, NULL);
 	tool(bar, 244, LV_SYMBOL_AUDIO, "Voice", on_voice, NULL);
-	tool(bar, 322, LV_SYMBOL_KEYBOARD, "CW Keyer", on_keyer, NULL);
+	G_UI.tool_cw = tool(bar, 322, LV_SYMBOL_KEYBOARD, "CW", on_keyer, NULL);
 	G_UI.tool_scope_tile[0] = tool(bar, 400, LV_SYMBOL_IMAGE, "Scope(MAIN)", NULL, &G_UI.tool_scope_cap[0]);
 	lv_obj_add_event_cb(G_UI.tool_scope_tile[0], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)0);
 	G_UI.tool_scope_tile[1] = tool(bar, 478, LV_SYMBOL_IMAGE, "Scope(SUB)", NULL, &G_UI.tool_scope_cap[1]);
@@ -1436,6 +1513,7 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	memset(&G_UI, 0, sizeof(G_UI));
 	G_UI.ev = keep.ev;
 	G_UI.tool_connect_tile = keep.tool_connect_tile;
+	G_UI.tool_cw = keep.tool_cw;
 	G_UI.tool_connect_text = keep.tool_connect_text;
 	memcpy(G_UI.tool_scope_tile, keep.tool_scope_tile, sizeof(G_UI.tool_scope_tile));
 	memcpy(G_UI.tool_scope_cap, keep.tool_scope_cap, sizeof(G_UI.tool_scope_cap));

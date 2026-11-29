@@ -34,6 +34,7 @@
 #include "ui/ui_about.h"
 #include "ui/ui_audio.h"
 #include "ui/ui_connect.h"
+#include "ui/ui_cwdec.h"
 #include "ui/ui_main.h"
 #include "ui/ui_panels.h"
 #include "ui/ui_scope.h"
@@ -68,6 +69,7 @@ struct prog {
 	uint32_t closed[4];
 	size_t n_closed;
 	bool scope_toggle[2];
+	bool cwdec_toggle;	/* the CW decoder window: open or close it in the main loop */
 };
 
 static struct prog G;
@@ -124,7 +126,7 @@ static void handle_wheel(void)
 
 		if (scope >= 0)
 			ui_scope_wheel(scope, G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
-		else if (!ui_connect_is_open() && !ui_panels_keyer_open() && !ui_panels_voice_open() &&
+		else if (G.wheel[i].win == G.main_win && !ui_connect_is_open() && !ui_panels_keyer_open() && !ui_panels_voice_open() &&
 				!ui_panels_setmode_open() && !ui_panels_memory_open())
 			ui_main_wheel(G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
 	}
@@ -177,6 +179,57 @@ static void remember_scope(int ms, bool open)
 	w->open = open;
 }
 
+//
+// The CW decoder window: where it was, opened and closed in the main loop as a scope
+//
+
+static void remember_cwdec(bool open)
+{
+	struct prefs_win *w = &G.prefs.win[PREFS_WIN_CWDEC];
+	int x;
+	int y;
+	int width;
+	int height;
+
+	if (ui_cwdec_position(&x, &y)) {
+		w->valid = true;
+		w->x = x;
+		w->y = y;
+		if (ui_cwdec_size(&width, &height)) {
+			w->w = width;
+			w->h = height;
+		}
+	}
+	w->open = open;
+}
+
+static void cwdec_toggle_now(void)
+{
+	const struct prefs_win *w = &G.prefs.win[PREFS_WIN_CWDEC];
+
+	if (ui_cwdec_is_open()) {
+		remember_cwdec(false);
+		ui_cwdec_close();
+		return;
+	}
+	if (!ui_cwdec_open()) {
+		ui_main_set_status("Could not open the CW decoder window");
+		return;
+	}
+	if (w->valid)
+		ui_cwdec_place(w->x, w->y, w->w, w->h);
+}
+
+static void on_cwdec_toggle(void)
+{
+	G.cwdec_toggle = true;
+}
+
+static const char *on_keyer_text(int i)
+{
+	return i >= 0 && i < PREFS_KEYER_N ? G.prefs.keyer[i] : NULL;
+}
+
 static void open_scope(int ms)
 {
 	const struct prefs_win *w = &G.prefs.win[ms == 0 ? PREFS_WIN_SCOPE_MAIN : PREFS_WIN_SCOPE_SUB];
@@ -207,6 +260,7 @@ static void remember_windows(void)
 	}
 	for (int ms = 0; ms < 2; ms++)
 		remember_scope(ms, ui_scope_is_open(ms));
+	remember_cwdec(ui_cwdec_is_open());
 }
 
 // Scope windows: opened and closed here, outside any LVGL event of their own;
@@ -227,6 +281,12 @@ static void handle_windows(void)
 	for (size_t i = 0; i < G.n_closed; i++) {
 		const int scope = ui_scope_window(G.closed[i]);
 
+		if (ui_cwdec_window(G.closed[i])) {	/* the CW decoder window's close button */
+			remember_cwdec(false);
+			ui_cwdec_close();
+			continue;
+		}
+
 		if (scope >= 0) {
 			remember_scope(scope, false);
 			ui_scope_set_forget(scope);
@@ -235,6 +295,10 @@ static void handle_windows(void)
 		}
 	}
 	G.n_closed = 0;
+	if (G.cwdec_toggle) {
+		G.cwdec_toggle = false;
+		cwdec_toggle_now();
+	}
 	for (int i = 0; i < 2; i++) {
 		if (!G.scope_toggle[i])
 			continue;
@@ -383,7 +447,7 @@ static void on_band_exchange_changed(bool on)
 static const struct ui_main_events C_MAIN_EVENTS = {
 	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle,
 	on_voice_toggle, on_keyer_toggle, on_setmode_toggle, on_memory_toggle,
-	on_local_audio_changed, on_meter_changed, on_band_exchange_changed
+	on_local_audio_changed, on_meter_changed, on_band_exchange_changed, on_keyer_text, on_cwdec_toggle
 };
 
 //
@@ -399,6 +463,7 @@ static void poll_timer(lv_timer_t *t)
 	ui_main_update(&v);
 	ui_scope_update(&v);
 	ui_panels_update(&v);
+	ui_cwdec_update(&v);	/* the decoder fed every 50 ms */
 	ui_audio_update();
 	ui_scope_set_update(&v);
 }
@@ -602,6 +667,7 @@ int main(int argc, char *argv[])
 	}
 	G.scope_toggle[0] = G_START_SCOPE[0];
 	G.scope_toggle[1] = G_START_SCOPE[1];
+	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
 	lv_timer_create(poll_timer, C_POLL_MS, NULL);
 	while (!G.quit) {
 		uint32_t wait = lv_timer_handler();

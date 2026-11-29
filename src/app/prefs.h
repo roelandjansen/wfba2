@@ -18,6 +18,7 @@ enum prefs_window {
 	PREFS_WIN_MAIN,
 	PREFS_WIN_SCOPE_MAIN,
 	PREFS_WIN_SCOPE_SUB,
+	PREFS_WIN_CWDEC,	/* the CW decoder window */
 	PREFS_WIN_COUNT
 };
 

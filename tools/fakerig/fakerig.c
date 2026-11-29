@@ -1433,13 +1433,13 @@ static void run_scope(struct fakerig *f, int64_t t)
 }
 
 //
-// RX audio: noise plus CW on MAIN (700 Hz, "CQ" keyed), a 500 Hz tone on SUB
+// RX audio: noise plus CW on MAIN (at the CW pitch, "CQ" keyed), a 500 Hz tone on SUB
 //
 
 static float cw_key(uint64_t sample, uint32_t rate)
 {
 	// "-.-. --.-" at about 18 WPM (66 ms per dot), then a pause
-	static const char C_PATTERN[] = "111010111010000011101110101110000000000";
+	static const char C_PATTERN[] = "11101011101000" "1110111010111" "0000000000";	/* letter gap 3, word 7+ */
 	const uint64_t dot = rate / 15;
 	const size_t at = (size_t)((sample / dot) % (sizeof(C_PATTERN) - 1));
 
@@ -1459,6 +1459,17 @@ static float af_gain(struct fakerig *f, int rx)
 	if (cmd >= 0 && v == NULL)
 		v = value_find(f, cmd, -1);
 	return v != NULL && v->len >= 2 ? (float)unbcd2(v->d) / 128.0f : 100.0f / 128.0f;
+}
+
+// The CW tone on MAIN at the rig's CW Pitch (as a rig: 0-255 is 300-900 Hz), so a CW
+// decoder listening at that pitch hears it (2026-11-29: a fixed 700 Hz)
+static double cw_pitch_hz(struct fakerig *f)
+{
+	const int cmd = cmd_index(f, "CW Pitch");
+	const struct value *v = cmd >= 0 ? value_find(f, cmd, -1) : NULL;
+	const double level = v != NULL && v->len >= 2 ? (double)unbcd2(v->d) : 128.0;
+
+	return 600.0 / 255.0 * level + 300.0;
 }
 
 static uint8_t ulaw_encode(int16_t s)
@@ -1509,13 +1520,14 @@ static void send_audio_block(struct fakerig *f)
 	const size_t bps = (f->rx_codec == 0x04 || f->rx_codec == 0x10) ? 2 : 1;
 	const float g_main = af_gain(f, 0);
 	const float g_sub = af_gain(f, 1);
+	const double pitch = cw_pitch_hz(f);
 	uint8_t block[48000 / 50 * 2 * 2];
 	size_t n = 0;
 
 	for (size_t i = 0; i < frames; i++) {
 		const uint64_t at = f->audio_pos + i;
 		const double t = (double)at / rate;
-		float m = 0.03f * noise(f) + 0.25f * cw_key(at, rate) * (float)sin(2.0 * C_PI * 700.0 * t);
+		float m = 0.03f * noise(f) + 0.25f * cw_key(at, rate) * (float)sin(2.0 * C_PI * pitch * t);
 		float s = 0.03f * noise(f) + 0.15f * (float)sin(2.0 * C_PI * 500.0 * t);
 
 		m *= g_main;
