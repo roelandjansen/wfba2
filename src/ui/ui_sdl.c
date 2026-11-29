@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Resizable windows: SDL_RenderSetLogicalSize on each display's renderer. LVGL's SDL
-// driver draws its fixed-size texture with SDL_RenderCopy to the whole target, which
-// the logical size scales; SDL's renderer translates mouse events to the logical
-// size. LVGL answers SDL_WINDOWEVENT_RESIZED with a new display resolution (the
-// layout would stay in a corner): that event is dropped, SIZE_CHANGED (which the
-// renderer follows) is not.
+// Resizable windows. Each display has a design size (the RS-BA1 layout). A window of
+// another shape gets a display of its own shape at the scale the design size allows
+// (the design size fills it one way, the other way grows), SDL scales that to the
+// window (SDL_RenderSetLogicalSize, the pointer mapped back) and the window lays itself
+// out again for the new size: the panels fill the window, no black bars.
+//
+// LVGL's SDL driver answers its own SDL_WINDOWEVENT_RESIZED with the window's pixel size
+// as the resolution (the layout would sit in a corner, unscaled): that event is dropped;
+// SIZE_CHANGED (which SDL's renderer follows) is kept and handled here, in the main loop.
+// A resolution set from outside makes the driver size the window to it in pixels; its
+// flag against that (ignore_size_chg) is private to lv_sdl_window.c, so the driver's
+// structure of LVGL 9.2.2 is mirrored below and checked against the display before use.
 //
 
 #include "ui/ui_sdl.h"
 
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 static SDL_Window *window_of(lv_display_t *disp)
 {
@@ -19,6 +26,53 @@ static SDL_Window *window_of(lv_display_t *disp)
 
 	return r != NULL ? SDL_RenderGetWindow(r) : NULL;
 }
+
+
+//
+// LVGL 9.2.2 lv_sdl_window.c: its lv_sdl_window_t (LV_USE_DRAW_SDL 0), for the one flag
+// that keeps it from sizing the window to a resolution set here. Used only when its
+// window and renderer match the display's (a changed LVGL: the old scaling, with bars)
+//
+
+struct lv_sdl_window_mirror {
+	SDL_Window *window;
+	SDL_Renderer *renderer;
+	SDL_Texture *texture;
+	uint8_t *fb1;
+	uint8_t *fb2;
+	uint8_t *fb_act;
+	uint8_t *buf1;
+	uint8_t *buf2;
+	uint8_t *rotated_buf;
+	size_t rotated_buf_size;
+	uint8_t zoom;
+	uint8_t ignore_size_chg;
+};
+
+static struct lv_sdl_window_mirror *mirror_of(lv_display_t *disp)
+{
+	struct lv_sdl_window_mirror *m = lv_display_get_driver_data(disp);
+
+	if (m == NULL || m->renderer != lv_sdl_window_get_renderer(disp) || m->window != window_of(disp))
+		return NULL;
+	return m;
+}
+
+//
+// The windows: design size, the layout callback, a size change waiting
+//
+
+#define C_WINDOWS	4
+
+static struct {
+	lv_display_t *disp;
+	uint32_t id;
+	int32_t w;
+	int32_t h;
+	void (*fit)(lv_display_t *disp, int32_t w, int32_t h, void *user);
+	void *user;
+	bool pending;
+} G_WIN[C_WINDOWS];
 
 //
 // The window icon: 64 x 64, the toolbar's Connect tile (blue, rounded) with the power
@@ -85,7 +139,8 @@ void ui_sdl_init(void)
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
 }
 
-void ui_sdl_scalable(lv_display_t *disp, int32_t w, int32_t h)
+void ui_sdl_scalable(lv_display_t *disp, int32_t w, int32_t h,
+		void (*fit)(lv_display_t *disp, int32_t w, int32_t h, void *user), void *user)
 {
 	SDL_Renderer *r = disp != NULL ? lv_sdl_window_get_renderer(disp) : NULL;
 	SDL_Window *win = window_of(disp);
@@ -96,11 +151,85 @@ void ui_sdl_scalable(lv_display_t *disp, int32_t w, int32_t h)
 	SDL_SetWindowResizable(win, SDL_TRUE);
 	SDL_SetWindowMinimumSize(win, (int)w / 2, (int)h / 2);
 	set_icon(win);
+	for (int i = 0; i < C_WINDOWS; i++) {
+		if (G_WIN[i].disp == NULL || G_WIN[i].disp == disp) {
+			G_WIN[i].disp = disp;
+			G_WIN[i].id = SDL_GetWindowID(win);
+			G_WIN[i].w = w;
+			G_WIN[i].h = h;
+			G_WIN[i].fit = fit;
+			G_WIN[i].user = user;
+			G_WIN[i].pending = false;
+			return;
+		}
+	}
+}
+
+void ui_sdl_forget(lv_display_t *disp)
+{
+	for (int i = 0; i < C_WINDOWS; i++) {
+		if (G_WIN[i].disp == disp)
+			memset(&G_WIN[i], 0, sizeof(G_WIN[i]));
+	}
 }
 
 bool ui_sdl_drop_event(const SDL_Event *ev)
 {
-	return ev->type == SDL_WINDOWEVENT && ev->window.event == SDL_WINDOWEVENT_RESIZED;
+	if (ev->type != SDL_WINDOWEVENT)
+		return false;
+	if (ev->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+		for (int i = 0; i < C_WINDOWS; i++) {
+			if (G_WIN[i].disp != NULL && G_WIN[i].id == ev->window.windowID)
+				G_WIN[i].pending = true;
+		}
+		return false;
+	}
+	return ev->window.event == SDL_WINDOWEVENT_RESIZED;
+}
+
+// The display of a window of ww x wh: its own shape at the scale of the design size
+static void fit_window(int i)
+{
+	lv_display_t *disp = G_WIN[i].disp;
+	struct lv_sdl_window_mirror *m = mirror_of(disp);
+	SDL_Window *win = window_of(disp);
+	int ww;
+	int wh;
+	double k;
+	int32_t lw;
+	int32_t lh;
+
+	if (m == NULL || win == NULL)
+		return;
+	SDL_GetWindowSize(win, &ww, &wh);
+	if (ww <= 0 || wh <= 0)
+		return;
+	k = (double)ww / G_WIN[i].w < (double)wh / G_WIN[i].h ? (double)ww / G_WIN[i].w : (double)wh / G_WIN[i].h;
+	lw = (int32_t)lround(ww / k);
+	lh = (int32_t)lround(wh / k);
+	if (lw < G_WIN[i].w)
+		lw = G_WIN[i].w;
+	if (lh < G_WIN[i].h)
+		lh = G_WIN[i].h;
+	if (lw != lv_display_get_horizontal_resolution(disp) || lh != lv_display_get_vertical_resolution(disp)) {
+		m->ignore_size_chg = 1;
+		lv_display_set_resolution(disp, lw, lh);
+		m->ignore_size_chg = 0;
+	}
+	SDL_RenderSetLogicalSize(m->renderer, (int)lw, (int)lh);
+	if (G_WIN[i].fit != NULL)
+		G_WIN[i].fit(disp, lw, lh, G_WIN[i].user);
+	lv_obj_invalidate(lv_display_get_screen_active(disp));
+}
+
+void ui_sdl_process(void)
+{
+	for (int i = 0; i < C_WINDOWS; i++) {
+		if (G_WIN[i].disp != NULL && G_WIN[i].pending) {
+			G_WIN[i].pending = false;
+			fit_window(i);
+		}
+	}
 }
 
 void ui_sdl_to_design(uint32_t window_id, int32_t *x, int32_t *y)
@@ -134,8 +263,13 @@ void ui_sdl_set_size(lv_display_t *disp, int w, int h)
 	if (win == NULL)
 		return;
 	if (w <= 0 || h <= 0) {
-		w = (int)lv_display_get_horizontal_resolution(disp);
-		h = (int)lv_display_get_vertical_resolution(disp);
+		for (int i = 0; i < C_WINDOWS; i++) {
+			if (G_WIN[i].disp == disp) {
+				w = (int)G_WIN[i].w;
+				h = (int)G_WIN[i].h;
+			}
+		}
 	}
-	SDL_SetWindowSize(win, w, h);
+	if (w > 0 && h > 0)
+		SDL_SetWindowSize(win, w, h);
 }

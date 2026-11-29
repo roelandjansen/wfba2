@@ -99,6 +99,12 @@ struct ui_main {
 	// Menu bar: the titles, the open menu (-1 none) and the click catcher under it
 	lv_obj_t *menu_title[C_MENU_COUNT];
 	lv_obj_t *menu_catcher;
+
+	// The page (the body, centred) and the bars across the window (ui_main_fit)
+	lv_obj_t *page;
+	lv_obj_t *menubar;
+	lv_obj_t *toolbar;
+	lv_obj_t *statusbar;
 	int menu_open;
 	lv_obj_t *tool_connect_text;
 
@@ -742,6 +748,8 @@ static void on_menu_title(lv_event_t *e)
 static void build_menu(lv_obj_t *scr)
 {
 	lv_obj_t *bar = ui_box(scr, 0, 0, UI_MAIN_W, C_MENU_H, UI_C_MENU_BG);
+
+	G_UI.menubar = bar;
 	int32_t x = 2;
 
 	G_UI.menu_open = -1;
@@ -806,6 +814,8 @@ static lv_obj_t *tool(lv_obj_t *bar, int32_t x, const char *symbol, const char *
 static void build_toolbar(lv_obj_t *scr)
 {
 	lv_obj_t *bar = ui_box(scr, 0, C_TOOLBAR_Y, UI_MAIN_W, C_TOOLBAR_H, UI_C_TOOLBAR_BG);
+
+	G_UI.toolbar = bar;
 
 	lv_obj_set_style_bg_grad_color(bar, lv_color_hex(UI_C_TOOLBAR_BG2), 0);
 	lv_obj_set_style_bg_grad_dir(bar, LV_GRAD_DIR_VER, 0);
@@ -1246,21 +1256,25 @@ static void build_lower(lv_obj_t *body)
 // Window
 //
 
-void ui_main_create(lv_obj_t *scr, const struct ui_main_events *ev)
+void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev)
 {
+	lv_obj_t *root = lv_obj_get_parent(page);
 	lv_obj_t *body;
 
 	memset(&G_UI, 0, sizeof(G_UI));
 	G_UI.ev = ev;
+	G_UI.page = page;
 
-	lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-	lv_obj_set_style_bg_color(scr, lv_color_hex(UI_C_BODY_BG), 0);
-	lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+	// The screen: the body colour where the page does not reach; the menu bar, the
+	// toolbar and the status bar across its whole width (ui_main_fit)
+	lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_style_bg_color(root, lv_color_hex(UI_C_BODY_BG), 0);
+	lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
 
-	build_menu(scr);
-	build_toolbar(scr);
+	build_menu(root);
+	build_toolbar(root);
 
-	body = ui_box(scr, 0, C_BODY_Y, UI_MAIN_W, C_BODY_H, UI_C_BODY_BG);
+	body = ui_box(page, 0, C_BODY_Y, UI_MAIN_W, C_BODY_H, UI_C_BODY_BG);
 	build_left(body);
 	build_lcd(body);
 	build_band(body);
@@ -1268,13 +1282,22 @@ void ui_main_create(lv_obj_t *scr, const struct ui_main_events *ev)
 	build_lower(body);
 	build_mic_panel(body);
 
-	{
-		lv_obj_t *bar = ui_box(scr, 0, C_STATUS_Y, UI_MAIN_W, C_STATUS_H, UI_C_STATUS_BG);
-
-		G_UI.status = ui_text(bar, 8, 3, "Disconnected", UI_F_TEXT, UI_C_STATUS_TEXT);
-	}
-	build_menu_catcher(scr);
+	G_UI.statusbar = ui_box(root, 0, C_STATUS_Y, UI_MAIN_W, C_STATUS_H, UI_C_STATUS_BG);
+	G_UI.status = ui_text(G_UI.statusbar, 8, 3, "Disconnected", UI_F_TEXT, UI_C_STATUS_TEXT);
+	build_menu_catcher(root);
 	ui_main_update(NULL);
+}
+
+void ui_main_fit(int32_t w, int32_t h)
+{
+	// The page (the RS-BA1 body) in the middle; the bars as wide as the window, the
+	// status bar at its foot
+	lv_obj_set_x(G_UI.page, (w - UI_MAIN_W) / 2);
+	lv_obj_set_width(G_UI.menubar, w);
+	lv_obj_set_width(G_UI.toolbar, w);
+	lv_obj_set_pos(G_UI.statusbar, 0, h - C_STATUS_H);
+	lv_obj_set_width(G_UI.statusbar, w);
+	lv_obj_set_size(G_UI.menu_catcher, w, h - C_MENU_H);
 }
 
 void ui_main_set_status(const char *text)

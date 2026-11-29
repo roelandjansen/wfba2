@@ -46,9 +46,9 @@
 #define C_SPEC_Y	42
 #define C_SPEC_H	160
 #define C_WF_Y		(C_SPEC_Y + C_SPEC_H)
-#define C_WF_H		150
-#define C_AXIS_Y	(C_WF_Y + C_WF_H)
-#define C_BAR_Y		372
+#define C_WF_H		150		/* at the design size; it grows with a taller window */
+#define C_AXIS_H	20		/* the axis labels under the waterfall */
+#define C_PLOT_MAX	3000		/* the widest plot: a window this wide (design scale) */
 #define C_AXIS_N	5
 #define C_GRID_X	10
 #define C_GRID_Y	8
@@ -90,10 +90,12 @@ struct scope_win {
 	lv_obj_t *wf;
 	uint32_t *spec_px;
 	uint32_t *wf_px;
-	uint8_t cur[UI_SCOPE_PLOT_W];
-	uint8_t peak[UI_SCOPE_PLOT_W];
-	uint32_t peak_ms[UI_SCOPE_PLOT_W];	/* when the peak was set (10 s hold) */
-	float avg[UI_SCOPE_PLOT_W];
+	int plot_w;				/* the plot's width: the window's less the margins */
+	int wf_h;				/* the waterfall's height */
+	uint8_t cur[C_PLOT_MAX];
+	uint8_t peak[C_PLOT_MAX];
+	uint32_t peak_ms[C_PLOT_MAX];	/* when the peak was set (10 s hold) */
+	float avg[C_PLOT_MAX];
 	bool have_row;
 	bool avg_reset;
 	uint32_t last_seq;
@@ -133,6 +135,11 @@ struct scope_win {
 	lv_obj_t *oor;
 	lv_obj_t *axis[C_AXIS_N];
 	lv_obj_t *on;
+	lv_obj_t *head;		/* what moves or widens with the window (layout()) */
+	lv_obj_t *title;
+	lv_obj_t *rx_tag;
+	lv_obj_t *bar;
+	lv_obj_t *clear_btn;
 	lv_obj_t *ref;
 	lv_obj_t *vbw;
 	lv_obj_t *avg_lbl;
@@ -257,13 +264,13 @@ static int marker_x(const struct scope_win *w)
 {
 	if (!w->have_row)
 		return -1;
-	return scale_scope_x(w->low_hz, w->high_hz, UI_SCOPE_PLOT_W, (uint64_t)((int64_t)w->vfo_hz + w->marker_off_hz));
+	return scale_scope_x(w->low_hz, w->high_hz, w->plot_w, (uint64_t)((int64_t)w->vfo_hz + w->marker_off_hz));
 }
 
 static void draw_spectrum(struct scope_win *w)
 {
 	const struct prefs_scope *s = settings();
-	const int W = UI_SCOPE_PLOT_W;
+	const int W = w->plot_w;
 	const int H = C_SPEC_H;
 	const int amp = w->amp_max > 0 ? w->amp_max : 200;
 	const int marker = marker_x(w);
@@ -342,13 +349,13 @@ static void waterfall_push(struct scope_win *w)
 {
 	static const uint32_t C_EVERY[] = { 4, 2, 1 };	/* slow, mid, fast */
 	const struct prefs_scope *s = settings();
-	const int W = UI_SCOPE_PLOT_W;
+	const int W = w->plot_w;
 	const int amp = w->amp_max > 0 ? w->amp_max : 200;
 	const int marker = s->wf_marker_autohide ? -1 : marker_x(w);
 
 	if (w->rows_taken++ % C_EVERY[s->wf_speed] != 0)
 		return;
-	memmove(w->wf_px + W, w->wf_px, (size_t)W * (size_t)(C_WF_H - 1) * sizeof(uint32_t));
+	memmove(w->wf_px + W, w->wf_px, (size_t)W * (size_t)(w->wf_h - 1) * sizeof(uint32_t));
 	for (int x = 0; x < W; x++)
 		w->wf_px[x] = G_PALETTE[scale_wf_level(w->cur[x], amp, s->wf_peak_grid)];
 	if (marker >= 0)
@@ -358,7 +365,7 @@ static void waterfall_push(struct scope_win *w)
 
 static void clear_plot(struct scope_win *w)
 {
-	const size_t n = (size_t)UI_SCOPE_PLOT_W * C_WF_H;
+	const size_t n = (size_t)w->plot_w * (size_t)w->wf_h;
 
 	w->have_row = false;
 	w->avg_reset = true;
@@ -377,7 +384,7 @@ static void clear_plot(struct scope_win *w)
 
 static void take_row(struct scope_win *w, const struct radio_scope_row *row)
 {
-	const int W = UI_SCOPE_PLOT_W;
+	const int W = w->plot_w;
 	const uint32_t now = lv_tick_get();
 	const bool hold_10s = settings()->max_hold == PREFS_HOLD_10S;
 
@@ -642,7 +649,7 @@ static void on_plot_press(lv_event_t *e)
 		return;
 	lv_indev_get_point(indev, &p);
 	lv_obj_get_coords(plot, &a);
-	hz = scale_scope_freq(w->low_hz, w->high_hz, UI_SCOPE_PLOT_W, p.x - a.x1);
+	hz = scale_scope_freq(w->low_hz, w->high_hz, w->plot_w, p.x - a.x1);
 	link_set_freq(w->ms, scale_round_step(hz, link_get_step()));
 }
 
@@ -654,7 +661,7 @@ static lv_obj_t *canvas(lv_obj_t *scr, struct scope_win *w, int32_t y, int32_t h
 {
 	lv_obj_t *c = lv_canvas_create(scr);
 
-	lv_canvas_set_buffer(c, buf, UI_SCOPE_PLOT_W, h, LV_COLOR_FORMAT_ARGB8888);
+	lv_canvas_set_buffer(c, buf, w->plot_w, h, LV_COLOR_FORMAT_ARGB8888);
 	lv_obj_set_pos(c, C_PLOT_X, y);
 	lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
 	lv_obj_add_event_cb(c, on_plot_press, LV_EVENT_PRESSED, w);
@@ -664,6 +671,8 @@ static lv_obj_t *canvas(lv_obj_t *scr, struct scope_win *w, int32_t y, int32_t h
 static void build_header(lv_obj_t *scr, struct scope_win *w)
 {
 	lv_obj_t *head = ui_box(scr, 0, 0, UI_SCOPE_W, C_HEAD_H, C_HEAD_BG);
+
+	w->head = head;
 	lv_obj_t *rx;
 
 	w->att = head_tag(head, 4, 64, "ATT OFF");
@@ -678,11 +687,12 @@ static void build_header(lv_obj_t *scr, struct scope_win *w)
 	lv_obj_set_style_pad_ver(w->speed, 3, 0);
 	clickable(w->speed, on_speed, w);
 
-	ui_text(head, 254, 3, "SPECTRUM  SCOPE", UI_F_BUTTON, UI_C_PANEL_TITLE);
+	w->title = ui_text(head, 254, 3, "SPECTRUM  SCOPE", UI_F_BUTTON, UI_C_PANEL_TITLE);
 
 	w->mode = head_tag(head, 452, 78, "---");
 	clickable(w->mode, on_mode, w);
 	rx = head_tag(head, 536, 50, w->ms == 0 ? "MAIN" : "SUB");
+	w->rx_tag = rx;
 	tag_set(rx, w->ms == 0 ? "MAIN" : "SUB", true, w->ms == 0 ? C_RX_MAIN : C_RX_SUB);
 	w->grid = ui_text(head, 592, 5, "Grid ---", UI_F_TEXT, UI_C_LCD_TEXT);
 }
@@ -692,7 +702,7 @@ static void build_edges_axis(lv_obj_t *scr, struct scope_win *w)
 	w->edge_lo = ui_text(scr, C_PLOT_X - 2, C_EDGE_Y + 1, "---", UI_F_BUTTON, UI_C_LCD_TEXT);
 	lv_obj_set_width(w->edge_lo, 120);
 	clickable(w->edge_lo, on_edge, w);
-	w->edge_hi = ui_text(scr, C_PLOT_X + UI_SCOPE_PLOT_W - 118, C_EDGE_Y + 1, "---", UI_F_BUTTON, UI_C_LCD_TEXT);
+	w->edge_hi = ui_text(scr, 0, C_EDGE_Y + 1, "---", UI_F_BUTTON, UI_C_LCD_TEXT);	/* placed by layout() */
 	lv_obj_set_width(w->edge_hi, 120);
 	lv_obj_set_style_text_align(w->edge_hi, LV_TEXT_ALIGN_RIGHT, 0);
 	clickable(w->edge_hi, on_edge, w);
@@ -701,22 +711,18 @@ static void build_edges_axis(lv_obj_t *scr, struct scope_win *w)
 	lv_obj_add_flag(w->oor, LV_OBJ_FLAG_HIDDEN);
 
 	for (int i = 0; i < C_AXIS_N; i++) {
-		const int32_t x = C_PLOT_X + i * (UI_SCOPE_PLOT_W - 1) / (C_AXIS_N - 1);
-
-		w->axis[i] = ui_text(scr, x - 40, C_AXIS_Y + 1, "", UI_F_TEXT, UI_C_LCD_TEXT);
+		w->axis[i] = ui_text(scr, 0, 0, "", UI_F_TEXT, UI_C_LCD_TEXT);	/* placed by layout() */
 		lv_obj_set_width(w->axis[i], 80);
 		lv_obj_set_style_text_align(w->axis[i], i == 0 ? LV_TEXT_ALIGN_LEFT :
 			(i == C_AXIS_N - 1 ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_CENTER), 0);
-		if (i == 0)
-			lv_obj_set_x(w->axis[i], x - 2);
-		if (i == C_AXIS_N - 1)
-			lv_obj_set_x(w->axis[i], x - 78);
 	}
 }
 
 static void build_bar(lv_obj_t *scr, struct scope_win *w)
 {
-	lv_obj_t *bar = ui_box(scr, 0, C_BAR_Y, UI_SCOPE_W, UI_SCOPE_H - C_BAR_Y, C_HEAD_BG);
+	lv_obj_t *bar = ui_box(scr, 0, 0, UI_SCOPE_W, 48, C_HEAD_BG);	/* placed by layout() */
+
+	w->bar = bar;
 	lv_obj_t *b;
 
 	w->on = ui_button(bar, 8, 12, 54, 26, "ON", true);
@@ -733,6 +739,7 @@ static void build_bar(lv_obj_t *scr, struct scope_win *w)
 	clickable(w->avg_lbl, on_avg, w);
 
 	b = ui_button(bar, 512, 12, 130, 26, "MAX HOLD CLEAR", false);
+	w->clear_btn = b;
 	lv_obj_set_style_text_font(b, UI_F_TEXT, 0);
 	ui_button_on_click(b, on_clear, w);
 	w->set_btn = ui_button(bar, 650, 12, 62, 26, "SET", false);
@@ -740,6 +747,73 @@ static void build_bar(lv_obj_t *scr, struct scope_win *w)
 	ui_button_on_click(w->set_btn, on_set, w);
 }
 
+
+//
+// Window size: the plot as wide as the window, the waterfall as tall; the header and
+// the bottom bar across, their right-hand parts kept at the right edge
+//
+
+static void layout(struct scope_win *w, int32_t sw, int32_t sh)
+{
+	const int32_t dx = sw - UI_SCOPE_W;
+	const int32_t axis_y = C_WF_Y + w->wf_h;
+	const int32_t bar_y = axis_y + C_AXIS_H;
+
+	lv_obj_set_width(w->head, sw);
+	lv_obj_set_x(w->title, 254 + dx / 2);
+	lv_obj_set_x(w->mode, 452 + dx);
+	lv_obj_set_x(w->rx_tag, 536 + dx);
+	lv_obj_set_x(w->grid, 592 + dx);
+	lv_obj_set_x(w->edge_hi, C_PLOT_X + w->plot_w - 118);
+	for (int i = 0; i < C_AXIS_N; i++) {
+		const int32_t x = C_PLOT_X + i * (w->plot_w - 1) / (C_AXIS_N - 1);
+
+		lv_obj_set_pos(w->axis[i], i == 0 ? x - 2 : (i == C_AXIS_N - 1 ? x - 78 : x - 40), axis_y + 1);
+	}
+	lv_obj_set_pos(w->bar, 0, bar_y);
+	lv_obj_set_size(w->bar, sw, sh - bar_y);
+	lv_obj_set_x(w->clear_btn, 512 + dx);
+	lv_obj_set_x(w->set_btn, 650 + dx);
+}
+
+// The display resized (ui_sdl): new plot buffers for the new width and waterfall height
+static void scope_fit(lv_display_t *disp, int32_t sw, int32_t sh, void *user)
+{
+	struct scope_win *w = user;
+	int plot_w = (int)sw - (UI_SCOPE_W - UI_SCOPE_PLOT_W);
+	int wf_h = C_WF_H + (int)(sh - UI_SCOPE_H);
+	uint32_t *spec;
+	uint32_t *wf;
+
+	(void)disp;
+	if (plot_w > C_PLOT_MAX)
+		plot_w = C_PLOT_MAX;
+	if (plot_w < UI_SCOPE_PLOT_W / 2)
+		plot_w = UI_SCOPE_PLOT_W / 2;
+	if (wf_h < C_WF_H / 2)
+		wf_h = C_WF_H / 2;
+	if (plot_w != w->plot_w || wf_h != w->wf_h) {
+		spec = malloc((size_t)plot_w * C_SPEC_H * sizeof(uint32_t));
+		wf = malloc((size_t)plot_w * (size_t)wf_h * sizeof(uint32_t));
+		if (spec == NULL || wf == NULL) {
+			free(spec);
+			free(wf);
+			return;		/* the old size stays */
+		}
+		lv_canvas_set_buffer(w->spec, spec, plot_w, C_SPEC_H, LV_COLOR_FORMAT_ARGB8888);
+		lv_canvas_set_buffer(w->wf, wf, plot_w, wf_h, LV_COLOR_FORMAT_ARGB8888);
+		free(w->spec_px);
+		free(w->wf_px);
+		w->spec_px = spec;
+		w->wf_px = wf;
+		w->plot_w = plot_w;
+		w->wf_h = wf_h;
+		memset(w->cur, 0, sizeof(w->cur));
+		memset(w->avg, 0, sizeof(w->avg));
+		clear_plot(w);		/* the waterfall starts again at the new width */
+	}
+	layout(w, sw, sh);
+}
 //
 // Settings
 //
@@ -787,8 +861,10 @@ bool ui_scope_open(int main_sub)
 	w->ms = main_sub;
 	w->avg_n = 1;
 	w->centre_mode = true;
-	w->spec_px = malloc((size_t)UI_SCOPE_PLOT_W * C_SPEC_H * sizeof(uint32_t));
-	w->wf_px = malloc((size_t)UI_SCOPE_PLOT_W * C_WF_H * sizeof(uint32_t));
+	w->plot_w = UI_SCOPE_PLOT_W;
+	w->wf_h = C_WF_H;
+	w->spec_px = malloc((size_t)w->plot_w * C_SPEC_H * sizeof(uint32_t));
+	w->wf_px = malloc((size_t)w->plot_w * (size_t)w->wf_h * sizeof(uint32_t));
 	w->disp = w->spec_px != NULL && w->wf_px != NULL ? lv_sdl_window_create(UI_SCOPE_W, UI_SCOPE_H) : NULL;
 	if (w->disp == NULL) {
 		free(w->spec_px);
@@ -797,7 +873,7 @@ bool ui_scope_open(int main_sub)
 		return false;
 	}
 	lv_sdl_window_set_title(w->disp, main_sub == 0 ? "Spectrum Scope (MAIN)" : "Spectrum Scope (SUB)");
-	ui_sdl_scalable(w->disp, UI_SCOPE_W, UI_SCOPE_H);
+	ui_sdl_scalable(w->disp, UI_SCOPE_W, UI_SCOPE_H, scope_fit, w);
 	sw = SDL_RenderGetWindow(lv_sdl_window_get_renderer(w->disp));
 	w->win_id = sw != NULL ? SDL_GetWindowID(sw) : 0;
 	if (sw != NULL && main_sub == 1) {
@@ -831,8 +907,9 @@ bool ui_scope_open(int main_sub)
 	w->spec = canvas(scr, w, C_SPEC_Y, C_SPEC_H, w->spec_px);
 	w->nodata = ui_text(scr, 0, 0, "no data", UI_F_TEXT, 0x9a9a9a);
 	lv_obj_add_flag(w->nodata, LV_OBJ_FLAG_HIDDEN);
-	w->wf = canvas(scr, w, C_WF_Y, C_WF_H, w->wf_px);
+	w->wf = canvas(scr, w, C_WF_Y, w->wf_h, w->wf_px);
 	build_bar(scr, w);
+	layout(w, UI_SCOPE_W, UI_SCOPE_H);
 
 	w->open = true;
 	clear_plot(w);
@@ -853,6 +930,7 @@ void ui_scope_close(int main_sub)
 		lv_indev_delete(w->kbd);
 	if (w->group != NULL)
 		lv_group_delete(w->group);
+	ui_sdl_forget(w->disp);
 	lv_display_delete(w->disp);	/* the SDL window and the screen go with it */
 	free(w->spec_px);
 	free(w->wf_px);
@@ -967,7 +1045,7 @@ bool ui_scope_wheel(int main_sub, int32_t x, int32_t y, int dy)
 		link_scope_span(main_sub, dy > 0 ? 1 : -1);
 		return true;
 	}
-	if (x < C_PLOT_X || x >= C_PLOT_X + UI_SCOPE_PLOT_W || y < C_SPEC_Y || y >= C_WF_Y + C_WF_H)
+	if (x < C_PLOT_X || x >= C_PLOT_X + w->plot_w || y < C_SPEC_Y || y >= C_WF_Y + w->wf_h)
 		return false;
 	return link_tune(main_sub, dy) == 0;
 }

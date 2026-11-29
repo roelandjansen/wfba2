@@ -18,11 +18,18 @@
 // smooth scaling
 void ui_sdl_init(void);
 
-// A display's window scales its design size w x h, at least half of it; wfba2's icon
-void ui_sdl_scalable(lv_display_t *disp, int32_t w, int32_t h);
+// A display's window: resizable, wfba2's icon; w x h its design size (at least half of
+// it). fit lays the window out again for a new size (its shape at the design scale;
+// never smaller than w x h); user goes with it. ui_sdl_forget before the display goes
+void ui_sdl_scalable(lv_display_t *disp, int32_t w, int32_t h,
+		void (*fit)(lv_display_t *disp, int32_t w, int32_t h, void *user), void *user);
+void ui_sdl_forget(lv_display_t *disp);
 
-// From an SDL event filter: true when the event is LVGL's resize (to be dropped)
+// From the SDL event filter: true for LVGL's resize (to be dropped); notes a size change
 bool ui_sdl_drop_event(const SDL_Event *ev);
+
+// From the main loop, after LVGL's timers: the size changes noted, laid out
+void ui_sdl_process(void);
 
 // A window position (as SDL events give it) to the design coordinates of its display
 void ui_sdl_to_design(uint32_t window_id, int32_t *x, int32_t *y);

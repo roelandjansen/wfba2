@@ -47,6 +47,7 @@ struct prog {
 	struct prefs prefs;
 	char prefs_path[PATHS_MAX];
 	lv_obj_t *screen;
+	lv_obj_t *page;		/* the main window's body, centred (ui_main_fit) */
 	lv_display_t *display;
 	volatile sig_atomic_t quit;
 
@@ -138,6 +139,14 @@ static void prefs_store(void)
 		log_msg("could not write %s", G.prefs_path);
 }
 
+
+// The main window resized: its bars across, its page centred
+static void main_fit(lv_display_t *disp, int32_t w, int32_t h, void *user)
+{
+	(void)disp;
+	(void)user;
+	ui_main_fit(w, h);
+}
 static SDL_Window *main_window(void)
 {
 	return SDL_RenderGetWindow(lv_sdl_window_get_renderer(G.display));
@@ -316,7 +325,7 @@ static const struct ui_connect_events C_CONNECT_EVENTS = { do_connect, NULL };
 
 static void on_connect_set(void)
 {
-	ui_connect_open(G.screen, &G.conns, G.conns_path[0] != '\0' ? G.conns_path : NULL, &C_CONNECT_EVENTS);
+	ui_connect_open(G.page, &G.conns, G.conns_path[0] != '\0' ? G.conns_path : NULL, &C_CONNECT_EVENTS);
 }
 
 static void on_quit(void)
@@ -506,7 +515,7 @@ int main(int argc, char *argv[])
 		return EXIT_FAILURE;
 	}
 	lv_sdl_window_set_title(G.display, "wfba2 Remote Control");
-	ui_sdl_scalable(G.display, UI_MAIN_W, UI_MAIN_H);
+	ui_sdl_scalable(G.display, UI_MAIN_W, UI_MAIN_H, main_fit, NULL);
 	{
 		SDL_Window *w = SDL_RenderGetWindow(lv_sdl_window_get_renderer(G.display));
 
@@ -531,11 +540,18 @@ int main(int argc, char *argv[])
 		link_set_local_mute(ms, G.prefs.mute[ms]);
 	}
 	link_set_band_exchange(G.prefs.band_exchange);
-	ui_main_create(G.screen, &C_MAIN_EVENTS);
+	// The body in a page of the design size (centred as the window grows), the bars on
+	// the screen
+	G.page = lv_obj_create(G.screen);
+	lv_obj_remove_style_all(G.page);
+	lv_obj_set_size(G.page, UI_MAIN_W, UI_MAIN_H);
+	lv_obj_remove_flag(G.page, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_remove_flag(G.page, LV_OBJ_FLAG_SCROLLABLE);
+	ui_main_create(G.page, &C_MAIN_EVENTS);
 	ui_main_set_meter_arc(G.prefs.meter_arc);
-	ui_panels_create(G.screen, &G.prefs, prefs_store);
-	ui_audio_create(G.screen, &G.prefs, prefs_store);
-	ui_about_create(G.screen);
+	ui_panels_create(G.page, &G.prefs, prefs_store);
+	ui_audio_create(G.page, &G.prefs, prefs_store);
+	ui_about_create(G.page);
 	link_set_audio_devices(G.prefs.audio_out, G.prefs.audio_in);
 	ui_scope_settings(&G.prefs.scope, ui_scope_set_toggle);
 	ui_scope_set_init(&G.prefs.scope, prefs_store);
@@ -585,6 +601,7 @@ int main(int argc, char *argv[])
 		uint32_t wait = lv_timer_handler();
 
 		handle_windows();
+		ui_sdl_process();	/* windows resized: laid out for their new size */
 		handle_wheel();
 
 		SDL_Delay(wait > 10 ? 10 : (wait == 0 ? 1 : wait));

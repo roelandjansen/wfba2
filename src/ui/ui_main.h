@@ -56,7 +56,9 @@ struct ui_main_events {
 // Window
 //
 
-void ui_main_create(lv_obj_t *screen, const struct ui_main_events *ev);
+// page: a 1100 x 760 container on the screen; the bars go on the screen itself
+void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev);
+void ui_main_fit(int32_t w, int32_t h);	/* the screen is w x h: the bars across, the page centred */
 void ui_main_update(const struct link_view *v);
 void ui_main_set_status(const char *text);
 void ui_main_set_scope_open(int main_sub, bool open);	/* the toolbar tile lit while open */
