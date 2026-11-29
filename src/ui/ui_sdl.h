@@ -14,10 +14,11 @@
 #include <SDL.h>
 #include <lvgl.h>
 
-// Before the first window: smooth scaling
+// Before the first window (before SDL starts): the program's name for the desktop,
+// smooth scaling
 void ui_sdl_init(void);
 
-// A display's window scales its design size w x h; at least half of it
+// A display's window scales its design size w x h, at least half of it; wfba2's icon
 void ui_sdl_scalable(lv_display_t *disp, int32_t w, int32_t h);
 
 // From an SDL event filter: true when the event is LVGL's resize (to be dropped)
