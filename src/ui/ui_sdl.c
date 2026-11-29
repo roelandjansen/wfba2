@@ -63,6 +63,7 @@ static struct lv_sdl_window_mirror *mirror_of(lv_display_t *disp)
 //
 
 #define C_WINDOWS	4
+#define C_GROW_MAX	3	/* a display grows to 3x its design size at most, either way */
 
 static struct {
 	lv_display_t *disp;
@@ -211,6 +212,26 @@ static void fit_window(int i)
 		lw = G_WIN[i].w;
 	if (lh < G_WIN[i].h)
 		lh = G_WIN[i].h;
+	// Not past 3x the design size either way, nor the renderer's largest texture: a
+	// window far narrower or wider than its shape made the display (and its texture)
+	// so tall or wide that the GPU could not hold it (a crash on a narrow scope window,
+	// 2026-11-29). Beyond that the window gets bars at the sides or top again
+	{
+		SDL_RendererInfo info;
+		int32_t max_w = G_WIN[i].w * C_GROW_MAX;
+		int32_t max_h = G_WIN[i].h * C_GROW_MAX;
+
+		if (SDL_GetRendererInfo(m->renderer, &info) == 0) {
+			if (info.max_texture_width > 0 && max_w > info.max_texture_width)
+				max_w = info.max_texture_width;
+			if (info.max_texture_height > 0 && max_h > info.max_texture_height)
+				max_h = info.max_texture_height;
+		}
+		if (lw > max_w)
+			lw = max_w;
+		if (lh > max_h)
+			lh = max_h;
+	}
 	if (lw != lv_display_get_horizontal_resolution(disp) || lh != lv_display_get_vertical_resolution(disp)) {
 		m->ignore_size_chg = 1;
 		lv_display_set_resolution(disp, lw, lh);
