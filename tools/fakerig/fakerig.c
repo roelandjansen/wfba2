@@ -178,6 +178,7 @@ struct fakerig {
 	int64_t t_meter;
 	uint32_t rand_state;
 	int unknown_logged;
+	int scope_gap_pct;	/* scope rows: the last part zero (the X6100 at its widest span) */
 };
 
 //
@@ -1334,6 +1335,8 @@ static void send_scope_row(struct fakerig *f, int rx, int64_t t)
 				a = amp_max;
 			if (a < 0)
 				a = 0;
+			if (f->scope_gap_pct > 0 && i >= len * (100 - f->scope_gap_pct) / 100)
+				a = 0;	/* no data at the top of the span */
 			f->rx[rx].bins[i] = (uint8_t)a;
 		}
 		f->rx[rx].have_bins = true;
@@ -1754,6 +1757,13 @@ void fakerig_set_transmit(struct fakerig *f, bool on)
 {
 	pthread_mutex_lock(&f->lock);
 	f->transmit = on;
+	pthread_mutex_unlock(&f->lock);
+}
+
+void fakerig_set_scope_gap(struct fakerig *f, int pct)
+{
+	pthread_mutex_lock(&f->lock);
+	f->scope_gap_pct = pct < 0 ? 0 : pct > 90 ? 90 : pct;
 	pthread_mutex_unlock(&f->lock);
 }
 

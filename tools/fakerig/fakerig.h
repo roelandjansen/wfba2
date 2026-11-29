@@ -109,6 +109,7 @@ void fakerig_step(struct fakerig *f, int timeout_ms);
 void fakerig_set_freq(struct fakerig *f, int receiver, uint64_t hz);
 void fakerig_set_mode(struct fakerig *f, int receiver, int mode_reg);
 void fakerig_set_transmit(struct fakerig *f, bool on);
+void fakerig_set_scope_gap(struct fakerig *f, int pct);	/* scope rows: the last pct % zero */
 void fakerig_select(struct fakerig *f, int receiver);	/* MAIN / SUB button: not sent, clients poll it */
 void fakerig_get_stats(struct fakerig *f, struct fakerig_stats *out);
 void fakerig_print_values(struct fakerig *f, FILE *out);	/* every stored value: "TYPE [MAIN|SUB]: hex" */

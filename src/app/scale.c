@@ -313,3 +313,14 @@ double scale_po_watts(const struct rig_def *def, uint64_t hz, double table_w)
 	band_powers(def, hz, &here, &strongest);
 	return here > 0.0 && strongest > 0.0 ? table_w * here / strongest : table_w;
 }
+
+size_t scale_scope_data_len(const uint8_t *bins, size_t len)
+{
+	size_t n = len;
+	const size_t run_min = len / 50 > 3 ? len / 50 : 3;
+
+	while (n > 0 && bins[n - 1] == 0)
+		n--;
+	// All zero: a very quiet row (REF far down), not missing data
+	return n > 0 && len - n >= run_min ? n : len;
+}

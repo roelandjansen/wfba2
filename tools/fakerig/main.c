@@ -121,6 +121,8 @@ static void console_line(struct fakerig *f, char *line)
 		fakerig_select(f, receiver_of(a));
 	} else if (strcmp(cmd, "tx") == 0 && a != NULL) {
 		fakerig_set_transmit(f, strcmp(a, "on") == 0);
+	} else if (strcmp(cmd, "gap") == 0 && a != NULL) {
+		fakerig_set_scope_gap(f, (int)strtol(a, NULL, 10));
 	} else if (strcmp(cmd, "values") == 0) {
 		fakerig_print_values(f, stdout);
 	} else if (strcmp(cmd, "status") == 0) {
@@ -128,7 +130,7 @@ static void console_line(struct fakerig *f, char *line)
 	} else if (strcmp(cmd, "quit") == 0) {
 		G_STOP = 1;
 	} else {
-		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, status, values, quit\n");
+		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, gap PERCENT, status, values, quit\n");
 		fflush(stdout);
 	}
 }

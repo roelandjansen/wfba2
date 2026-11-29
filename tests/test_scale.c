@@ -218,6 +218,27 @@ static void test_po_arc(void)
 	CHECK(scale_po_watts(NULL, 14074000, 5.0) == 5.0);
 }
 
+//
+// Scope rows: a trailing run of zero bins is missing data, a short one is not
+//
+
+static void test_scope_data_len(void)
+{
+	uint8_t b[475];
+
+	memset(b, 40, sizeof(b));
+	CHECK(scale_scope_data_len(b, sizeof(b)) == 475);
+	memset(b + 433, 0, 475 - 433);
+	CHECK(scale_scope_data_len(b, sizeof(b)) == 433);
+	memset(b, 40, sizeof(b));
+	memset(b + 470, 0, 5);
+	CHECK(scale_scope_data_len(b, sizeof(b)) == 475);	/* 5 < 2 % of 475: a quiet edge */
+	memset(b, 0, sizeof(b));
+	CHECK(scale_scope_data_len(b, sizeof(b)) == 475);		/* all zero: quiet, not missing */
+	CHECK(scale_scope_data_len(b, 2) == 2);			/* too short to tell */
+	CHECK(scale_scope_data_len(b, 0) == 0);
+}
+
 int main(void)
 {
 	test_freq();
@@ -228,6 +249,7 @@ int main(void)
 	test_scope_labels();
 	test_parse_mhz();
 	test_po_arc();
+	test_scope_data_len();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_scale: %d failed\n", G_FAILS);

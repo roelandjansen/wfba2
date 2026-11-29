@@ -105,6 +105,8 @@ struct scope_win {
 	bool centre_mode;			/* CENTER (or unknown): edges as offsets */
 	bool out_of_range;			/* the last row: the edges are outside the band */
 	int amp_max;
+	int data_w;				/* plot columns with data (the rest: the rig sent none) */
+	lv_obj_t *nodata;			/* "no data" over that strip */
 
 	//
 	// Client-side
@@ -270,6 +272,7 @@ static void draw_spectrum(struct scope_win *w)
 	const uint32_t c_fill = px(s->color_fill);
 	const uint32_t c_line = px(s->color_line);
 	const uint32_t c_peak = px(s->color_peak);
+	const int data_w = w->data_w > 0 && w->data_w < W ? w->data_w : W;
 	int prev = -1;
 
 	for (int y = 0; y < H; y++) {
@@ -288,6 +291,15 @@ static void draw_spectrum(struct scope_win *w)
 
 	for (int x = 0; x < W; x++) {
 		const int top = level_y((int)(w->avg[x] + 0.5f), amp);
+
+		// No data from the rig here: hatched, no waveform
+		if (x >= data_w) {
+			for (int y = 0; y < H; y++) {
+				if ((x + y) % 8 == 0)
+					w->spec_px[(size_t)y * (size_t)W + (size_t)x] = C_PX_GRID;
+			}
+			continue;
+		}
 
 		// Max hold behind, the current waveform over it, its outline on top (joined to
 		// the column before, so a steep edge is a line)
@@ -313,6 +325,14 @@ static void draw_spectrum(struct scope_win *w)
 	if (marker >= 0) {
 		for (int y = 0; y < H; y++)
 			w->spec_px[(size_t)y * (size_t)W + (size_t)marker] = C_PX_MARKER;
+	}
+	// "no data" over the strip the rig sent nothing for, where it is wide enough
+	if (w->nodata != NULL) {
+		const bool show = W - data_w >= 50;
+
+		lv_obj_update_flag(w->nodata, LV_OBJ_FLAG_HIDDEN, !show);
+		if (show)
+			lv_obj_set_pos(w->nodata, C_PLOT_X + data_w + (W - data_w) / 2 - 22, C_SPEC_Y + C_SPEC_H / 2 - 7);
 	}
 	lv_obj_invalidate(w->spec);
 }
@@ -369,6 +389,8 @@ static void take_row(struct scope_win *w, const struct radio_scope_row *row)
 	}
 	for (int x = 0; x < W; x++)
 		w->cur[x] = row->bins[(size_t)x * row->len / (size_t)W];
+	// A trailing run of zero bins: no data there (the X6100 at its widest span)
+	w->data_w = (int)(scale_scope_data_len(row->bins, row->len) * (size_t)W / row->len);
 	scale_average(w->avg, w->cur, (size_t)W, w->avg_n, w->avg_reset);
 	w->avg_reset = false;
 	for (int x = 0; x < W; x++) {
@@ -807,6 +829,8 @@ bool ui_scope_open(int main_sub)
 	build_header(scr, w);
 	build_edges_axis(scr, w);
 	w->spec = canvas(scr, w, C_SPEC_Y, C_SPEC_H, w->spec_px);
+	w->nodata = ui_text(scr, 0, 0, "no data", UI_F_TEXT, 0x9a9a9a);
+	lv_obj_add_flag(w->nodata, LV_OBJ_FLAG_HIDDEN);
 	w->wf = canvas(scr, w, C_WF_Y, C_WF_H, w->wf_px);
 	build_bar(scr, w);
 

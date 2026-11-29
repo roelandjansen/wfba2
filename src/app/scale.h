@@ -92,3 +92,11 @@ bool scale_parse_mhz(const char *text, uint64_t *hz);
 
 double scale_po_full_w(const struct rig_def *def, uint64_t hz);
 double scale_po_watts(const struct rig_def *def, uint64_t hz, double table_w);
+
+//
+// A scope row that ends in a run of zero bins (the X6100 at its widest span sends no
+// data for the top of it): the bins with data, else len. A run shorter than 2 % of the
+// row (at least 3) is a quiet signal, not missing data
+//
+
+size_t scale_scope_data_len(const uint8_t *bins, size_t len);
