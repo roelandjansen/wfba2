@@ -9,17 +9,16 @@ like RS-BA1 v2. It is written from scratch in C with LVGL on SDL2.
 |---|---|---|
 | core / app | `third_party/libx6100_app` (git submodule) | Icom LAN protocol, session, CI-V, audio, scope, rig files. Used as a library. |
 | libx6100 | github.com/roelandjansen/libx6100 | Ideas only: meter ballistics, panels, multi-rig `remote.conf` (`tools/x6100_remote.c`). No code linked. |
-| ref | branch `ref-wfview` (worktree `/home/user/ref-wfview`) | Stripped wfview, frozen. Reference for behaviour only. Nothing is copied from it. |
+| wfview | github.com/wf-group/wfview | Behaviour reference only, read in its own repository when a case needs it. The core (libx6100_app) carries the ported protocol code; nothing is copied into wfba2. |
 | look | RS-BA1 v2 screenshot | Layout, colours, controls. No ICOM logo, name or icons. |
 
 Rules:
 
-1. `ref-wfview` is never changed. When wfba2 is complete the branch can be deleted.
-2. The submodule is bumped on purpose, to the latest `libx6100_app` master at that moment.
-3. Anything missing in the core is added upstream in `libx6100_app` master, with tests, then the
+1. The submodule is bumped on purpose, to the latest `libx6100_app` master at that moment.
+2. Anything missing in the core is added upstream in `libx6100_app` master, with tests, then the
    submodule is bumped. wfba2 never patches the submodule.
-4. Changes to `libx6100_app` must keep its `native` and `android-arm64` targets building.
-5. Linux only. No Windows.
+3. Changes to `libx6100_app` must keep its `native` and `android-arm64` targets building.
+4. Linux only. No Windows.
 
 ## Layout
 
