@@ -73,6 +73,10 @@ static struct {
 	void (*fit)(lv_display_t *disp, int32_t w, int32_t h, void *user);
 	void *user;
 	bool pending;
+	int fit_ww;		/* the window (points) and its pixels when last fitted */
+	int fit_wh;
+	int fit_pw;
+	int fit_ph;
 } G_WIN[C_WINDOWS];
 
 //
@@ -203,6 +207,12 @@ static void fit_window(int i)
 	if (m == NULL || win == NULL)
 		return;
 	SDL_GetWindowSize(win, &ww, &wh);
+	G_WIN[i].fit_ww = ww;
+	G_WIN[i].fit_wh = wh;
+	if (SDL_GetRendererOutputSize(m->renderer, &G_WIN[i].fit_pw, &G_WIN[i].fit_ph) != 0) {
+		G_WIN[i].fit_pw = 0;
+		G_WIN[i].fit_ph = 0;
+	}
 	if (ww <= 0 || wh <= 0)
 		return;
 	k = (double)ww / G_WIN[i].w < (double)wh / G_WIN[i].h ? (double)ww / G_WIN[i].w : (double)wh / G_WIN[i].h;
@@ -249,10 +259,33 @@ static void fit_window(int i)
 	lv_refr_now(disp);	/* the new size drawn before any EXPOSED shows the buffer */
 }
 
+// The window or its pixels no longer the size it was fitted at. SIZE_CHANGED alone was
+// not enough: on some desktops (Wayland, SDL2 on SDL3 through sdl2-compat) a maximise
+// or resize came without it, SDL scaled the old display into the new window and the
+// window showed black sides with the menu moved in (2026-11-29)
+static bool size_moved(int i)
+{
+	SDL_Window *win = window_of(G_WIN[i].disp);
+	SDL_Renderer *r = lv_sdl_window_get_renderer(G_WIN[i].disp);
+	int ww;
+	int wh;
+	int pw;
+	int ph;
+
+	if (win == NULL || r == NULL)
+		return false;
+	SDL_GetWindowSize(win, &ww, &wh);
+	if (ww != G_WIN[i].fit_ww || wh != G_WIN[i].fit_wh)
+		return true;
+	if (SDL_GetRendererOutputSize(r, &pw, &ph) != 0)
+		return false;
+	return pw != G_WIN[i].fit_pw || ph != G_WIN[i].fit_ph;
+}
+
 void ui_sdl_process(void)
 {
 	for (int i = 0; i < C_WINDOWS; i++) {
-		if (G_WIN[i].disp != NULL && G_WIN[i].pending) {
+		if (G_WIN[i].disp != NULL && (G_WIN[i].pending || size_moved(i))) {
 			G_WIN[i].pending = false;
 			fit_window(i);
 		}
