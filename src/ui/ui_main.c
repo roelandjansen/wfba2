@@ -21,11 +21,13 @@
 #include <string.h>
 
 #include "app/controls.h"
+#include "app/log.h"
 #include "app/scale.h"
 #include "ui/ui_about.h"
 #include "ui/ui_arc.h"
 #include "ui/ui_audio.h"
 #include "ui/ui_panels.h"
+#include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
 
@@ -512,6 +514,8 @@ static void tune(int dial, int steps)
 {
 	if (steps == 0)
 		return;
+	if (ui_sdl_trace())
+		log_msg("trace: dial %s %+d", dial == 0 ? "MAIN" : dial == 1 ? "SUB" : "RIT", steps);
 	// The RIT dial stands still with RIT and dTX off: it does nothing then
 	if (dial == C_DIAL_RIT && link_rit_tune(steps) != 0)
 		return;
@@ -546,6 +550,12 @@ static void on_dial(lv_event_t *e)
 	int steps;
 
 	if (code == LV_EVENT_PRESSED) {
+		if (ui_sdl_trace()) {
+			lv_point_t p;
+
+			lv_indev_get_point(lv_indev_active(), &p);
+			log_msg("trace: dial %s pressed at %d,%d", d_i == 0 ? "MAIN" : d_i == 1 ? "SUB" : "RIT", (int)p.x, (int)p.y);
+		}
 		G_UI.drag_last[d_i] = pointer_angle(dial);
 		G_UI.drag_acc[d_i] = 0.0f;
 		return;

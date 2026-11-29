@@ -53,6 +53,7 @@ build/release/wfba2 --connect --trace 2> civ.log
 ```
 
 `--trace` writes every CI-V frame sent (`civ >`) and received (`civ <`) in hex to stderr,
+and each window's size and where the mouse wheel and the dials act (`trace:` lines),
 to see what a rig answers.
 
 - **Connect Set** (toolbar): saved connections, up to 16, as the libx6100_app connect

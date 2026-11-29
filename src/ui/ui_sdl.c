@@ -20,6 +20,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "app/log.h"
+
 static SDL_Window *window_of(lv_display_t *disp)
 {
 	SDL_Renderer *r = disp != NULL ? lv_sdl_window_get_renderer(disp) : NULL;
@@ -225,6 +227,18 @@ static void set_icon(SDL_Window *win)
 	SDL_FreeSurface(s);
 }
 
+static bool G_TRACE;	/* --trace */
+
+void ui_sdl_set_trace(bool on)
+{
+	G_TRACE = on;
+}
+
+bool ui_sdl_trace(void)
+{
+	return G_TRACE;
+}
+
 void ui_sdl_init(void)
 {
 	// The program's own name for the desktop (X11 WM_CLASS, Wayland app id, the sound
@@ -345,6 +359,9 @@ static void fit_window(int i)
 		m->fb_act = m->fb1;
 	}
 	SDL_RenderSetLogicalSize(m->renderer, (int)lw, (int)lh);
+	if (G_TRACE)
+		log_msg("trace: window %u %dx%d, pixels %dx%d, display %dx%d", (unsigned int)G_WIN[i].id, ww, wh,
+			G_WIN[i].fit_pw, G_WIN[i].fit_ph, (int)lw, (int)lh);
 	if (G_WIN[i].fit != NULL)
 		G_WIN[i].fit(disp, lw, lh, G_WIN[i].user);
 	lv_obj_invalidate(lv_display_get_screen_active(disp));
@@ -384,18 +401,56 @@ void ui_sdl_process(void)
 	}
 }
 
+// The pointer device of a window's display (each window has its own)
+static lv_indev_t *pointer_of(uint32_t window_id)
+{
+	lv_display_t *disp = NULL;
+
+	for (int i = 0; i < C_WINDOWS; i++) {
+		if (G_WIN[i].disp != NULL && G_WIN[i].id == window_id)
+			disp = G_WIN[i].disp;
+	}
+	if (disp == NULL)
+		return NULL;
+	for (lv_indev_t *in = lv_indev_get_next(NULL); in != NULL; in = lv_indev_get_next(in)) {
+		if (lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER && lv_indev_get_display(in) == disp)
+			return in;
+	}
+	return NULL;
+}
+
+// Where the pointer is on the display: as LVGL has it from the motion events, so the
+// wheel acts where a click would. The wheel event's own position is in window
+// coordinates on one SDL and already in display coordinates on another (SDL2 on SDL3
+// through sdl2-compat): converted again it landed up and to the left, over the MAIN
+// or RIT dial in the LCD's SUB half, and tuned SUB (2026-11-29)
 void ui_sdl_to_design(uint32_t window_id, int32_t *x, int32_t *y)
 {
-	SDL_Window *win = SDL_GetWindowFromID(window_id);
-	SDL_Renderer *r = win != NULL ? SDL_GetRenderer(win) : NULL;
-	float lx;
-	float ly;
+	lv_indev_t *in = pointer_of(window_id);
+	const int32_t ex = *x;
+	const int32_t ey = *y;
 
-	if (r == NULL)
-		return;
-	SDL_RenderWindowToLogical(r, (int)*x, (int)*y, &lx, &ly);
-	*x = (int32_t)lx;
-	*y = (int32_t)ly;
+	if (in != NULL) {
+		lv_point_t p;
+
+		lv_indev_get_point(in, &p);
+		*x = p.x;
+		*y = p.y;
+	} else {
+		SDL_Window *win = SDL_GetWindowFromID(window_id);
+		SDL_Renderer *r = win != NULL ? SDL_GetRenderer(win) : NULL;
+		float lx;
+		float ly;
+
+		if (r == NULL)
+			return;
+		SDL_RenderWindowToLogical(r, (int)ex, (int)ey, &lx, &ly);
+		*x = (int32_t)lx;
+		*y = (int32_t)ly;
+	}
+	if (G_TRACE)
+		log_msg("trace: wheel window %u, event at %d,%d, display at %d,%d (%s)", (unsigned int)window_id,
+			(int)ex, (int)ey, (int)*x, (int)*y, in != NULL ? "pointer" : "converted");
 }
 
 void ui_sdl_get_size(lv_display_t *disp, int *w, int *h)

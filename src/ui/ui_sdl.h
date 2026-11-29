@@ -18,6 +18,10 @@
 // smooth scaling
 void ui_sdl_init(void);
 
+// --trace: each window layout (window, pixels, display size) and the wheel's mapping
+void ui_sdl_set_trace(bool on);
+bool ui_sdl_trace(void);
+
 // A display's window: resizable, wfba2's icon; w x h its design size (at least half of
 // it). fit lays the window out again for a new size (its shape at the design scale;
 // never smaller than w x h); user goes with it. ui_sdl_forget before the display goes
@@ -31,7 +35,8 @@ bool ui_sdl_drop_event(const SDL_Event *ev);
 // From the main loop, after LVGL's timers: the size changes noted, laid out
 void ui_sdl_process(void);
 
-// A window position (as SDL events give it) to the design coordinates of its display
+// The wheel's position on a window's display: the pointer's as LVGL has it, else the
+// event's (window coordinates) converted
 void ui_sdl_to_design(uint32_t window_id, int32_t *x, int32_t *y);
 
 // The window of a display: its size, a new size (0 x 0: the design size)

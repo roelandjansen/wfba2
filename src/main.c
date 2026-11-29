@@ -7,7 +7,8 @@
 //	wfba2 --connect [NAME]   connect at start: to the saved connection NAME, else the
 //	                         values in use
 //	wfba2 --trace            every CI-V frame sent ("civ >") and received ("civ <") in
-//	                         hex on stderr
+//	                         hex on stderr, and the windows' sizes and where the wheel and
+//	                         the dials act
 //	wfba2 --shot FILE.ppm    render the main window once and exit (no display needed
 //	                         with SDL_VIDEODRIVER=dummy); --dialog adds Connect Set
 //
@@ -491,6 +492,7 @@ int main(int argc, char *argv[])
 			}
 		} else if (strcmp(argv[i], "--trace") == 0) {
 			link_set_trace(true);
+			ui_sdl_set_trace(true);
 		} else if (strcmp(argv[i], "--dialog") == 0) {
 			shot_dialog = true;
 		} else if (strcmp(argv[i], "--connect") == 0) {
