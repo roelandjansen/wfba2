@@ -256,7 +256,9 @@ static int32_t cell_width(const lv_font_t *font, char c)
 	static const lv_font_t *last_font;
 	static int32_t last_digit;
 
-	if (c >= '0' && c <= '9') {
+	// Digits, and a space as wide as one: numbers padded with spaces keep their places
+	// (the status bar's network figures, 2026-11-29)
+	if ((c >= '0' && c <= '9') || c == ' ') {
 		if (font != last_font) {
 			last_digit = 0;
 			for (char k = '0'; k <= '9'; k++) {

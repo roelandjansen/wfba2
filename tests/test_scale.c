@@ -248,28 +248,32 @@ static void test_clock(void)
 	setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
 	tzset();
 	scale_clock_text((time_t)1795965105, t, sizeof(t));	/* 2026-11-29 15:11:45 UTC */
-	CHECK(strcmp(t, "UTC 2026-11-29T15:11:45Z  LT 2026-11-29T16:11:45+01:00") == 0);
+	CHECK(strcmp(t, "UTC 2026-11-29T15:11:45Z LT 2026-11-29T16:11:45+01:00") == 0);
 	scale_clock_text((time_t)1782745905, t, sizeof(t));	/* 2026-06-29 15:11:45 UTC: summer */
-	CHECK(strcmp(t, "UTC 2026-06-29T15:11:45Z  LT 2026-06-29T17:11:45+02:00") == 0);
+	CHECK(strcmp(t, "UTC 2026-06-29T15:11:45Z LT 2026-06-29T17:11:45+02:00") == 0);
 	setenv("TZ", "<-0330>3:30", 1);	/* west of UTC, half an hour */
 	tzset();
 	scale_clock_text((time_t)1795965105, t, sizeof(t));
-	CHECK(strcmp(t, "UTC 2026-11-29T15:11:45Z  LT 2026-11-29T11:41:45-03:30") == 0);
+	CHECK(strcmp(t, "UTC 2026-11-29T15:11:45Z LT 2026-11-29T11:41:45-03:30") == 0);
 	unsetenv("TZ");
 	tzset();
 }
 
-// The network figures, wfview's wording; unknown ones as ---
+// The network figures in fields of fixed width (the same length whatever the values,
+// up to 4 / 3 / 5 / 7 digits); unknown ones as ---
 static void test_net(void)
 {
 	char t[96];
+	char u[96];
 
 	scale_net_text(152, 3, 1234u, 0u, t, sizeof(t));
-	CHECK(strcmp(t, "rx latency 152 ms / rtt 3 ms / loss 0/1234") == 0);
-	scale_net_text(0, -1, 0u, 0u, t, sizeof(t));
-	CHECK(strcmp(t, "rx latency --- ms / rtt --- ms / loss 0/0") == 0);
-	scale_net_text(80, 0, 99999u, 12u, t, sizeof(t));
-	CHECK(strcmp(t, "rx latency 80 ms / rtt 0 ms / loss 12/99999") == 0);
+	CHECK(strcmp(t, "latency  152 ms | rtt   3 ms | loss     0 /    1234") == 0);
+	scale_net_text(0, -1, 0u, 0u, u, sizeof(u));
+	CHECK(strcmp(u, "latency  --- ms | rtt --- ms | loss     0 /       0") == 0);
+	CHECK(strlen(t) == strlen(u));
+	scale_net_text(1500, 250, 4321000u, 12345u, u, sizeof(u));
+	CHECK(strcmp(u, "latency 1500 ms | rtt 250 ms | loss 12345 / 4321000") == 0);
+	CHECK(strlen(t) == strlen(u));
 }
 
 int main(void)

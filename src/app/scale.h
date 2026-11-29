@@ -31,10 +31,11 @@ void scale_freq_text(uint64_t hz, bool one_hz, char *out, size_t size);
 void scale_step_text(uint32_t hz, char *out, size_t size);
 
 // The clock (status bar): the computer's time in ISO 8601, UTC and local time:
-// "UTC 2026-11-29T15:11:45Z  LT 2026-11-29T16:11:45+01:00"
+// "UTC 2026-11-29T15:11:45Z LT 2026-11-29T16:11:45+01:00"
 void scale_clock_text(time_t t, char *out, size_t size);
 
-// The network, as wfview's status line: "rx latency 152 ms / rtt 3 ms / loss 0/1234";
+// The network, as wfview's status line, in fields of fixed width:
+// "latency  152 ms | rtt   3 ms | loss     0 /    1234" (spaces shown as wide as digits)
 // unknown values as "---"
 void scale_net_text(int rx_latency_ms, int rtt_ms, uint32_t sent, uint32_t lost, char *out, size_t size);
 

@@ -1594,10 +1594,10 @@ void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev)
 	G_UI.status = ui_text(G_UI.statusbar, 8, 3, "Disconnected", UI_F_TEXT, UI_C_STATUS_TEXT);
 	lv_label_set_long_mode(G_UI.status, LV_LABEL_LONG_CLIP);
 	// The clock at the right end (ui_main_fit keeps it there), in fixed digit cells
-	G_UI.clock_w = ui_digits_width(UI_F_TEXT, "UTC 0000-00-00T00:00:00Z  LT 0000-00-00T00:00:00+00:00");
+	G_UI.clock_w = ui_digits_width(UI_F_TEXT, "UTC 0000-00-00T00:00:00Z LT 0000-00-00T00:00:00+00:00");
 	G_UI.clock = ui_digits(G_UI.statusbar, UI_MAIN_W - G_UI.clock_w - 8, 3, G_UI.clock_w, UI_F_TEXT,
 		UI_C_STATUS_TEXT);
-	G_UI.net_w = ui_digits_width(UI_F_TEXT, "rx latency 0000 ms / rtt 0000 ms / loss 00000/000000");
+	G_UI.net_w = ui_digits_width(UI_F_TEXT, "latency 0000 ms | rtt 000 ms | loss 00000 / 0000000");
 	G_UI.net = ui_digits(G_UI.statusbar, UI_MAIN_W - G_UI.clock_w - G_UI.net_w - 32, 3, G_UI.net_w, UI_F_TEXT,
 		UI_C_STATUS_TEXT);
 	lv_obj_set_width(G_UI.status, UI_MAIN_W - G_UI.clock_w - G_UI.net_w - 48);

@@ -132,9 +132,10 @@ to see what a rig answers.
   single Scope. The BAND keys follow the rig file for every rig (2 m, 70 cm, 23 cm, 4 m
   where the rig has them), and a DV key appears for rigs with DV.
 - **Clock** (status bar, right): the computer's time in ISO 8601, UTC and local time with
-  its offset: `UTC 2026-11-29T15:11:45Z  LT 2026-11-29T16:11:45+01:00`.
-  Left of it, while connected, the network as wfview shows it: `rx latency 152 ms / rtt
-  3 ms / loss 0/1234` (the RX audio buffered, the ping round trip, the packets the
+  its offset: `UTC 2026-11-29T15:11:45Z LT 2026-11-29T16:11:45+01:00`.
+  Left of it, while connected, the network as wfview shows it: `latency  152 ms | rtt
+    3 ms | loss     0 /    1234`, each in a field of its own width so nothing moves
+  (the RX audio buffered, the ping round trip, the packets the
   radio asked for again out of those sent).
 - **Window size**: every window can be resized and fills it. The main window scales,
   its menu, toolbar and status bar run across the full width and the panels sit in the
