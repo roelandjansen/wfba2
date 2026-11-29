@@ -236,11 +236,17 @@ static void fit_window(int i)
 		m->ignore_size_chg = 1;
 		lv_display_set_resolution(disp, lw, lh);
 		m->ignore_size_chg = 0;
+		// The driver made new buffers but, in DIRECT mode, left fb_act on the old one (freed)
+		// until the next flush: an EXPOSED in between copied from freed memory at the new
+		// size (a crash in Mesa while resizing, 2026-11-29). Point it at the new buffer;
+		// the frame is drawn at once below, as the driver does after its own resize
+		m->fb_act = m->fb1;
 	}
 	SDL_RenderSetLogicalSize(m->renderer, (int)lw, (int)lh);
 	if (G_WIN[i].fit != NULL)
 		G_WIN[i].fit(disp, lw, lh, G_WIN[i].user);
 	lv_obj_invalidate(lv_display_get_screen_active(disp));
+	lv_refr_now(disp);	/* the new size drawn before any EXPOSED shows the buffer */
 }
 
 void ui_sdl_process(void)
