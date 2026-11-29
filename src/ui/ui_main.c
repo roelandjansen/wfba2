@@ -1065,10 +1065,11 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 	}
 
 	// The frequency in fixed digit cells, right-aligned where "00.000.00" ended before: a
-	// 1 Hz digit (1Hz) or a one-digit MHz grows or shrinks the text on the left
+	// 1 Hz digit (1Hz), a one-digit MHz or a four-digit one (23 cm: 1298.375.00; the 1 was
+	// cut, 2026-11-29) grows or shrinks the text on the left
 	{
 		const lv_font_t *font = main_rx ? UI_F_FREQ : UI_F_SUBFREQ;
-		const int32_t w = ui_digits_width(font, "00.000.000");
+		const int32_t w = ui_digits_width(font, "0000.000.000");
 		const int32_t extra = w - ui_digits_width(font, "00.000.00");
 
 		r->freq = ui_digits(lcd, x0 + (main_rx ? 76 : 120) - extra, main_rx ? 160 : 168, w, font,
