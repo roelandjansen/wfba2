@@ -76,7 +76,22 @@ make test
 the rig files it reads (`share/wfba2/rigs`, found next to the program) and the
 licences. Unpack it anywhere and run `bin/wfba2`; it needs SDL2 on the system.
 
-A menu entry with the icon, for your own user (no root): `tools/install-desktop.sh` in the
+`make install` puts the program in `/usr/local/bin`, the rig files in
+`/usr/local/share/wfba2/rigs` (where the program looks, next to its `bin`), the menu entry
+and the icon in `/usr/local/share/applications` and `/usr/local/share/icons/hicolor`, and the
+docs in `/usr/local/share/doc/wfba2`. It does not elevate: run it as root yourself, or pick
+a prefix you can write. `make uninstall` with the same `PREFIX` removes it all; `DESTDIR`
+stages it for packaging.
+
+```bash
+make install
+```
+
+```bash
+make install PREFIX="${HOME}/.local"
+```
+
+Without installing, a menu entry with the icon, for your own user (no root): `tools/install-desktop.sh` in the
 source tree (it points at `build/release/wfba2`, or give the program's path), or
 `bin/install-desktop.sh` in the unpacked archive. It writes
 `~/.local/share/applications/wfba2.desktop` and the icon in `~/.local/share/icons/hicolor`;

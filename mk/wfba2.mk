@@ -107,3 +107,16 @@ all: $(FAKERIG)
 
 dist: $(OUT)
 	tools/dist.sh $(OUT) $(APP) $(BUILD)/dist
+
+#
+# make install / make uninstall under PREFIX (tools/install.sh); no elevation is done here
+#
+
+PREFIX ?= /usr/local
+DESTDIR ?=
+
+install: $(OUT)
+	tools/install.sh install $(OUT) $(APP) $(PREFIX) $(DESTDIR)
+
+uninstall:
+	tools/install.sh uninstall $(PREFIX) $(DESTDIR)
