@@ -92,7 +92,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | RIT dial, CLEAR | RIT Frequency | yes | done (10 Hz a step) |
 | MW, M-CLR, MEMO down / up | Memory Write, Memory Clear, Memory Mode | yes (in order after the select, addition 19) | done; GROUP down / up disabled (one group) |
 | MP-W, MP-R (memo pad) | none | missing | shown dim (no CI-V command for the memo pad) |
-| Band keys 1.8 ... 50 | rig file bands | yes | done (last frequency per band in wfba2, FT8 first) |
+| Band keys 1.8 ... 50 | rig file bands | yes | done (the rig's band stacking register, addition 39; without one the last frequency and mode per band in wfba2, FT8 first) |
 | GENE | the rig file's Gen band | yes | done (as the band keys: 9.600 MHz first, then the last general coverage frequency) |
 
 ## Scope windows (per receiver)
@@ -181,6 +181,8 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C31 | IC-9700: 25 / 26 are the MAIN band's whichever band is selected; SUB read with Freq Get / Mode Get (03 / 04), straight while SUB is selected; set with Freq Set while selected (a 9700 trace) | 13 | done, `8a2dda8` (addition 35) |
 | C32 | RX audio tap per receiver (before AF and MUTE) and the CW decoder of x6100_trx (`cw_decode`) | 14 | done, `0e2750e` (addition 36) |
 | C33 | Ping round trip and packet loss in `session_info` (wfview's rtt / loss) | 14 | done, `a1a7c13` (addition 37) |
+| C34 | After a remote power off the rig layer starts afresh (standby, then on again) | 14 | done, `f766d1e` (addition 38) |
+| C35 | Band stacking register read and decoded (frequency, mode, filter, data), for the BAND keys | 14 | done, `c025fa1` (addition 39) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`

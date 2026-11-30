@@ -26,11 +26,32 @@
 
 #include "app/log.h"
 #include "core/rigfile.h"
+#include "core/udp_socket.h"
 #include "platform/native/audio_sdl.h"
 
 #define C_DEV_RATE	48000u
 #define C_PTT_HEARTBEAT_MS	1000
 #define C_MEM_READS_A_POLL	8
+#define C_BAND_WAIT_MS	1000	/* a band stacking register answer at the latest */
+
+// A receiver's mode on a band, for the BAND keys without a band stacking register
+struct band_mode {
+	bool valid;
+	int num;
+	int data;
+	int filter;
+};
+
+// A band stacking register read waiting for its answer (addition 39)
+struct band_wait {
+	bool active;
+	int main_sub;
+	int band;		/* rig file band */
+	int bsr;
+	uint32_t seq;		/* session_band_stack_seq when it was asked */
+	uint64_t start;		/* the key's default frequency */
+	int64_t until_ms;
+};
 
 struct link {
 	struct session *s;
@@ -75,9 +96,13 @@ struct link {
 	bool scope_dirty;
 
 	//
-	// BAND keys: the last frequency of each receiver on each rig file band
+	// BAND keys: the rig's band stacking register of the band (addition 39), read and
+	// waited for; without one (no register, no answer) the last frequency and mode of
+	// each receiver on each rig file band
 	//
 	uint64_t band_hz[2][RIG_MAX_BANDS];
+	struct band_mode band_mode[2][RIG_MAX_BANDS];
+	struct band_wait band_wait;
 
 	//
 	// Memory read-all in progress: the next channel and the end
@@ -85,6 +110,8 @@ struct link {
 	int mem_next;
 	int mem_end;
 };
+
+static void band_wait_check(void);
 
 static struct link G_LINK = { .step_hz = 100, .local_af = { 255, 255 }, .band_exchange = true };
 
@@ -303,6 +330,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 
 	G_LINK.s = NULL;
 	G_LINK.audio = false;
+	memset(&G_LINK.band_wait, 0, sizeof(G_LINK.band_wait));
 	G_LINK.capture = false;
 	G_LINK.tx_level = (int)c->mic_gain;
 	G_LINK.test_tone = false;
@@ -381,6 +409,7 @@ void link_close(void)
 		audio_sdl_close();
 	G_LINK.capture = false;
 	G_LINK.audio = false;
+	memset(&G_LINK.band_wait, 0, sizeof(G_LINK.band_wait));
 	G_LINK.s = NULL;
 
 	link_wait();
@@ -415,6 +444,7 @@ bool link_poll(struct link_view *out)
 		return changed;
 	}
 
+	band_wait_check();
 	session_get_info(G_LINK.s, &info);
 	out->open = true;
 	out->audio = G_LINK.audio;
@@ -687,29 +717,101 @@ static int band_of(const struct rig_def *def, uint64_t hz)
 	return -1;
 }
 
+// A receiver to a frequency and, when known, a mode (the mode after the frequency: the rig
+// keeps its mode across a frequency set, so the band change goes first)
+static int band_go(int main_sub, uint64_t hz, const struct band_mode *m)
+{
+	const uint8_t slot = (uint8_t)link_rx_index(&G_LINK.last_radio_state, main_sub);
+	int rc;
+
+	rc = link_set_freq(main_sub, hz);
+	if (rc != 0 || m == NULL || !m->valid || m->num < 0)
+		return rc;
+	return session_set_mode(G_LINK.s, slot, m->num, m->data, m->filter >= 1 ? m->filter : 1);
+}
+
+// Without a band stacking register answer: where this receiver last was on the band in
+// this session, else the band's default frequency in the rig's mode
+static int band_go_kept(int main_sub, int to, uint64_t start)
+{
+	if (to >= 0 && G_LINK.band_hz[main_sub][to] != 0)
+		return band_go(main_sub, G_LINK.band_hz[main_sub][to], &G_LINK.band_mode[main_sub][to]);
+	return band_go(main_sub, start, NULL);
+}
+
 int link_band_key(int main_sub, const char *key)
 {
 	const struct rig_def *def = rig_def_now();
 	const uint64_t start = ctl_band_default(key);
 	const struct radio_rx *rx;
+	struct band_wait *w = &G_LINK.band_wait;
 	uint8_t slot;
 	int from;
 	int to;
+	int bsr;
 
 	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1 || start == 0)
 		return -1;
 	rx = rx_of(main_sub, &slot);
 
 	//
-	// Keep where this receiver was on its band, go where it last was on the new one
+	// Keep where this receiver was on its band and in which mode
 	//
 	from = rx->freq_valid[0] ? band_of(def, rx->freq_hz[0]) : -1;
-	if (from >= 0)
+	if (from >= 0) {
 		G_LINK.band_hz[main_sub][from] = rx->freq_hz[0];
+		G_LINK.band_mode[main_sub][from].valid = rx->mode[0].valid && rx->mode[0].num >= 0;
+		G_LINK.band_mode[main_sub][from].num = rx->mode[0].num;
+		G_LINK.band_mode[main_sub][from].data = rx->mode[0].data;
+		G_LINK.band_mode[main_sub][from].filter = rx->mode[0].filter;
+	}
 	to = band_of(def, start);
-	if (to >= 0 && G_LINK.band_hz[main_sub][to] != 0 && to != from)
-		return link_set_freq(main_sub, G_LINK.band_hz[main_sub][to]);
-	return link_set_freq(main_sub, start);
+	w->active = false;
+
+	// The band again: its default frequency, as before
+	if (to < 0 || to == from)
+		return band_go(main_sub, start, NULL);
+
+	// The rig's band stacking register of the band: frequency and mode as the rig's own
+	// band key recalls them (link_poll applies the answer)
+	bsr = def->bands[to].bsr;
+	if (bsr > 0 && session_read_band_stack(G_LINK.s, bsr) == 0) {
+		w->active = true;
+		w->main_sub = main_sub;
+		w->band = to;
+		w->bsr = bsr;
+		w->start = start;
+		w->seq = session_band_stack_seq(G_LINK.s);
+		w->until_ms = clock_mono_ms() + C_BAND_WAIT_MS;
+		return 0;
+	}
+	return band_go_kept(main_sub, to, start);
+}
+
+// Addition 39: the band stacking register answer for the BAND key waiting, or after
+// C_BAND_WAIT_MS without one, what wfba2 kept
+static void band_wait_check(void)
+{
+	struct band_wait *w = &G_LINK.band_wait;
+	struct radio_band_stack b;
+	const uint32_t seq = session_band_stack_seq(G_LINK.s);
+
+	if (!w->active)
+		return;
+	if (seq != w->seq) {
+		w->seq = seq;
+		if (session_get_band_stack(G_LINK.s, &b) && b.bsr == w->bsr) {
+			const struct band_mode m = { b.mode_num >= 0, b.mode_num, b.data, b.filter };
+
+			w->active = false;
+			band_go(w->main_sub, b.freq_hz, &m);
+			return;
+		}
+	}
+	if (clock_mono_ms() >= w->until_ms) {
+		w->active = false;
+		band_go_kept(w->main_sub, w->band, w->start);
+	}
 }
 
 int link_rit_tune(int steps)

@@ -35,6 +35,7 @@
 #define C_VALUE_MAX		32	/* a Send CW frame: 30 characters */
 #define C_MEMORIES		101
 #define C_EDGE_RANGES		16
+#define C_BSR_CODES		100	/* band stacking register codes 1-99 */
 #define C_SCOPE_CHUNK		50		/* data bytes per Scope Wave Data frame, as Icom */
 #define C_AUDIO_PERIOD_MS	20
 #define C_AUDIO_MAX_PAYLOAD	1000
@@ -89,7 +90,8 @@ enum kind {
 	K_MEM_WRITE,
 	K_MEM_TO_VFO,
 	K_MEM_CLEAR,
-	K_FIXED_EDGE		/* Scope Fixed Edge Freq: range, edge, low, high */
+	K_FIXED_EDGE,		/* Scope Fixed Edge Freq: range, edge, low, high */
+	K_BSR			/* Band Stacking Reg: band, register; what the band last held */
 };
 
 struct stream {
@@ -161,6 +163,12 @@ struct fakerig {
 	// Scope fixed edges, by range - 1 and edge - 1 (the rig file's edge ranges)
 	//
 	struct { uint64_t low; uint64_t high; } edge[C_EDGE_RANGES][4];
+
+	//
+	// Band stacking registers, by the rig file's BSR code: the selected receiver's
+	// frequency, mode, data and filter when it last left the band (the latest register)
+	//
+	struct { bool valid; uint64_t freq; uint8_t mode; uint8_t data; uint8_t filter; } bsr[C_BSR_CODES];
 	size_t n_values;
 	struct value values[C_MAX_VALUES];
 
@@ -340,6 +348,7 @@ static enum kind kind_of(const char *type)
 		{ "Memory Contents", K_MEM }, { "Memory Mode", K_MEM_MODE }, { "Memory Write", K_MEM_WRITE },
 		{ "Memory to VFO", K_MEM_TO_VFO }, { "Memory Clear", K_MEM_CLEAR },
 		{ "Scope Fixed Edge Freq", K_FIXED_EDGE },
+		{ "Band Stacking Reg", K_BSR },
 		{ "VFO Dual Watch Off", K_DW_OFF }, { "VFO Dual Watch On", K_DW_ON }, { "VFO Dual Watch", K_DW },
 		{ "VFO Main Select", K_MAIN_SELECT }, { "VFO Sub Select", K_SUB_SELECT },
 		{ "VFO Main/Sub Band", K_SEL_BAND },
@@ -617,6 +626,31 @@ static int meter_value(struct fakerig *f, enum kind k, const char *type, int rx)
 static int band_of(const struct fakerig *f, const struct rig_cmd *c)
 {
 	return c->n >= 1 && (c->bytes[0] == 0x25 || c->bytes[0] == 0x26) ? 0 : f->selected;
+}
+
+// The band stacking register code of the rig file band a frequency is in, 0 none
+static int bsr_of(const struct fakerig *f, uint64_t hz)
+{
+	for (size_t i = 0; i < f->def.n_bands; i++) {
+		if (hz >= f->def.bands[i].start && hz <= f->def.bands[i].end)
+			return f->def.bands[i].bsr > 0 && f->def.bands[i].bsr < C_BSR_CODES ? f->def.bands[i].bsr : 0;
+	}
+	return 0;
+}
+
+// After a command: when the selected receiver left its band, that band's latest register
+// takes what it held there (as the rig does; another receiver selected is no band change)
+static void bsr_follow(struct fakerig *f, const struct rx_state *was, int was_selected)
+{
+	const int from = bsr_of(f, was->freq);
+
+	if (from == 0 || was_selected != f->selected || from == bsr_of(f, f->rx[f->selected].freq))
+		return;
+	f->bsr[from].valid = true;
+	f->bsr[from].freq = was->freq;
+	f->bsr[from].mode = was->mode;
+	f->bsr[from].data = was->data;
+	f->bsr[from].filter = was->filter;
 }
 
 static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, size_t len)
@@ -979,6 +1013,59 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		return;
 	}
 
+	case K_BSR: {
+		// 1A 01 band register: freq, mode, filter, data (high nibble) / tone type, tone
+		// settings. The band the selected receiver is on answers with what it holds now;
+		// a band never left, with its start in the usual sideband
+		const int band = dl >= 2 ? unbcd1(d[0]) : 0;
+		const struct rx_state *sel = &f->rx[f->selected];
+		uint64_t hz;
+		uint8_t mode;
+		uint8_t data;
+		uint8_t filter;
+		size_t n = 0;
+
+		if (band < 1 || band >= C_BSR_CODES || dl > 2) {
+			civ_ack(f, from, false);
+			return;
+		}
+		if (bsr_of(f, sel->freq) == band) {
+			hz = sel->freq;
+			mode = sel->mode;
+			data = sel->data;
+			filter = sel->filter;
+		} else if (f->bsr[band].valid) {
+			hz = f->bsr[band].freq;
+			mode = f->bsr[band].mode;
+			data = f->bsr[band].data;
+			filter = f->bsr[band].filter;
+		} else {
+			hz = 0;
+			for (size_t i = 0; i < f->def.n_bands && hz == 0; i++) {
+				if (f->def.bands[i].bsr == band)
+					hz = f->def.bands[i].start;
+			}
+			mode = hz < 10000000 ? 0 : 1;	/* LSB / USB */
+			data = 0;
+			filter = 1;
+		}
+		out[n++] = d[0];
+		out[n++] = d[1];
+		freq_bcd(hz, out + n);
+		n += 5;
+		out[n++] = bcd1(mode);
+		out[n++] = filter;
+		out[n++] = (uint8_t)((data & 0x0f) << 4);
+		out[n++] = 0x00;	/* tone 88.5 Hz, TSQL 88.5 Hz */
+		out[n++] = 0x08;
+		out[n++] = 0x85;
+		out[n++] = 0x00;
+		out[n++] = 0x08;
+		out[n++] = 0x85;
+		civ_reply(f, from, -1, c->bytes, c->n, out, n);
+		return;
+	}
+
 	case K_MEM_CLEAR:
 		f->mem[f->mem_sel].used = false;
 		say(f, "memory %d cleared", f->mem_sel);
@@ -1121,8 +1208,13 @@ static void handle_civ_data(struct fakerig *f, const uint8_t *b, size_t len)
 			start++;
 		n = i + 1 - start;
 		if (n >= 5 && b[start] == 0xfe && b[start + 1] == 0xfe &&
-				(b[start + 2] == (uint8_t)f->def.civ_address || b[start + 2] == 0x00))
+				(b[start + 2] == (uint8_t)f->def.civ_address || b[start + 2] == 0x00)) {
+			const struct rx_state was = f->rx[f->selected];
+			const int was_selected = f->selected;
+
 			handle_command(f, b[start + 3], b + start + 4, n - 5);
+			bsr_follow(f, &was, was_selected);
+		}
 		start = i + 1;
 	}
 }

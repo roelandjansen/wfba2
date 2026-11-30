@@ -116,10 +116,12 @@ typedef bool (*rig_pred)(const struct fakerig_stats *st, const void *arg);
 
 static bool wait_rig(struct rig_thread *r, rig_pred pred, const void *arg, double timeout_s, struct fakerig_stats *out)
 {
+	struct link_view v;
 	struct timespec t0;
 
 	clock_gettime(CLOCK_MONOTONIC, &t0);
 	while (secs_since(&t0) < timeout_s) {
+		link_poll(&v);	/* as the app every frame: what waits on an answer goes on */
 		fakerig_get_stats(r->f, out);
 		if (pred(out, arg))
 			return true;
@@ -290,6 +292,19 @@ static bool p_sub_af(const struct link_view *v, const void *arg)
 static bool p_rig_sub_mode(const struct fakerig_stats *st, const void *arg)
 {
 	return st->mode_reg[1] == *(const int *)arg;
+}
+
+static bool p_rig_main_mode(const struct fakerig_stats *st, const void *arg)
+{
+	return st->mode_reg[0] == *(const int *)arg;
+}
+
+// MAIN's mode register in the view (arg: int)
+static bool p_main_mode(const struct link_view *v, const void *arg)
+{
+	const int i = link_rx_index(&v->radio, 0);
+
+	return v->radio.rx[i].mode[0].valid && v->radio.rx[i].mode[0].reg == *(const int *)arg;
 }
 
 // The selected receiver only (arg: int, 0 MAIN / 1 SUB)
@@ -635,18 +650,41 @@ static void test_session(void)
 		CHECK(link_mode_key(1, "CW") == 0);
 		CHECK(wait_rig(&r, p_rig_sub_mode, &cw, 5.0, &st));
 
-		// MAIN to 7 MHz and back: 14 MHz returns where it was
-		fakerig_get_stats(r.f, &st);
-		want = st.freq_hz[0];
-		CHECK(link_band_key(0, "7") == 0);
+		// MAIN to 7 MHz and back, by the rig's band stacking registers (addition 39). 7 MHz
+		// never left: its register holds the band's start in LSB. 14 MHz returns where it
+		// was, in its mode; 7 MHz again where MAIN left it, in RTTY
 		{
-			const uint64_t ft8 = 7074000;
+			const uint64_t start40 = 7000000;
+			const uint64_t rtty40 = 7040000;
+			const int lsb = 0;
+			const int rtty = 4;
+			int want_mode;
 
-			CHECK(wait_rig(&r, p_rig_main_freq, &ft8, 5.0, &st));
+			fakerig_get_stats(r.f, &st);
+			want = st.freq_hz[0];
+			want_mode = st.mode_reg[0];
+			CHECK(want_mode != lsb && want_mode != rtty);
+			CHECK(link_band_key(0, "7") == 0);
+			CHECK(wait_rig(&r, p_rig_main_freq, &start40, 5.0, &st));
+			CHECK(wait_rig(&r, p_rig_main_mode, &lsb, 5.0, &st));
+			CHECK(wait_view(p_main_freq, &start40, 5.0, &v));
+			CHECK(link_set_freq(0, rtty40) == 0);
+			CHECK(link_mode_key(0, "RTTY") == 0);
+			CHECK(wait_rig(&r, p_rig_main_mode, &rtty, 5.0, &st));
+			CHECK(wait_view(p_main_freq, &rtty40, 5.0, &v));
+			CHECK(wait_view(p_main_mode, &rtty, 5.0, &v));
+			CHECK(link_band_key(0, "14") == 0);
+			CHECK(wait_rig(&r, p_rig_main_freq, &want, 5.0, &st));
+			CHECK(wait_rig(&r, p_rig_main_mode, &want_mode, 5.0, &st));
+			CHECK(wait_view(p_main_freq, &want, 5.0, &v));
+			CHECK(wait_view(p_main_mode, &want_mode, 5.0, &v));
+			CHECK(link_band_key(0, "7") == 0);
+			CHECK(wait_rig(&r, p_rig_main_freq, &rtty40, 5.0, &st));
+			CHECK(wait_rig(&r, p_rig_main_mode, &rtty, 5.0, &st));
+			CHECK(wait_view(p_main_freq, &rtty40, 5.0, &v));
+			CHECK(link_band_key(0, "14") == 0);
+			CHECK(wait_rig(&r, p_rig_main_freq, &want, 5.0, &st));
 		}
-		CHECK(wait_view(p_main_freq, &(const uint64_t){ 7074000 }, 5.0, &v));
-		CHECK(link_band_key(0, "14") == 0);
-		CHECK(wait_rig(&r, p_rig_main_freq, &want, 5.0, &st));
 
 		// CHANGE: MAIN and SUB trade frequencies
 		{

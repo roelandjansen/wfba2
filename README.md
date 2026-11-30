@@ -150,12 +150,13 @@ to see what a rig answers.
   the receiver, **M=S** and **CHANGE** copy and swap, **RIT** / **dTX** / **CLEAR** and
   the RIT dial (10 Hz a step, only while RIT or dTX is on, as the rig's knob) set the RIT;
   the offset shows above RIT / dTX on the LCD (+0.03). The MODE keys switch the selected receiver
-  (SSB toggles LSB / USB, CW, RTTY and PSK their reverse), the BAND keys take it to its
-  last frequency on that band (the FT8 frequency the first time). A LED is lit, a tag
-  bright, while the rig reports the function on; values changed on the rig itself show
-  within a few seconds. **AF** and **MUTE** set wfba2's own level per receiver (MAIN the
-  left channel, SUB the right; that takes a 2ch RX codec in Connect Set, on a 1ch codec
-  the rig mixes both and MAIN's act on all), not the rig's AF gain, and are kept between runs. **APF**
+  (SSB toggles LSB / USB, CW, RTTY and PSK their reverse), the BAND keys recall the rig's
+  band stacking register of that band, frequency and mode as its own band key does (a band
+  without one: the last frequency and mode there in this session, the FT8 frequency the
+  first time). A LED is lit, a tag bright, while the rig reports the function on; values
+  changed on the rig itself show within a few seconds. **AF** and **MUTE** set wfba2's own
+  level per receiver (MAIN the left channel, SUB the right; that takes a 2ch RX codec in
+  Connect Set, on a 1ch codec the rig mixes both and MAIN's act on all), not the rig's AF gain, and are kept between runs. **APF**
   works in CW only and **TPF** in RTTY only (as on the rig); they are dim otherwise.
   **GENE** goes to general coverage (9.600 MHz the first time). **TONE** (FM only) steps
   the selected receiver through OFF, TONE and TSQL (on rigs with Tone Squelch Type, the
