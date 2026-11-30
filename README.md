@@ -76,6 +76,16 @@ make test
 the rig files it reads (`share/wfba2/rigs`, found next to the program) and the
 licences. Unpack it anywhere and run `bin/wfba2`; it needs SDL2 on the system.
 
+A menu entry with the icon, for your own user (no root): `tools/install-desktop.sh` in the
+source tree (it points at `build/release/wfba2`, or give the program's path), or
+`bin/install-desktop.sh` in the unpacked archive. It writes
+`~/.local/share/applications/wfba2.desktop` and the icon in `~/.local/share/icons/hicolor`;
+`--uninstall` removes both. Run it again after moving the program.
+
+```bash
+tools/install-desktop.sh
+```
+
 A `git pull` does not move the libx6100_app submodule; `make` stops when it is not at
 the commit wfba2 records. Update it with:
 

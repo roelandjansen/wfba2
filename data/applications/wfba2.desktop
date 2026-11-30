@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=wfba2
+GenericName=Icom LAN Remote Control
+Comment=Remote control for Icom LAN radios in the style of RS-BA1
+Exec=wfba2
+Icon=wfba2
+Terminal=false
+Categories=Network;HamRadio;
+Keywords=Icom;CI-V;RS-BA1;radio;transceiver;remote;
+StartupWMClass=wfba2

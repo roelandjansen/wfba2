@@ -5,7 +5,9 @@ set -euo pipefail
 # make dist: a tar.gz with the wfba2 program, the rig files it reads (Icom CI-V and the
 # X6100; Kenwood and Yaesu left out) and the licences, laid out as wfba2 looks for them:
 #
-#	wfba2-<version>-linux-<arch>/bin/wfba2
+#	wfba2-<version>-linux-<arch>/bin/wfba2, install-desktop.sh
+#	wfba2-<version>-linux-<arch>/share/applications/wfba2.desktop
+#	wfba2-<version>-linux-<arch>/share/icons/hicolor/*/apps/wfba2.*
 #	wfba2-<version>-linux-<arch>/share/wfba2/rigs/*.rig
 #	wfba2-<version>-linux-<arch>/share/doc/wfba2/README.md, LICENSE, licences/
 #	wfba2-<version>-linux-<arch>/INSTALL.md
@@ -83,6 +85,12 @@ write_install() {
 		printf '%s\n' "Unpack anywhere and start \`bin/wfba2\`; it finds its rig files in"
 		printf '%s\n' "\`share/wfba2/rigs\` next to it. The archive can stay where it is unpacked."
 		printf '%s\n' "" '```bash' "bin/wfba2" '```' ""
+		printf '%s\n' "## Menu entry and icon" ""
+		printf '%s\n' "\`bin/install-desktop.sh\` adds wfba2 to the application menu of this user (no root):"
+		printf '%s\n' "\`~/.local/share/applications/wfba2.desktop\`, pointing at this \`bin/wfba2\`, and the"
+		printf '%s\n' "icon in \`~/.local/share/icons/hicolor\`. Run it again after moving the directory;"
+		printf '%s\n' "\`bin/install-desktop.sh --uninstall\` removes both."
+		printf '%s\n' "" '```bash' "bin/install-desktop.sh" '```' ""
 		printf '%s\n' "## Requirements" ""
 		printf '%s\n' "- Linux on $(uname -m), glibc"
 		printf '%s\n' "- SDL2 (\`libsdl2-2.0-0\` on Debian / Ubuntu, \`SDL2\` on Fedora / openSUSE)"
@@ -113,6 +121,8 @@ main() {
 
 	mkdir -p -- "${L_ROOT}/bin" "${L_ROOT}/share/wfba2/rigs" "${L_ROOT}/share/doc/wfba2/licences"
 	install -m 0755 -- "${C_PROGRAM}" "${L_ROOT}/bin/wfba2"
+	install -m 0755 -- tools/install-desktop.sh "${L_ROOT}/bin/install-desktop.sh"
+	cp -R -- data/applications data/icons "${L_ROOT}/share/"
 	L_RIGS="$(copy_rigs "${L_ROOT}/share/wfba2/rigs")"
 
 	cp -- README.md LICENSE "${L_ROOT}/share/doc/wfba2/"
