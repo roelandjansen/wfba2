@@ -990,9 +990,11 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 
 		f->rx[0].freq = f->rx[1].freq;
 		f->rx[0].mode = f->rx[1].mode;
+		f->rx[0].data = f->rx[1].data;
 		f->rx[0].filter = f->rx[1].filter;
 		f->rx[1].freq = t.freq;
 		f->rx[1].mode = t.mode;
+		f->rx[1].data = t.data;
 		f->rx[1].filter = t.filter;
 		civ_ack(f, from, true);
 		return;
