@@ -196,6 +196,7 @@ struct ui_main {
 	lv_obj_t *local_mute[2];
 	lv_obj_t *btn_apf[2];		/* CW only, as on the rig */
 	lv_obj_t *btn_tpf[2];		/* RTTY only */
+	lv_obj_t *btn_vsc;		/* the selected receiver's; SSB, AM and FM only */
 	lv_obj_t *btn_mode[7];		/* SSB, CW, RTTY, PSK, AM, FM (DV): the selected receiver's blue */
 	size_t n_mode_keys;
 	int active;			/* the selected receiver: 0 MAIN, 1 SUB */
@@ -412,7 +413,7 @@ static void update_binds(const struct radio_state *st)
 		// disabled again on every update, and each disable resets LVGL's pointer, so a
 		// dial being dragged lost its turn every few steps (only MAIN's long drags got
 		// a step through, 2026-11-29)
-		if (b->id != CTL_APF && b->id != CTL_TPF)
+		if (b->id != CTL_APF && b->id != CTL_TPF && b->id != CTL_VSC)
 			lv_obj_set_state(b->obj, LV_STATE_DISABLED, G_UI.connected && !link_has(b->id));
 
 		if (b->slider) {
@@ -1356,7 +1357,7 @@ static void build_filter(lv_obj_t *body)
 			G_UI.btn_tone = ui_button(p, x, 381, 74, 20, "TONE", true);
 			ui_button_on_click(G_UI.btn_tone, on_tone, NULL);
 		} else {
-			later(ui_button(p, x, 381, 74, 20, "VSC", true));
+			G_UI.btn_vsc = bind(ui_button(p, x, 381, 74, 20, "VSC", true), CTL_VSC, B_ACTIVE);
 		}
 	}
 	if (G_UI.single) {
@@ -1566,7 +1567,7 @@ static void build_lower(lv_obj_t *body)
 	if (G_UI.single) {
 		G_UI.btn_tone = ui_button(p, 14, 44, 80, 22, "TON/DSQ", true);
 		ui_button_on_click(G_UI.btn_tone, on_tone, NULL);
-		later(ui_button(p, 104, 44, 80, 22, "VSC", true));
+		G_UI.btn_vsc = bind(ui_button(p, 104, 44, 80, 22, "VSC", true), CTL_VSC, B_ACTIVE);
 	} else {
 		ui_button_on_click(ui_button(p, 38, 70, 50, 22, "TS", false), on_ts, (void *)(intptr_t)1);
 	}
@@ -2068,6 +2069,16 @@ void ui_main_update(const struct link_view *v)
 
 		lv_obj_set_state(G_UI.btn_apf[ms], LV_STATE_DISABLED, strncmp(mode, "CW", 2) != 0 || !link_has(CTL_APF));
 		lv_obj_set_state(G_UI.btn_tpf[ms], LV_STATE_DISABLED, strncmp(mode, "RTTY", 4) != 0 || !link_has(CTL_TPF));
+	}
+
+	// VSC (the selected receiver's) works in the voice modes: SSB, AM, FM
+	if (G_UI.btn_vsc != NULL) {
+		const struct radio_rx *arx = &st->rx[link_rx_index(st, G_UI.active)];
+		const char *mode = connected && arx->mode[0].valid ? arx->mode[0].name : "";
+		const bool voice = strcmp(mode, "LSB") == 0 || strcmp(mode, "USB") == 0 ||
+			strcmp(mode, "AM") == 0 || strcmp(mode, "FM") == 0;
+
+		lv_obj_set_state(G_UI.btn_vsc, LV_STATE_DISABLED, !voice || !link_has(CTL_VSC));
 	}
 	for (int ms = 0; ms < 2; ms++) {
 		int in = 128;

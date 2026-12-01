@@ -23,15 +23,16 @@ window, the arc meters, resizable windows, the one-receiver layout, a clock and 
 network figures in the status bar, Remote (the rig from standby on and back), BAND keys
 on the rig's band stacking registers, a tuning step per receiver and tuning by a click on
 a frequency digit, and memo pads kept by wfba2 (MP-W / MP-R). A few keys stay disabled
-because the rig has no command for them (VSC, GROUP; TPF and APF are dim outside RTTY
-and CW, as on the rig).
+because the rig has no command for them (GROUP; VSC where the rig file lacks it, so far
+all but the IC-785x). TPF and APF are dim outside RTTY and CW, VSC outside SSB, AM and FM,
+as on the rig.
 
 Every feature is checked against fakerig (`make test`, and by hand). On the radios
 (2026-12-01):
 
 | Rig | Receivers | Confirmed on the radio | Still to try on the radio |
 |---|---|---|---|
-| IC-7851 | MAIN + SUB (Command29) | MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes, Remote: standby and on | the latest wfba2-only changes (below) |
+| IC-7851 | MAIN + SUB (Command29) | MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes, Remote: standby and on | VSC (16 4C, from its CI-V manual), the latest wfba2-only changes (below) |
 | IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch, SUB's audio on the right channel (2ch codec) and the CW decoder (the picture above) | Remote, the latest wfba2-only changes |
 | IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (Freq Get while selected, the band exchange while not): new, not yet confirmed |
 | IC-705 | one | the one-receiver layout, BAND keys keeping each band's mode (band stacking register) | the latest wfba2-only changes |
@@ -43,7 +44,7 @@ MP-R). They send nothing new to the rig (a click or MP-R sets a frequency and mo
 dials and MODE keys do).
 
 See `docs/GAPS.md` for every control against the core, and the core work done for it
-(libx6100_app additions 6 to 39).
+(libx6100_app additions 6 to 40).
 
 ## Rigs
 

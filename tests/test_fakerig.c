@@ -657,6 +657,17 @@ static void test_session(void)
 			CHECK(wait_view(p_selected_is, &(const int){ 0 }, 5.0, &v));
 		}
 
+		// VSC (core addition 40, 16 4C in the 785x file): MAIN's on, SUB's stays off
+		{
+			const struct want_value vsc_main = { "VSC Status", 0, { 0x01 }, 1 };
+			const struct want_value vsc_sub = { "VSC Status", 1, { 0x01 }, 1 };
+
+			CHECK(link_has(CTL_VSC));
+			CHECK(link_control_press(CTL_VSC, 0) == 0);
+			CHECK(wait_rig(&r, p_rig_value, &vsc_main, 5.0, &st));
+			CHECK(!p_rig_value(&st, &vsc_sub));
+		}
+
 		CHECK(link_mode_key(1, "CW") == 0);
 		CHECK(wait_rig(&r, p_rig_sub_mode, &cw, 5.0, &st));
 

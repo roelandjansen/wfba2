@@ -43,6 +43,7 @@ static const struct ctl_def C_CTLS[CTL_COUNT] = {
 	[CTL_APF] = { "Audio Peak Filter", CTL_SWITCH, RX(apf), ST(apf) },
 	[CTL_TPF] = { "Twin Peak Filter", CTL_SWITCH, RX(twin_peak), ST(twin_peak) },
 	[CTL_DIGISEL] = { "DIGI-Sel Status", CTL_SWITCH, RX(digisel), ST(digisel) },
+	[CTL_VSC] = { "VSC Status", CTL_SWITCH, RX(vsc), ST(vsc) },
 	[CTL_TONE] = { "Repeater Tone", CTL_SWITCH, RX(tone), ST(tone) },
 	[CTL_TSQL] = { "Repeater TSQL", CTL_SWITCH, RX(tsql), ST(tsql) },
 	[CTL_TONE_FREQ] = { "Tone Frequency", CTL_VALUE, RX(tone_freq), ST(tone_freq) },

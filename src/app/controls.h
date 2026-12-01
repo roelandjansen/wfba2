@@ -37,6 +37,7 @@ enum ctl_id {
 	CTL_APF,
 	CTL_TPF,
 	CTL_DIGISEL,
+	CTL_VSC,		/* VSC Status (core addition 40): voice squelch control */
 	CTL_TONE,		/* Repeater Tone on / off */
 	CTL_TSQL,		/* Repeater TSQL on / off */
 	CTL_TONE_FREQ,		/* Tone Frequency: tenths of a Hz */

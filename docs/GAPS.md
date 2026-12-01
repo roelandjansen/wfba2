@@ -31,7 +31,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | NOTCH | Manual Notch, Auto Notch | per receiver | done (NOTCH / AN) |
 | AGC-SLOW | AGC Status | per receiver | done |
 | NB / NR | Noise Blanker / Noise Reduction | per receiver | done |
-| VSC | none in the IC-7610 rig file (Various Squelch is the squelch status) | missing | shown dim (FILTER panel, SUB side: dim too) |
+| VSC | VSC Status (16 4C, core addition 40): in IC-785x.rig, from the IC-7850/7851 CI-V manual; not in the other rig files yet | IC-785x | done: the selected receiver's, in SSB, AM and FM; dim on rigs whose file lacks it |
 | R-15k (roofing) | none | missing | left out |
 | TS-100 | client step | yes | done (a step per receiver in wfba2: each TS steps its own; the session step set before each tune) |
 | RIT / dTX | RIT Status, RIT TX Status, RIT Frequency | yes | done |
@@ -183,6 +183,7 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C33 | Ping round trip and packet loss in `session_info` (wfview's rtt / loss) | 14 | done, `a1a7c13` (addition 37) |
 | C34 | After a remote power off the rig layer starts afresh (standby, then on again) | 14 | done, `f766d1e` (addition 38) |
 | C35 | Band stacking register read and decoded (frequency, mode, filter, data), for the BAND keys | 14 | done, `c025fa1` (addition 39) |
+| C36 | VSC Status (16 4C) per receiver, in IC-785x.rig from the 7850/7851 CI-V manual | 14 | done, `a67e7f9` (addition 40) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`
