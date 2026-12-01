@@ -17,8 +17,11 @@
 #include "ui/ui_sdl.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <unistd.h>
 
 #include "app/log.h"
 
@@ -267,8 +270,63 @@ void ui_sdl_owned(SDL_Window *w)
 		log_msg("trace: window owner not set: %s", SDL_GetError());
 }
 
+// An X display wfba2 can reach: DISPLAY set and, for a local one (":0", ":1.0"), its
+// socket there (XWayland or an X server running); a remote one (host:10) is trusted
+static bool x11_there(const char **why)
+{
+	const char *d = getenv("DISPLAY");
+	char sock[64];
+	int n = 0;
+
+	if (d == NULL || d[0] == '\0') {
+		*why = "DISPLAY not set";
+		return false;
+	}
+	if (d[0] != ':')
+		return true;
+	n = atoi(d + 1);
+	snprintf(sock, sizeof(sock), "/tmp/.X11-unix/X%d", n);
+	if (access(sock, F_OK) != 0) {
+		*why = "no X server socket for DISPLAY";
+		return false;
+	}
+	return true;
+}
+
+//
+// X11 when it is there (XWayland on a Wayland desktop): only X11 lets a program place its
+// windows and keep the scope windows above the main one. A video driver the user set
+// stays (dummy for --shot, offscreen, kmsdrm), except wayland, which the desktop often
+// sets for every program. SDL2 reads SDL_VIDEODRIVER, SDL3 (sdl2-compat) SDL_VIDEO_DRIVER
+//
+
+static void choose_video_driver(void)
+{
+	const char *set = getenv("SDL_VIDEODRIVER");
+	const char *set3 = getenv("SDL_VIDEO_DRIVER");
+	const char *why = "";
+
+	if (set == NULL || set[0] == '\0')
+		set = set3;
+	if (set != NULL && set[0] != '\0' && strcasecmp(set, "wayland") != 0) {
+		log_msg("video driver %s as set (SDL_VIDEODRIVER)", set);
+		return;
+	}
+	if (!x11_there(&why)) {
+		log_msg("no X11 (%s): the video driver is left to SDL; under Wayland the windows' "
+			"saved places are not used", why);
+		return;
+	}
+	setenv("SDL_VIDEODRIVER", "x11", 1);
+	setenv("SDL_VIDEO_DRIVER", "x11", 1);
+	log_msg("video driver x11 (DISPLAY %s)%s", getenv("DISPLAY"),
+		set != NULL && set[0] != '\0' ? ", instead of wayland" : "");
+}
+
 void ui_sdl_init(void)
 {
+	choose_video_driver();
+
 	// The program's own name for the desktop (X11 WM_CLASS, Wayland app id, the sound
 	// server): without it the windows showed up as the terminal they were started from.
 	// Set before SDL starts; an environment value already set wins

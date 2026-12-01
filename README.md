@@ -226,9 +226,11 @@ to see what a rig answers.
   positions and sizes, and the scope windows that were open, come back at the next start;
   a scope or CW decoder window closed and opened again comes back where it was. They stay
   above the main window (a click on it does not hide them) but not above other programs.
-  Under Wayland the desktop places the windows itself, so their saved places are not used
-  there (the log says which video driver SDL uses: `x11` keeps them; to have that on a
-  Wayland desktop, start wfba2 with `SDL_VIDEODRIVER=x11`).
+  wfba2 uses X11 whenever there is one, on a Wayland desktop its XWayland, even when the
+  desktop sets `SDL_VIDEODRIVER=wayland`: only X11 lets a program place its windows. The
+  log says which (`video driver x11 ...`); without X11 it says so and SDL picks (under
+  Wayland the saved places are then not used). Another driver set by hand (dummy,
+  offscreen, kmsdrm) is kept.
 - **One-receiver rigs** (IC-705, X6100): the window changes to RS-BA1's one-receiver layout
   when such a rig connects: one LCD with DUP and SPLIT, one FILTER column, SPLIT / DUP /
   A/B / A=B in the VFO panel, a SIGNALING panel (TONE), one gain panel, one dial and a
