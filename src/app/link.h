@@ -147,6 +147,9 @@ int link_control_press(enum ctl_id id, int main_sub);		/* flip a switch, step a 
 int link_control_set(enum ctl_id id, int main_sub, int value);	/* a slider, a value */
 int link_command(const char *type);				/* M=S, CHANGE: no value */
 int link_mode_key(int main_sub, const char *key);		/* "SSB", "CW", ... */
+
+// A receiver to a rig file mode by its name ("USB", "CW-R", ...), data and filter
+int link_set_mode_name(int main_sub, const char *name, int data, int filter);
 int link_filter_next(int main_sub);				/* FIL1 -> FIL2 -> FIL3 */
 int link_band_key(int main_sub, const char *key);		/* "7": last frequency there, else FT8 */
 int link_rit_tune(int steps);					/* 10 Hz a step; -1 with RIT and dTX off */

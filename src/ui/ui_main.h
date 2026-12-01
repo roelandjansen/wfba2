@@ -57,6 +57,11 @@ struct ui_main_events {
 	//
 	const char *(*keyer_text)(int i);
 	void (*cwdec_toggle)(void);
+
+	//
+	// MP-W (write true) / MP-R: the memo pads, for MAIN (0) or SUB (1), the selected receiver
+	//
+	void (*memo_pad)(int main_sub, bool write);
 };
 
 //

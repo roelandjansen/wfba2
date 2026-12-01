@@ -352,6 +352,38 @@ static void on_tune(int main_sub, int steps)
 	link_tune(main_sub, steps);	/* refused (locked, not connected): nothing happens */
 }
 
+// MP-W: the receiver's frequency and mode to the newest memo pad (saved at once). MP-R:
+// the next pad, newest first, to the receiver (app/memopad.h)
+static void on_memo_pad(int main_sub, bool write)
+{
+	struct link_view v;
+	const struct radio_rx *rx;
+	const struct memopad_entry *e;
+	char t[64];
+
+	link_poll(&v);
+	if (!v.connected)
+		return;
+	if (write) {
+		rx = &v.radio.rx[link_rx_index(&v.radio, main_sub)];
+		if (!rx->freq_valid[0])
+			return;
+		memopad_write(&G.prefs.memopad, rx->freq_hz[0], rx->mode[0].valid ? rx->mode[0].name : "",
+			rx->mode[0].valid ? rx->mode[0].data : 0, rx->mode[0].valid ? rx->mode[0].filter : 1);
+		prefs_store();
+		snprintf(t, sizeof(t), "Memo pad written (%d of %d)", memopad_count(&G.prefs.memopad), MEMOPAD_N);
+		ui_main_set_status(t);
+		return;
+	}
+	e = memopad_read(&G.prefs.memopad);
+	if (e == NULL) {
+		ui_main_set_status("Memo pads empty: MP-W writes one");
+		return;
+	}
+	if (link_set_freq(main_sub, e->freq_hz) == 0 && e->mode[0] != '\0')
+		link_set_mode_name(main_sub, e->mode, e->data, e->filter);
+}
+
 static void on_step_next(int main_sub)
 {
 	link_set_step(main_sub, scale_next_step(link_get_step(main_sub)));
@@ -447,7 +479,8 @@ static void on_band_exchange_changed(bool on)
 static const struct ui_main_events C_MAIN_EVENTS = {
 	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle,
 	on_voice_toggle, on_keyer_toggle, on_setmode_toggle, on_memory_toggle,
-	on_local_audio_changed, on_meter_changed, on_band_exchange_changed, on_keyer_text, on_cwdec_toggle
+	on_local_audio_changed, on_meter_changed, on_band_exchange_changed, on_keyer_text, on_cwdec_toggle,
+	on_memo_pad
 };
 
 //

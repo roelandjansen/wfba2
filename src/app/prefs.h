@@ -10,6 +10,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "app/memopad.h"
+
 #define PREFS_KEYER_N		8
 #define PREFS_KEYER_LEN		71	/* 70 characters */
 #define PREFS_AUDIO_LEN		128	/* an SDL device name, as AUDIO_SDL_NAME_MAX */
@@ -110,6 +112,11 @@ struct prefs {
 	// Option > SUB band read: the IC-9700's band exchange (libx6100_app addition 27)
 	//
 	bool band_exchange;
+
+	//
+	// MP-W / MP-R: the memo pads, kept by wfba2 (memopad.h)
+	//
+	struct memopad memopad;
 };
 
 //

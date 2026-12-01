@@ -22,8 +22,9 @@ menus, the Memory, Voice, CW Keyer and Set Mode panels, and since then a CW deco
 window, the arc meters, resizable windows, the one-receiver layout, a clock and the
 network figures in the status bar, Remote (the rig from standby on and back), BAND keys
 on the rig's band stacking registers, a tuning step per receiver and tuning by a click on
-a frequency digit. A few keys stay disabled because the rig has no command for them
-(memo pad, VSC, GROUP).
+a frequency digit, and memo pads kept by wfba2 (MP-W / MP-R). A few keys stay disabled
+because the rig has no command for them (VSC, GROUP; TPF and APF are dim outside RTTY
+and CW, as on the rig).
 
 Every feature is checked against fakerig (`make test`, and by hand). On the radios
 (2026-12-01):
@@ -37,8 +38,9 @@ Every feature is checked against fakerig (`make test`, and by hand). On the radi
 | X6100 (x6100_trx / wfserver) | one | main functions | the 100 kHz spans and 5 W on its battery: need x6100_trx rebuilt |
 
 The latest wfba2-only changes, checked against fakerig: a click on a frequency digit, the
-tuning step per receiver, the scope's Averaging kept between runs. They send nothing new
-to the rig (a click sets a frequency as the dials do).
+tuning step per receiver, the scope's Averaging kept between runs, the memo pads (MP-W /
+MP-R). They send nothing new to the rig (a click or MP-R sets a frequency and mode as the
+dials and MODE keys do).
 
 See `docs/GAPS.md` for every control against the core, and the core work done for it
 (libx6100_app additions 6 to 39).
@@ -213,6 +215,10 @@ to see what a rig answers.
   **READ ALL**); pick a row for **RECALL** (to the VFO), **WRITE** (the selected
   receiver's VFO into it) or **CLEAR**. In the MEMORY panel of the main window **MEMO**
   down / up step through the channels, **MW** writes and **M-CLR** clears the one shown.
+  **MP-W** / **MP-R** are memo pads kept by wfba2 (the rigs have no CI-V command for
+  theirs), as the rig's: MP-W writes the selected receiver's frequency and mode to the
+  newest of 5 pads (the oldest drops off), MP-R recalls them newest first, one older each
+  press, and round again. They are kept between runs.
 - **Exit**, closing the main window or Ctrl-C disconnect cleanly first. The window
   positions and sizes, and the scope windows that were open, come back at the next start.
 - **One-receiver rigs** (IC-705, X6100): the window changes to RS-BA1's one-receiver layout

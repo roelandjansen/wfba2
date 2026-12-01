@@ -294,6 +294,15 @@ static void on_memo_step(lv_event_t *e)
 	link_memory_read(ch);
 }
 
+// MP-W (user data 1) / MP-R (0): the memo pads of the selected receiver
+static void on_memo_pad(lv_event_t *e)
+{
+	const bool write = (intptr_t)lv_event_get_user_data(e) != 0;
+
+	if (G_UI.connected && G_UI.ev != NULL && G_UI.ev->memo_pad != NULL)
+		G_UI.ev->memo_pad(G_UI.active, write);
+}
+
 static void on_mw(lv_event_t *e)
 {
 	(void)e;
@@ -1495,8 +1504,8 @@ static void build_lower(lv_obj_t *body)
 	ui_text(p, 0, 50, "MEMORY", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	lv_obj_set_width(lv_obj_get_child(p, -1), 194);
 	lv_obj_set_style_text_align(lv_obj_get_child(p, -1), LV_TEXT_ALIGN_CENTER, 0);
-	later(ui_button(p, 12, 76, 72, 22, "MP-W", false));
-	later(ui_button(p, 106, 76, 72, 22, "MP-R", false));
+	ui_button_on_click(ui_button(p, 12, 76, 72, 22, "MP-W", false), on_memo_pad, (void *)(intptr_t)1);
+	ui_button_on_click(ui_button(p, 106, 76, 72, 22, "MP-R", false), on_memo_pad, (void *)(intptr_t)0);
 	ui_text(p, 26, 106, "MEMO", UI_F_TEXT, UI_C_PANEL_TITLE);
 	ui_text(p, 116, 106, "GROUP", UI_F_TEXT, UI_C_PANEL_TITLE);
 	ui_button_on_click(ui_button(p, 12, 124, 34, 22, LV_SYMBOL_DOWN, false), on_memo_step, (void *)(intptr_t)-1);

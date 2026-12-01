@@ -714,6 +714,16 @@ int link_mode_key(int main_sub, const char *key)
 	return session_set_mode(G_LINK.s, slot, num, 0, rx->mode[0].valid && rx->mode[0].filter >= 1 ? rx->mode[0].filter : 1);
 }
 
+int link_set_mode_name(int main_sub, const char *name, int data, int filter)
+{
+	const struct band_mode m = { true, ctl_mode_num(rig_def_now(), name), data, filter };
+	const uint8_t slot = (uint8_t)link_rx_index(&G_LINK.last_radio_state, main_sub);
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1 || m.num < 0)
+		return -1;
+	return session_set_mode(G_LINK.s, slot, m.num, m.data, m.filter >= 1 ? m.filter : 1);
+}
+
 int link_filter_next(int main_sub)
 {
 	const struct radio_rx *rx;

@@ -47,6 +47,7 @@ void prefs_init(struct prefs *p)
 	p->af[0] = 255;
 	p->af[1] = 255;
 	p->band_exchange = true;
+	memopad_init(&p->memopad);
 }
 
 int prefs_file(char *out, size_t size)
@@ -160,6 +161,14 @@ int prefs_load(struct prefs *p, const char *path)
 				snprintf(p->keyer[i], sizeof(p->keyer[i]), "%.*s", PREFS_KEYER_LEN - 1, eq + 1);
 			continue;
 		}
+		if (strncmp(line, "memopad", 7) == 0) {
+			const int i = atoi(line + 7) - 1;
+
+			// memopad1 the newest; a pad that does not parse stays empty
+			if (i >= 0 && i < MEMOPAD_N && !memopad_parse(eq + 1, &p->memopad.pad[i]))
+				memset(&p->memopad.pad[i], 0, sizeof(p->memopad.pad[i]));
+			continue;
+		}
 		if (strcmp(line, "audio_out") == 0 || strcmp(line, "audio_in") == 0) {
 			char *dst = line[6] == 'o' ? p->audio_out : p->audio_in;
 
@@ -221,6 +230,14 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "mute_main=%d\nmute_sub=%d\n", p->mute[0] ? 1 : 0, p->mute[1] ? 1 : 0);
 	fprintf(f, "meter=%s\n", p->meter_arc ? "arc" : "bar");
 	fprintf(f, "band_exchange=%d\n", p->band_exchange ? 1 : 0);
+	for (int i = 0; i < MEMOPAD_N; i++) {
+		char t[64];
+
+		if (!p->memopad.pad[i].used)
+			break;
+		memopad_format(&p->memopad.pad[i], t, sizeof(t));
+		fprintf(f, "memopad%d=%s\n", i + 1, t);
+	}
 	for (int w = 0; w < PREFS_WIN_COUNT; w++) {
 		if (!p->win[w].valid)
 			continue;

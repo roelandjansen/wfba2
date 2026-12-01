@@ -91,7 +91,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | XFC | XFC Status | yes | done (on / off) |
 | RIT dial, CLEAR | RIT Frequency | yes | done (10 Hz a step) |
 | MW, M-CLR, MEMO down / up | Memory Write, Memory Clear, Memory Mode | yes (in order after the select, addition 19) | done; GROUP down / up disabled (one group) |
-| MP-W, MP-R (memo pad) | none | missing | shown dim (no CI-V command for the memo pad) |
+| MP-W, MP-R (memo pad) | none | missing | done in wfba2: 5 memo pads kept in wfba2.conf, MP-W writes the selected receiver's frequency and mode, MP-R recalls newest first (no CI-V command for the rig's own) |
 | Band keys 1.8 ... 50 | rig file bands | yes | done (the rig's band stacking register, addition 39; without one the last frequency and mode per band in wfba2, FT8 first) |
 | GENE | the rig file's Gen band | yes | done (as the band keys: 9.600 MHz first, then the last general coverage frequency) |
 
