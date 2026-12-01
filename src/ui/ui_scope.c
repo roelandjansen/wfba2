@@ -920,6 +920,7 @@ bool ui_scope_open(int main_sub)
 	ui_sdl_scalable(w->disp, UI_SCOPE_W, UI_SCOPE_H, scope_fit, w);
 	sw = SDL_RenderGetWindow(lv_sdl_window_get_renderer(w->disp));
 	w->win_id = sw != NULL ? SDL_GetWindowID(sw) : 0;
+	ui_sdl_owned(sw);	/* above the main window */
 	if (sw != NULL && main_sub == 1) {
 		int x;
 		int y;

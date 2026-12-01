@@ -22,6 +22,11 @@ void ui_sdl_init(void);
 void ui_sdl_set_trace(bool on);
 bool ui_sdl_trace(void);
 
+// The main window (ui_sdl_set_owner), and a scope or CW decoder window kept above it
+// (ui_sdl_owned; on SDL2 itself, not sdl2-compat)
+void ui_sdl_set_owner(SDL_Window *main_window);
+void ui_sdl_owned(SDL_Window *w);
+
 // A display's window: resizable, wfba2's icon; w x h its design size (at least half of
 // it). fit lays the window out again for a new size (its shape at the design scale;
 // never smaller than w x h); user goes with it. ui_sdl_forget before the display goes

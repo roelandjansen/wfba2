@@ -180,6 +180,7 @@ bool ui_cwdec_open(void)
 	ui_sdl_scalable(G.disp, UI_CWDEC_W, UI_CWDEC_H, cwdec_fit, NULL);
 	sw = SDL_RenderGetWindow(lv_sdl_window_get_renderer(G.disp));
 	G.win_id = sw != NULL ? SDL_GetWindowID(sw) : 0;
+	ui_sdl_owned(sw);	/* above the main window */
 
 	// Its own pointer and keyboard, as a scope window
 	G.mouse = lv_sdl_mouse_create();

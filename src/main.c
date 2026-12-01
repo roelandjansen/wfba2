@@ -624,6 +624,17 @@ int main(int argc, char *argv[])
 		SDL_Window *w = SDL_RenderGetWindow(lv_sdl_window_get_renderer(G.display));
 
 		G.main_win = w != NULL ? SDL_GetWindowID(w) : 0;
+		ui_sdl_set_owner(w);
+	}
+	{
+		// Which SDL and video driver: under Wayland a program cannot place its windows
+		// (the desktop does), so the saved window places are not applied there
+		SDL_version v;
+		const char *drv = SDL_GetCurrentVideoDriver();
+
+		SDL_GetVersion(&v);
+		log_msg("SDL %u.%u.%u, video driver %s", (unsigned int)v.major, (unsigned int)v.minor,
+			(unsigned int)v.patch, drv != NULL ? drv : "none");
 	}
 	SDL_SetEventFilter(event_filter, NULL);
 

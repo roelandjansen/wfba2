@@ -239,6 +239,34 @@ bool ui_sdl_trace(void)
 	return G_TRACE;
 }
 
+//
+// The scope and CW decoder windows belong to the main window: the desktop keeps them above
+// it (a click on the main window, Connect, sank them under it) and not above other
+// programs, as RS-BA1's. SDL_SetWindowModalFor sets only that (X11 WM_TRANSIENT_FOR,
+// the Wayland parent) on SDL2 itself; sdl2-compat (2.32.50 and up, SDL3 underneath)
+// makes the window modal as well, which could block the main window: not there
+//
+
+static SDL_Window *G_OWNER;
+
+void ui_sdl_set_owner(SDL_Window *main_window)
+{
+	G_OWNER = main_window;
+}
+
+void ui_sdl_owned(SDL_Window *w)
+{
+	SDL_version v;
+
+	if (w == NULL || G_OWNER == NULL || w == G_OWNER)
+		return;
+	SDL_GetVersion(&v);
+	if (v.major != 2 || (v.minor == 32 && v.patch >= 50) || v.minor > 32)
+		return;
+	if (SDL_SetWindowModalFor(w, G_OWNER) != 0 && G_TRACE)
+		log_msg("trace: window owner not set: %s", SDL_GetError());
+}
+
 void ui_sdl_init(void)
 {
 	// The program's own name for the desktop (X11 WM_CLASS, Wayland app id, the sound

@@ -223,7 +223,12 @@ to see what a rig answers.
   newest of 5 pads (the oldest drops off), MP-R recalls them newest first, one older each
   press, and round again. They are kept between runs.
 - **Exit**, closing the main window or Ctrl-C disconnect cleanly first. The window
-  positions and sizes, and the scope windows that were open, come back at the next start.
+  positions and sizes, and the scope windows that were open, come back at the next start;
+  a scope or CW decoder window closed and opened again comes back where it was. They stay
+  above the main window (a click on it does not hide them) but not above other programs.
+  Under Wayland the desktop places the windows itself, so their saved places are not used
+  there (the log says which video driver SDL uses: `x11` keeps them; to have that on a
+  Wayland desktop, start wfba2 with `SDL_VIDEODRIVER=x11`).
 - **One-receiver rigs** (IC-705, X6100): the window changes to RS-BA1's one-receiver layout
   when such a rig connects: one LCD with DUP and SPLIT, one FILTER column, SPLIT / DUP /
   A/B / A=B in the VFO panel, a SIGNALING panel (TONE), one gain panel, one dial and a
