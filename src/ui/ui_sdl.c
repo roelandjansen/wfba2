@@ -16,12 +16,26 @@
 
 #include "ui/ui_sdl.h"
 
+#include <dlfcn.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
+
+// The X11 window handles (WM_TRANSIENT_FOR, ui_sdl_owned) where the X11 headers are
+#if defined(__has_include)
+#if __has_include(<X11/Xlib.h>)
+#include <SDL_syswm.h>
+#if defined(SDL_VIDEO_DRIVER_X11)
+#define C_HAVE_X11	1
+#endif
+#endif
+#endif
+#ifndef C_HAVE_X11
+#define C_HAVE_X11	0
+#endif
 
 #include "app/log.h"
 
@@ -257,15 +271,57 @@ void ui_sdl_set_owner(SDL_Window *main_window)
 	G_OWNER = main_window;
 }
 
+// On X11 (SDL2 or sdl2-compat alike): WM_TRANSIENT_FOR set straight, with the libX11
+// SDL has loaded (looked up, not linked: wfba2 needs no X11 library of its own)
+static bool owned_x11(SDL_Window *w)
+{
+#if C_HAVE_X11
+	typedef int (*set_transient_fn)(Display *, Window, Window);
+	typedef int (*flush_fn)(Display *);
+	SDL_SysWMinfo child;
+	SDL_SysWMinfo owner;
+	set_transient_fn set_transient;
+	flush_fn flush;
+	void *lib;
+
+	SDL_VERSION(&child.version);
+	SDL_VERSION(&owner.version);
+	if (!SDL_GetWindowWMInfo(w, &child) || !SDL_GetWindowWMInfo(G_OWNER, &owner) ||
+			child.subsystem != SDL_SYSWM_X11 || owner.subsystem != SDL_SYSWM_X11)
+		return false;
+	lib = dlopen("libX11.so.6", RTLD_LAZY);
+	if (lib == NULL)
+		return false;
+	*(void **)&set_transient = dlsym(lib, "XSetTransientForHint");
+	*(void **)&flush = dlsym(lib, "XFlush");
+	if (set_transient == NULL || flush == NULL)
+		return false;
+	set_transient(child.info.x11.display, child.info.x11.window, owner.info.x11.window);
+	flush(child.info.x11.display);
+	return true;
+#else
+	(void)w;
+	return false;
+#endif
+}
+
 void ui_sdl_owned(SDL_Window *w)
 {
 	SDL_version v;
 
 	if (w == NULL || G_OWNER == NULL || w == G_OWNER)
 		return;
-	SDL_GetVersion(&v);
-	if (v.major != 2 || (v.minor == 32 && v.patch >= 50) || v.minor > 32)
+	if (owned_x11(w))
 		return;
+
+	// Not X11 (Wayland): SDL2 itself sets the parent; sdl2-compat would make it modal
+	SDL_GetVersion(&v);
+	if (v.major != 2 || (v.minor == 32 && v.patch >= 50) || v.minor > 32) {
+		if (G_TRACE)
+			log_msg("trace: window owner not set (SDL %u.%u.%u, not X11)", (unsigned int)v.major,
+				(unsigned int)v.minor, (unsigned int)v.patch);
+		return;
+	}
 	if (SDL_SetWindowModalFor(w, G_OWNER) != 0 && G_TRACE)
 		log_msg("trace: window owner not set: %s", SDL_GetError());
 }

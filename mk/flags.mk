@@ -31,4 +31,4 @@ OBJDIR := $(BUILD)/obj
 objs = $(patsubst %.c,$(OBJDIR)/%.o,$(1))
 
 LDFLAGS_ALL := $(C_SAN_FLAGS)
-LDLIBS_ALL  := $(C_SDL_LIBS) -lm -lpthread
+LDLIBS_ALL  := $(C_SDL_LIBS) -lm -lpthread -ldl
