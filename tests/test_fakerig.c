@@ -294,6 +294,12 @@ static bool p_rig_sub_mode(const struct fakerig_stats *st, const void *arg)
 	return st->mode_reg[1] == *(const int *)arg;
 }
 
+// The rig's scope Averaging in the view (arg: int)
+static bool p_scope_avg(const struct link_view *v, const void *arg)
+{
+	return v->radio.scope_avg.valid && v->radio.scope_avg.value == *(const int *)arg;
+}
+
 static bool p_rig_main_mode(const struct fakerig_stats *st, const void *arg)
 {
 	return st->mode_reg[0] == *(const int *)arg;
@@ -666,6 +672,17 @@ static void test_session(void)
 			CHECK(link_control_press(CTL_VSC, 0) == 0);
 			CHECK(wait_rig(&r, p_rig_value, &vsc_main, 5.0, &st));
 			CHECK(!p_rig_value(&st, &vsc_sub));
+		}
+
+		// The rig's scope Averaging (core addition 41, 1A 05 0187 on the 785x): set
+		// there, back in the view
+		{
+			const struct want_value avg3 = { "Scope Averaging", -1, { 0x02 }, 1 };	/* one for the rig */
+
+			CHECK(link_has_command("Scope Averaging"));
+			CHECK(link_scope_set(0, "Scope Averaging", 2) == 0);
+			CHECK(wait_rig(&r, p_rig_value, &avg3, 5.0, &st));
+			CHECK(wait_view(p_scope_avg, &(const int){ 2 }, 5.0, &v));
 		}
 
 		CHECK(link_mode_key(1, "CW") == 0);

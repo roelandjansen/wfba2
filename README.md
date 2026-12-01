@@ -32,19 +32,20 @@ Every feature is checked against fakerig (`make test`, and by hand). On the radi
 
 | Rig | Receivers | Confirmed on the radio | Still to try on the radio |
 |---|---|---|---|
-| IC-7851 | MAIN + SUB (Command29) | MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes, Remote: standby and on | VSC (16 4C, from its CI-V manual), the latest wfba2-only changes (below) |
-| IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch, SUB's audio on the right channel (2ch codec) and the CW decoder (the picture above) | Remote, the latest wfba2-only changes |
-| IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (Freq Get while selected, the band exchange while not): new, not yet confirmed |
-| IC-705 | one | the one-receiver layout, BAND keys keeping each band's mode (band stacking register) | the latest wfba2-only changes |
+| IC-7851 | MAIN + SUB (Command29) | MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes, Remote: standby and on | VSC (16 4C, from its CI-V manual), the latest changes (below) |
+| IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch, SUB's audio on the right channel (2ch codec) and the CW decoder (the picture above) | Remote, the latest changes (below) |
+| IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (Freq Get while selected, the band exchange while not): new, not yet confirmed; the latest changes (below) |
+| IC-705 | one | the one-receiver layout, BAND keys keeping each band's mode (band stacking register) | the latest changes (below) |
 | X6100 (x6100_trx / wfserver) | one | main functions | the 100 kHz spans and 5 W on its battery: need x6100_trx rebuilt |
 
-The latest wfba2-only changes, checked against fakerig: a click on a frequency digit, the
-tuning step per receiver, the scope's Averaging kept between runs, the memo pads (MP-W /
-MP-R). They send nothing new to the rig (a click or MP-R sets a frequency and mode as the
-dials and MODE keys do).
+The latest changes, checked against fakerig: a click on a frequency digit, the tuning step
+per receiver and the memo pads (MP-W / MP-R) are wfba2's and send nothing new to the rig
+(a click or MP-R sets a frequency and mode as the dials and MODE keys do). VSC (IC-7851)
+and the scope's Averaging (the rig's own setting, every rig but the X6100) are new
+commands to the rig, each from the rig's CI-V manual.
 
 See `docs/GAPS.md` for every control against the core, and the core work done for it
-(libx6100_app additions 6 to 40).
+(libx6100_app additions 6 to 41).
 
 ## Rigs
 
@@ -190,7 +191,8 @@ to see what a rig answers.
   edges show the span in CENTER (-25k / +25k) and the edge frequencies in FIX /
   SCROLL; a click on an edge or the wheel over them narrows or widens the span.
   Bottom: ON, REF level (wheel, or click its left / right half: 0.5 dB), VBW and
-  Averaging (click; kept per window between runs), MAX HOLD CLEAR and **SET**. A click
+  Averaging (click: the rig's own, one for both windows; on a rig without it, the X6100,
+  wfba2's, kept per window between runs), MAX HOLD CLEAR and **SET**. A click
   in the spectrum or waterfall tunes the receiver there (on its tuning step), the wheel
   over it tunes it by steps.
   Closing a scope window closes only that window.

@@ -1148,6 +1148,14 @@ int link_power(bool on)
 	return session_power(G_LINK.s, on ? 1 : 0);
 }
 
+bool link_has_command(const char *type)
+{
+	const struct rig_def *def = rig_def_now();
+	const struct rig_cmd *c = def != NULL ? rigfile_cmd(def, type) : NULL;
+
+	return c != NULL && c->set;
+}
+
 bool link_has_power(void)
 {
 	const struct rig_def *def = G_LINK.s != NULL ? session_rig_def(G_LINK.s) : NULL;

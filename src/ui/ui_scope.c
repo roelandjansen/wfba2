@@ -638,10 +638,17 @@ static void on_avg(lv_event_t *e)
 {
 	struct scope_win *w = win_of(e);
 
+	// The rig's own Averaging (core addition 41): set there, one for the rig; both
+	// windows show it as the rig reports it back
+	if (link_has_command("Scope Averaging")) {
+		link_scope_set(w->ms, "Scope Averaging", w->avg_n >= 4 ? 0 : w->avg_n);
+		return;
+	}
+
 	w->avg_n = w->avg_n >= 4 ? 1 : w->avg_n + 1;
 	w->avg_reset = true;
 
-	// Kept for the next time this window opens
+	// wfba2's own (no rig setting): kept for the next time this window opens
 	if (G_SET != NULL) {
 		G_SET->avg[w->ms] = w->avg_n;
 		if (G_CHANGED != NULL)
@@ -1023,6 +1030,14 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 
 	w->cfg = st->rx[w->ms].scope;
 	w->scope_on = st->scope_on.valid && st->scope_on.value != 0;
+
+	// The rig's Averaging (0 off, 1-3: 2-4 sweeps): the label and wfba2's averaging of
+	// the rows follow it
+	if (st->scope_avg.valid && st->scope_avg.value >= 0 && st->scope_avg.value <= 3 &&
+			st->scope_avg.value + 1 != w->avg_n) {
+		w->avg_n = st->scope_avg.value + 1;
+		w->avg_reset = true;
+	}
 	w->amp_max = st->amp_max;
 	update_controls(w, st, true);
 	if (st->receivers >= 2 || w->ms == 0) {
