@@ -598,11 +598,35 @@ static void on_dial(lv_event_t *e)
 	}
 }
 
+// A click on a frequency digit: one up on its upper half, one down on its lower half, at
+// that digit's place (the last digit 10 Hz, 1 Hz with 1Hz on)
+static void on_freq_digit(lv_event_t *e)
+{
+	const int main_sub = (int)(intptr_t)lv_event_get_user_data(e);
+	lv_indev_t *in = lv_indev_active();
+	lv_point_t p;
+	bool upper;
+	int64_t step;
+	int right;
+
+	if (in == NULL || !G_UI.connected)
+		return;
+	lv_indev_get_point(in, &p);
+	right = ui_digits_hit(lv_event_get_target(e), &p, &upper);
+	if (right < 0)
+		return;
+	step = G_UI.one_hz ? 1 : 10;
+	while (right-- > 0)
+		step *= 10;
+	link_freq_add(main_sub, upper ? step : -step);
+}
+
 static void on_ts(lv_event_t *e)
 {
-	(void)e;
+	const int side = (int)(intptr_t)lv_event_get_user_data(e);
+
 	if (G_UI.ev != NULL && G_UI.ev->step_next != NULL)
-		G_UI.ev->step_next();
+		G_UI.ev->step_next(side);
 }
 
 static void on_1hz(lv_event_t *e)
@@ -1212,6 +1236,11 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 		r->freq = ui_digits(lcd, x0 + (main_rx ? 76 : 120) - extra, main_rx ? 160 : 168, w, font,
 			main_rx ? UI_C_LCD_TEXT : UI_C_LCD_DIM);
 		ui_digits_set(r->freq, "--.---.--");
+
+		// A click on a digit's upper half adds one there, on its lower half takes one
+		// off (as libx6100_app's frequency)
+		lv_obj_add_flag(r->freq, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_add_event_cb(r->freq, on_freq_digit, LV_EVENT_CLICKED, (void *)(intptr_t)(main_rx ? 0 : 1));
 	}
 
 	ui_tag(lcd, x0 + (main_rx ? 10 : 40), 208, 0, "MEMO", UI_TAG_BOX);
@@ -1504,7 +1533,7 @@ static void build_lower(lv_obj_t *body)
 	}
 	G_UI.btn_1hz = ui_button(p, 10, 146, 50, 22, "1Hz", true);
 	ui_button_on_click(G_UI.btn_1hz, on_1hz, NULL);
-	ui_button_on_click(ui_button(p, 10, 180, 50, 22, "TS", false), on_ts, NULL);
+	ui_button_on_click(ui_button(p, 10, 180, 50, 22, "TS", false), on_ts, (void *)(intptr_t)0);
 	G_UI.dial[0] = ui_dial(p, 70, 74, 120);
 	lv_obj_add_event_cb(G_UI.dial[0], on_dial, LV_EVENT_ALL, (void *)(intptr_t)0);
 
@@ -1530,7 +1559,7 @@ static void build_lower(lv_obj_t *body)
 		ui_button_on_click(G_UI.btn_tone, on_tone, NULL);
 		later(ui_button(p, 104, 44, 80, 22, "VSC", true));
 	} else {
-		ui_button_on_click(ui_button(p, 38, 70, 50, 22, "TS", false), on_ts, NULL);
+		ui_button_on_click(ui_button(p, 38, 70, 50, 22, "TS", false), on_ts, (void *)(intptr_t)1);
 	}
 }
 
@@ -1944,7 +1973,7 @@ void ui_main_update(const struct link_view *v)
 		ui_digits_set(G_UI.net, t);
 	}
 	const int active = connected && st->rx_selected.valid ? st->rx_selected.value : 0;
-	const uint32_t step = v != NULL ? v->step_hz : 100;
+	const uint32_t step[2] = { v != NULL ? v->step_hz[0] : 100, v != NULL ? v->step_hz[1] : 100 };
 
 	// Another rig: the body built for it (one receiver or two, its bands and modes)
 	if (connected && st->rig_valid && st->model_id != G_UI.layout_model)
@@ -1993,9 +2022,9 @@ void ui_main_update(const struct link_view *v)
 		set_label(G_UI.model, "REMOTE CONTROL SOFTWARE");
 	}
 	// The core's rx[0] is the selected receiver: put MAIN and SUB on their own halves
-	update_rx(&G_UI.rx[0], connected ? &st->rx[link_rx_index(st, 0)] : NULL, connected, G_UI.active == 0, step);
+	update_rx(&G_UI.rx[0], connected ? &st->rx[link_rx_index(st, 0)] : NULL, connected, G_UI.active == 0, step[0]);
 	update_rx(&G_UI.rx[1], connected && receivers > 1 ? &st->rx[link_rx_index(st, 1)] : NULL,
-		connected && receivers > 1, G_UI.active == 1, step);
+		connected && receivers > 1, G_UI.active == 1, step[1]);
 	update_rx_tags(&G_UI.rx[0], st, 0, connected);
 	update_rx_tags(&G_UI.rx[1], st, 1, connected && receivers > 1);
 	update_rig_tags(st, connected);

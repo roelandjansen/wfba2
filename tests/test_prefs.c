@@ -97,6 +97,7 @@ int main(void)
 	CHECK(p.scope.waveform == PREFS_WAVE_FILL_LINE && p.scope.max_hold == PREFS_HOLD_10S);
 	CHECK(p.scope.color_fill == 0xff4a7c && p.scope.color_line == 0xffff80 && p.scope.color_peak == 0x00807c);
 	CHECK(p.scope.wf_speed == PREFS_SPEED_FAST && p.scope.wf_peak_grid == 10 && p.scope.wf_marker_autohide);
+	CHECK(p.scope.avg[0] == 1 && p.scope.avg[1] == 1);
 	p.scope.waveform = PREFS_WAVE_LINE;
 	p.scope.color_fill = 0x123456;
 	p.scope.max_hold = PREFS_HOLD_ON;
@@ -104,6 +105,8 @@ int main(void)
 	p.scope.wf_speed = PREFS_SPEED_SLOW;
 	p.scope.wf_peak_grid = 4;
 	p.scope.wf_marker_autohide = false;
+	p.scope.avg[0] = 3;
+	p.scope.avg[1] = 4;
 	CHECK(prefs_save(&p, path) == 0);
 	prefs_init(&q);
 	CHECK(prefs_load(&q, path) == 0);
@@ -111,6 +114,7 @@ int main(void)
 	CHECK(q.scope.color_line == 0xffff80 && q.scope.max_hold == PREFS_HOLD_ON);
 	CHECK(q.scope.marker == PREFS_MARKER_FILTER && q.scope.wf_speed == PREFS_SPEED_SLOW);
 	CHECK(q.scope.wf_peak_grid == 4 && !q.scope.wf_marker_autohide);
+	CHECK(q.scope.avg[0] == 3 && q.scope.avg[1] == 4);
 	f = fopen(path, "w");
 	if (f != NULL) {
 		fprintf(f, "scope_waveform=7\nscope_wf_peak=11\nscope_color_line=0x1000000\nscope_max_hold=1\n");

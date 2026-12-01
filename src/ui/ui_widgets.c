@@ -348,6 +348,37 @@ void ui_digits_set(lv_obj_t *d, const char *text)
 	}
 }
 
+int ui_digits_hit(lv_obj_t *d, const lv_point_t *p, bool *upper)
+{
+	struct digits *st = lv_obj_get_user_data(d);
+	const lv_font_t *font = lv_obj_get_style_text_font(d, 0);
+	const size_t n = st != NULL ? strlen(st->text) : 0;
+	lv_area_t a;
+	int32_t x;
+	int right = 0;
+
+	if (n == 0)
+		return -1;
+	lv_obj_get_coords(d, &a);
+	if (p->y < a.y1 || p->y > a.y2)
+		return -1;
+	*upper = p->y < a.y1 + (a.y2 - a.y1) / 2;
+
+	// The cells from the right, as ui_digits_set lays them out
+	x = a.x2 + 1;
+	for (size_t i = 0; i < n; i++) {
+		const char c = st->text[n - 1 - i];
+		const int32_t cw = cell_width(font, c);
+
+		x -= cw;
+		if (p->x >= x && p->x < x + cw)
+			return c >= '0' && c <= '9' ? right : -1;
+		if (c >= '0' && c <= '9')
+			right++;
+	}
+	return -1;
+}
+
 void ui_digits_set_color(lv_obj_t *d, uint32_t color)
 {
 	struct digits *st = lv_obj_get_user_data(d);

@@ -30,6 +30,8 @@ void prefs_scope_defaults(struct prefs_scope *s)
 	s->wf_speed = PREFS_SPEED_FAST;
 	s->wf_peak_grid = 10;
 	s->wf_marker_autohide = true;
+	s->avg[0] = 1;
+	s->avg[1] = 1;
 }
 
 void prefs_init(struct prefs *p)
@@ -104,6 +106,10 @@ static bool parse_scope(struct prefs_scope *s, const char *key, const char *v)
 		s->wf_peak_grid = (int)n;
 	else if (strcmp(key, "scope_wf_marker_autohide") == 0 && (n == 0 || n == 1))
 		s->wf_marker_autohide = n != 0;
+	else if (strcmp(key, "scope_avg_main") == 0 && n >= 1 && n <= 4)
+		s->avg[0] = (int)n;
+	else if (strcmp(key, "scope_avg_sub") == 0 && n >= 1 && n <= 4)
+		s->avg[1] = (int)n;
 	else
 		return false;
 	return true;
@@ -208,6 +214,7 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "scope_wf_speed=%d\n", (int)p->scope.wf_speed);
 	fprintf(f, "scope_wf_peak=%d\n", p->scope.wf_peak_grid);
 	fprintf(f, "scope_wf_marker_autohide=%d\n", p->scope.wf_marker_autohide ? 1 : 0);
+	fprintf(f, "scope_avg_main=%d\nscope_avg_sub=%d\n", p->scope.avg[0], p->scope.avg[1]);
 	fprintf(f, "audio_out=%s\n", p->audio_out);
 	fprintf(f, "audio_in=%s\n", p->audio_in);
 	fprintf(f, "af_main=%d\naf_sub=%d\n", p->af[0], p->af[1]);

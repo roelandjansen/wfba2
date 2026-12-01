@@ -74,7 +74,7 @@ struct link {
 	bool test_tone;
 	bool last_ptt;
 	uint32_t last_tx_notices;
-	uint32_t step_hz;
+	uint32_t step_hz[2];	/* MAIN / SUB */
 	struct radio_state last_radio_state;
 	enum session_state last_state;
 	enum session_reason last_reason;
@@ -113,7 +113,7 @@ struct link {
 
 static void band_wait_check(void);
 
-static struct link G_LINK = { .step_hz = 100, .local_af = { 255, 255 }, .band_exchange = true };
+static struct link G_LINK = { .step_hz = { 100, 100 }, .local_af = { 255, 255 }, .band_exchange = true };
 
 //
 // Mapping
@@ -380,7 +380,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 		log_msg("connect %s: could not start the session", G_LINK.label);
 		return -1;
 	}
-	session_set_step(G_LINK.s, G_LINK.step_hz);
+	session_set_step(G_LINK.s, G_LINK.step_hz[0]);
 	local_apply(0);
 	local_apply(1);
 	session_set_band_exchange(G_LINK.s, G_LINK.band_exchange);
@@ -434,7 +434,8 @@ bool link_poll(struct link_view *out)
 
 	reap_closer();
 	memset(out, 0, sizeof(*out));
-	out->step_hz = G_LINK.step_hz;
+	out->step_hz[0] = G_LINK.step_hz[0];
+	out->step_hz[1] = G_LINK.step_hz[1];
 	out->closing = G_LINK.closer_running;
 	if (G_LINK.s == NULL) {
 		out->state = SESSION_CLOSED;
@@ -524,6 +525,9 @@ int link_tune(int main_sub, int steps)
 {
 	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
 		return -1;
+
+	// The session has one step, taken when the tune is queued: this receiver's first
+	session_set_step(G_LINK.s, G_LINK.step_hz[main_sub]);
 	return session_tune_rx(G_LINK.s, (uint8_t)link_rx_index(&G_LINK.last_radio_state, main_sub), steps);
 }
 
@@ -534,16 +538,32 @@ int link_set_freq(int main_sub, uint64_t hz)
 	return session_set_rx_freq(G_LINK.s, (uint8_t)link_rx_index(&G_LINK.last_radio_state, main_sub), hz);
 }
 
-void link_set_step(uint32_t hz)
+int link_freq_add(int main_sub, int64_t delta_hz)
 {
-	G_LINK.step_hz = hz == 0 ? 1 : hz;
-	if (G_LINK.s != NULL)
-		session_set_step(G_LINK.s, G_LINK.step_hz);
+	const struct radio_rx *rx;
+	int64_t hz;
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	rx = &G_LINK.last_radio_state.rx[link_rx_index(&G_LINK.last_radio_state, main_sub)];
+	if (!rx->freq_valid[0])
+		return -1;
+	hz = (int64_t)rx->freq_hz[0] + delta_hz;
+	if (hz <= 0)
+		return -1;
+	return link_set_freq(main_sub, (uint64_t)hz);
 }
 
-uint32_t link_get_step(void)
+void link_set_step(int main_sub, uint32_t hz)
 {
-	return G_LINK.step_hz;
+	if (main_sub < 0 || main_sub > 1)
+		return;
+	G_LINK.step_hz[main_sub] = hz == 0 ? 1 : hz;
+}
+
+uint32_t link_get_step(int main_sub)
+{
+	return G_LINK.step_hz[main_sub == 1 ? 1 : 0];
 }
 
 //

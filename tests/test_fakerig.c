@@ -524,7 +524,7 @@ static void test_session(void)
 	// SUB tuned by steps (100 Hz) and set directly while MAIN is selected
 	// (libx6100_app addition 9); MAIN does not move
 	//
-	CHECK(link_get_step() == 100);
+	CHECK(link_get_step(0) == 100 && link_get_step(1) == 100);
 	CHECK(link_tune(1, 5) == 0);
 	want = 7074500;
 	CHECK(wait_rig(&r, p_rig_sub_freq, &want, 5.0, &st));
@@ -537,11 +537,21 @@ static void test_session(void)
 	//
 	// MAIN tuned with a 1 kHz step
 	//
-	link_set_step(1000);
+	link_set_step(0, 1000);
 	CHECK(link_tune(0, -2) == 0);
 	want = 14098000;
 	CHECK(wait_rig(&r, p_rig_main_freq, &want, 5.0, &st));
-	link_set_step(100);
+
+	// The steps are per receiver: SUB keeps its 100 Hz, MAIN its 1 kHz after it
+	CHECK(link_get_step(1) == 100);
+	CHECK(link_tune(1, 3) == 0);
+	want = 7080300;
+	CHECK(wait_rig(&r, p_rig_sub_freq, &want, 5.0, &st));
+	CHECK(st.freq_hz[0] == 14098000);
+	CHECK(link_tune(0, 1) == 0);
+	want = 14099000;
+	CHECK(wait_rig(&r, p_rig_main_freq, &want, 5.0, &st));
+	link_set_step(0, 100);
 
 	//
 	// Scope windows: one gives a single scope on that receiver, both the dual

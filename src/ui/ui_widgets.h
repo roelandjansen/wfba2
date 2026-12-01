@@ -61,3 +61,7 @@ lv_obj_t *ui_digits(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, const lv_
 void ui_digits_set(lv_obj_t *d, const char *text);
 void ui_digits_set_color(lv_obj_t *d, uint32_t color);
 int32_t ui_digits_width(const lv_font_t *font, const char *text);	/* as laid out */
+
+// The digit at p (screen coordinates): how many digits are right of it (0 the last one),
+// upper true on its upper half; -1 when p is on no digit
+int ui_digits_hit(lv_obj_t *d, const lv_point_t *p, bool *upper);

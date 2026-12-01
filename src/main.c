@@ -352,21 +352,21 @@ static void on_tune(int main_sub, int steps)
 	link_tune(main_sub, steps);	/* refused (locked, not connected): nothing happens */
 }
 
-static void on_step_next(void)
+static void on_step_next(int main_sub)
 {
-	link_set_step(scale_next_step(link_get_step()));
+	link_set_step(main_sub, scale_next_step(link_get_step(main_sub)));
 }
 
-// 1Hz: 1 Hz steps while on; the step before comes back when off
+// 1Hz (by the MAIN dial): 1 Hz steps on MAIN while on; the step before comes back when off
 static void on_one_hz(bool on)
 {
 	static uint32_t G_SAVED_STEP = 100;
 
 	if (on) {
-		G_SAVED_STEP = link_get_step();
-		link_set_step(1);
+		G_SAVED_STEP = link_get_step(0);
+		link_set_step(0, 1);
 	} else {
-		link_set_step(G_SAVED_STEP);
+		link_set_step(0, G_SAVED_STEP);
 	}
 }
 
@@ -624,7 +624,7 @@ int main(int argc, char *argv[])
 	ui_audio_create(G.page, &G.prefs, prefs_store);
 	ui_about_create(G.page);
 	link_set_audio_devices(G.prefs.audio_out, G.prefs.audio_in);
-	ui_scope_settings(&G.prefs.scope, ui_scope_set_toggle);
+	ui_scope_settings(&G.prefs.scope, ui_scope_set_toggle, prefs_store);
 	ui_scope_set_init(&G.prefs.scope, prefs_store);
 	if (G.prefs.win[PREFS_WIN_MAIN].valid && main_window() != NULL) {
 		SDL_SetWindowPosition(main_window(), G.prefs.win[PREFS_WIN_MAIN].x, G.prefs.win[PREFS_WIN_MAIN].y);

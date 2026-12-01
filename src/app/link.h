@@ -35,7 +35,7 @@ struct link_view {
 	// Radio
 	//
 	struct radio_state radio;
-	uint32_t step_hz;
+	uint32_t step_hz[2];		/* the tuning step of MAIN / SUB */
 
 	//
 	// TX (phase 5)
@@ -115,8 +115,12 @@ struct session *link_session(void);
 
 int link_tune(int main_sub, int steps);
 int link_set_freq(int main_sub, uint64_t hz);
-void link_set_step(uint32_t hz);
-uint32_t link_get_step(void);
+
+// The frequency of MAIN (0) or SUB (1) up or down by delta_hz (a click on a digit)
+int link_freq_add(int main_sub, int64_t delta_hz);
+// The tuning step of MAIN (0) or SUB (1): its dial, the scope click; wfba2's, not the rig's
+void link_set_step(int main_sub, uint32_t hz);
+uint32_t link_get_step(int main_sub);
 
 //
 // Scope (UI thread), for MAIN (0) or SUB (1): the scope receiver byte is the

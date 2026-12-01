@@ -152,6 +152,7 @@ static uint32_t G_PALETTE[256];
 static struct prefs_scope G_DEFAULTS;
 static struct prefs_scope *G_SET;		/* the settings in use (the program's, else defaults) */
 static void (*G_SET_CLICK)(int main_sub);	/* SET pressed */
+static void (*G_CHANGED)(void);		/* a setting kept in the settings changed (Averaging) */
 
 //
 // Text helpers: set only on change, so nothing redraws needlessly
@@ -639,6 +640,13 @@ static void on_avg(lv_event_t *e)
 
 	w->avg_n = w->avg_n >= 4 ? 1 : w->avg_n + 1;
 	w->avg_reset = true;
+
+	// Kept for the next time this window opens
+	if (G_SET != NULL) {
+		G_SET->avg[w->ms] = w->avg_n;
+		if (G_CHANGED != NULL)
+			G_CHANGED();
+	}
 }
 
 static void on_clear(lv_event_t *e)
@@ -670,7 +678,7 @@ static void on_plot_press(lv_event_t *e)
 	lv_indev_get_point(indev, &p);
 	lv_obj_get_coords(plot, &a);
 	hz = scale_scope_freq(w->low_hz, w->high_hz, w->plot_w, p.x - a.x1);
-	link_set_freq(w->ms, scale_round_step(hz, link_get_step()));
+	link_set_freq(w->ms, scale_round_step(hz, link_get_step(w->ms)));
 }
 
 //
@@ -845,10 +853,11 @@ static void scope_fit(lv_display_t *disp, int32_t sw, int32_t sh, void *user)
 // Settings
 //
 
-void ui_scope_settings(struct prefs_scope *s, void (*set_click)(int main_sub))
+void ui_scope_settings(struct prefs_scope *s, void (*set_click)(int main_sub), void (*changed)(void))
 {
 	G_SET = s;
 	G_SET_CLICK = set_click;
+	G_CHANGED = changed;
 }
 
 void ui_scope_redraw(void)
@@ -886,7 +895,7 @@ bool ui_scope_open(int main_sub)
 
 	memset(w, 0, sizeof(*w));
 	w->ms = main_sub;
-	w->avg_n = 1;
+	w->avg_n = settings()->avg[main_sub] >= 1 && settings()->avg[main_sub] <= 4 ? settings()->avg[main_sub] : 1;
 	w->centre_mode = true;
 	w->plot_w = UI_SCOPE_PLOT_W;
 	w->wf_h = C_WF_H;

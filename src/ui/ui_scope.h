@@ -53,7 +53,7 @@ void ui_scope_resize(int main_sub, int w, int h);	/* 0 x 0: the design size */
 // what SET does; ui_scope_redraw after a change; the window's screen for a dialog
 //
 
-void ui_scope_settings(struct prefs_scope *s, void (*set_click)(int main_sub));
+void ui_scope_settings(struct prefs_scope *s, void (*set_click)(int main_sub), void (*changed)(void));
 void ui_scope_redraw(void);
 lv_obj_t *ui_scope_screen(int main_sub);
 lv_group_t *ui_scope_group(int main_sub);	/* its keyboard's group, for text fields */

@@ -20,7 +20,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 
 | Control | Rig file command | Core | wfba2 |
 |---|---|---|---|
-| Frequency MAIN / SUB | RX Frequency, Selected / Unselected Freq | per receiver | done |
+| Frequency MAIN / SUB | RX Frequency, Selected / Unselected Freq | per receiver | done (a click on a digit's upper / lower half: one up / down there, as libx6100_app) |
 | Mode (USB) | RX Mode, Mode Set | per receiver (the unselected one settable since addition 15) | done |
 | Filter FIL1-3 | the mode's filter byte | per receiver | done |
 | BW | Filter Width | per receiver | done |
@@ -33,7 +33,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | NB / NR | Noise Blanker / Noise Reduction | per receiver | done |
 | VSC | none in the IC-7610 rig file (Various Squelch is the squelch status) | missing | shown dim (FILTER panel, SUB side: dim too) |
 | R-15k (roofing) | none | missing | left out |
-| TS-100 | client step | yes | done |
+| TS-100 | client step | yes | done (a step per receiver in wfba2: each TS steps its own; the session step set before each tune) |
 | RIT / dTX | RIT Status, RIT TX Status, RIT Frequency | yes | done |
 | DUAL-W / SPLIT | VFO Dual Watch, Split/Duplex | yes | done |
 | MEMO / GROUP | Memory Mode, Memory Contents | yes (additions 18, 19) | MEMO done (the channel selected from wfba2 and its name); GROUP 1 (one group on these rigs) |
@@ -106,7 +106,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | HOLD, MAX HOLD CLEAR | Scope Hold | yes | done (MAX HOLD in wfba2) |
 | REF level | Scope Ref | yes (additions 10, 11) | done |
 | VBW | Scope VBW | yes (additions 10, 11) | done |
-| Averaging | none | missing | done in wfba2 |
+| Averaging | none | missing | done in wfba2 (kept per window in wfba2.conf) |
 | ON | Scope On/Off | yes (additions 10, 12) | done |
 | Speed | Scope Speed | yes | done |
 | ATT, SET | as the main window; scope menu | | done (phase 7) |

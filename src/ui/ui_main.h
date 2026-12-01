@@ -28,8 +28,8 @@ struct ui_main_events {
 	// Tuning: MAIN (0) or SUB (1) by steps (dials, mouse wheel); TS; 1Hz on / off
 	//
 	void (*tune)(int main_sub, int steps);
-	void (*step_next)(void);
-	void (*one_hz)(bool on);
+	void (*step_next)(int main_sub);	/* TS of MAIN (0) or SUB (1) */
+	void (*one_hz)(bool on);		/* MAIN's step */
 
 	//
 	// Toolbar Scope(MAIN) / Scope(SUB): open or close that scope window

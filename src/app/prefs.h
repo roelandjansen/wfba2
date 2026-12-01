@@ -69,6 +69,7 @@ struct prefs_scope {
 	enum prefs_speed wf_speed;
 	int wf_peak_grid;		/* 1-10: the waterfall's brightest colour at that grid line */
 	bool wf_marker_autohide;	/* no marker line in the waterfall */
+	int avg[2];			/* Averaging of the MAIN / SUB scope window: 1 off, 2-4 */
 };
 
 #define PREFS_COLOR_FILL	0xff4a7cu	/* RS-BA1's defaults: pink, yellow, teal */

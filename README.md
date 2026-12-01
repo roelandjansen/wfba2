@@ -20,21 +20,28 @@ All of `docs/PLAN.md`: the main window with its receiver controls and TX, the Co
 Set dialog, RX audio, S meters and tuning, both scope windows with their SET dialog, the
 menus, the Memory, Voice, CW Keyer and Set Mode panels, and since then a CW decoder
 window, the arc meters, resizable windows, the one-receiver layout, a clock and the
-network figures in the status bar. A few keys stay disabled because the rig has no
-command for them (memo pad, VSC, GROUP).
+network figures in the status bar, Remote (the rig from standby on and back), BAND keys
+on the rig's band stacking registers, a tuning step per receiver and tuning by a click on
+a frequency digit. A few keys stay disabled because the rig has no command for them
+(memo pad, VSC, GROUP).
 
-Every feature is checked against fakerig (`make test`, and by hand). On real radios:
+Every feature is checked against fakerig (`make test`, and by hand). On the radios
+(2026-12-01):
 
-| Rig | Receivers | On the radio |
-|---|---|---|
-| IC-7851 | MAIN + SUB (Command29) | tested: MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes |
-| IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch and the CW decoder (the picture above) |
-| IC-9700 | two bands, no Command29 | MAIN, 23 cm, DUP- / DUP+; the SUB band read with Freq Get is new and still to be confirmed |
-| IC-705 | one | the one-receiver layout, checked against fakerig only so far |
-| X6100 (x6100_trx / wfserver) | one | main functions; the 100 kHz spans and 5 W on its battery need x6100_trx rebuilt and are still to be tried |
+| Rig | Receivers | Confirmed on the radio | Still to try on the radio |
+|---|---|---|---|
+| IC-7851 | MAIN + SUB (Command29) | MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes, Remote: standby and on | the latest wfba2-only changes (below) |
+| IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch, SUB's audio on the right channel (2ch codec) and the CW decoder (the picture above) | Remote, the latest wfba2-only changes |
+| IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (Freq Get while selected, the band exchange while not): new, not yet confirmed |
+| IC-705 | one | the one-receiver layout, BAND keys keeping each band's mode (band stacking register) | the latest wfba2-only changes |
+| X6100 (x6100_trx / wfserver) | one | main functions | the 100 kHz spans and 5 W on its battery: need x6100_trx rebuilt |
+
+The latest wfba2-only changes, checked against fakerig: a click on a frequency digit, the
+tuning step per receiver, the scope's Averaging kept between runs. They send nothing new
+to the rig (a click sets a frequency as the dials do).
 
 See `docs/GAPS.md` for every control against the core, and the core work done for it
-(libx6100_app additions 6 to 37).
+(libx6100_app additions 6 to 39).
 
 ## Rigs
 
@@ -140,8 +147,11 @@ to see what a rig answers.
   one is picked).
 - **Tuning**: the big dial tunes MAIN, the small dial lower right tunes SUB (drag them
   round with the mouse); the mouse wheel over a dial, or over the MAIN or SUB half of
-  the display, tunes that receiver. **TS** steps through the tuning steps, **1Hz**
-  tunes in 1 Hz steps and shows the 1 Hz digit.
+  the display, tunes that receiver. A click on a frequency digit's upper half adds one
+  there, on its lower half takes one off (as in libx6100_app). **TS** steps through the
+  tuning steps of its own receiver (the one by the big dial MAIN's, the one by the small
+  dial SUB's; each receiver keeps its own), **1Hz** tunes MAIN in 1 Hz steps and shows
+  the 1 Hz digit.
 - **Receiver controls**: the LCD shows each receiver's own BW, SFT, ANT, P.AMP, ATT,
   NOTCH, AGC, NB and NR, and its S meter. The left column (ANT, P.AMP, ATT, IP+, AGC,
   NB, NR) acts on the selected receiver; TUNER, MONI, BK-IN, COMP and TBW on the rig.
@@ -177,8 +187,9 @@ to see what a rig answers.
   edges show the span in CENTER (-25k / +25k) and the edge frequencies in FIX /
   SCROLL; a click on an edge or the wheel over them narrows or widens the span.
   Bottom: ON, REF level (wheel, or click its left / right half: 0.5 dB), VBW and
-  Averaging (click), MAX HOLD CLEAR and **SET**. A click in the spectrum or waterfall
-  tunes the receiver there (on the tuning step), the wheel over it tunes it by steps.
+  Averaging (click; kept per window between runs), MAX HOLD CLEAR and **SET**. A click
+  in the spectrum or waterfall tunes the receiver there (on its tuning step), the wheel
+  over it tunes it by steps.
   Closing a scope window closes only that window.
 - **SET** in a scope window (RS-BA1's Spectrum Scope Setting): General has scope
   during TX and the CENTER type display (the rig's), max hold (OFF / 10 s / ON),
