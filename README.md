@@ -63,7 +63,9 @@ See `docs/GAPS.md` for every control against the core, and the core work done fo
   moment, read and MAIN selected again (the rig's display shows it; **Option > SUB band
   read** turns it off). If the rig does not change bands the read is given up for the
   connection and SUB shows dashes rather than a wrong frequency. SUB is tuned from wfba2
-  while it is selected. DUP- / DUP+ show as such, not as SPLIT.
+  while it is selected. DUP- / DUP+ show as such, not as SPLIT; while transmitting with
+  duplex the frequency shows the TX side, the receiver's minus / plus the duplex offset
+  read from the rig (430.075 with DUP+ 1.6 MHz: 431.675), as the rig's own display.
 - **One receiver** (IC-705, X6100): the one-receiver layout (below).
 - **X6100** through x6100_trx (libx6100): scope spans +-50 / 25 / 12.5 / 6.25 / 3 /
   1.5 kHz (the 100 kHz IQ, as the stock FFT SPAN), and on its battery 5 W at most, shown
@@ -282,7 +284,7 @@ build/release/fakerig --rig IC-7760 --user me --pass secret --port 50001
 
 Then connect wfba2 to `127.0.0.1`, control port `50001` (any login unless `--user` /
 `--pass` are given). On fakerig's console, as if turned on the radio:
-`freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `gap PERCENT`
+`freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `dup +|-|off` (duplex as set on the rig), `gap PERCENT`
 (the last PERCENT % of each scope row empty, as a span wider than the data), `status`,
 `values`, `quit` (`status` includes the scope state: on, single or dual, REF, HOLD,
 mode; `values` lists every value set or stored, per receiver).

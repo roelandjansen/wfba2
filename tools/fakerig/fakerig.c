@@ -410,6 +410,13 @@ static size_t default_value(const struct fakerig *f, const char *type, const uin
 		out[2] = 0x00;
 		return 3;
 	}
+	if (strcmp(type, "Read Freq Offset") == 0) {
+		// The duplex offset (0C): 1.600 MHz, BCD from the 100 Hz digit
+		out[0] = 0x00;
+		out[1] = 0x60;
+		out[2] = 0x01;
+		return 3;
+	}
 	if (strcmp(type, "DTCS Code/Polarity") == 0) {
 		// 023, TX and RX normal
 		out[0] = 0x00;
@@ -2022,4 +2029,20 @@ bool fakerig_fixed_edge(struct fakerig *f, int range, int edge, uint64_t *low, u
 	}
 	pthread_mutex_unlock(&f->lock);
 	return ok;
+}
+
+void fakerig_set_value(struct fakerig *f, const char *type, int rx, const uint8_t *d, size_t len)
+{
+	int cmd = -1;
+
+	pthread_mutex_lock(&f->lock);
+	for (size_t i = 0; i < f->def.n_cmds; i++) {
+		if (strcmp(f->def.cmds[i].type, type) == 0) {
+			cmd = (int)i;
+			break;
+		}
+	}
+	if (cmd >= 0)
+		value_store(f, cmd, rx, d, len);
+	pthread_mutex_unlock(&f->lock);
 }

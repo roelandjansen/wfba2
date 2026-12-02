@@ -1777,12 +1777,33 @@ static void update_rx_tags(struct rx_lcd *r, const struct radio_state *st, int m
 	ui_tag_set(r->vsc, "VSC", UI_TAG_DIM);
 }
 
-static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connected, bool active, uint32_t step_hz)
+// While transmitting with DUP- / DUP+ (Split/Duplex 11 / 12) the receiver's frequency
+// minus / plus the duplex offset (core addition 44: the IC-9700 / IC-705), where the rig
+// transmits; 0 otherwise, also while the offset is not known (2026-12-02)
+static uint64_t dup_tx_hz(const struct radio_state *st, const struct radio_rx *rx, bool tx)
+{
+	const int v = st->split.valid ? st->split.value : 0;
+
+	if (!tx || rx == NULL || !rx->freq_valid[0] || !st->dup_offset.valid || st->dup_offset.value <= 0)
+		return 0;
+	if (v == C_DUP_PLUS)
+		return rx->freq_hz[0] + (uint64_t)st->dup_offset.value;
+	if (v == C_DUP_MINUS && rx->freq_hz[0] > (uint64_t)st->dup_offset.value)
+		return rx->freq_hz[0] - (uint64_t)st->dup_offset.value;
+	return 0;
+}
+
+// tx_hz: the frequency shown instead of the receiver's while transmitting (duplex), 0 none
+static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connected, bool active, uint32_t step_hz,
+		uint64_t tx_hz)
 {
 	char text[32];
 	const enum ui_tag_style box = connected ? UI_TAG_BOX : UI_TAG_DIM;
 
-	if (connected && rx != NULL && rx->freq_valid[0]) {
+	if (connected && tx_hz != 0) {
+		scale_freq_text(tx_hz, G_UI.one_hz, text, sizeof(text));
+		ui_digits_set(r->freq, text);
+	} else if (connected && rx != NULL && rx->freq_valid[0]) {
 		scale_freq_text(rx->freq_hz[0], G_UI.one_hz, text, sizeof(text));
 		ui_digits_set(r->freq, text);
 	} else {
@@ -2032,9 +2053,17 @@ void ui_main_update(const struct link_view *v)
 		set_label(G_UI.model, "REMOTE CONTROL SOFTWARE");
 	}
 	// The core's rx[0] is the selected receiver: put MAIN and SUB on their own halves
-	update_rx(&G_UI.rx[0], connected ? &st->rx[link_rx_index(st, 0)] : NULL, connected, G_UI.active == 0, step[0]);
-	update_rx(&G_UI.rx[1], connected && receivers > 1 ? &st->rx[link_rx_index(st, 1)] : NULL,
-		connected && receivers > 1, G_UI.active == 1, step[1]);
+	{
+		// The selected receiver transmits: with duplex its TX frequency while keyed
+		const bool keyed = connected && ((st->transmit.valid && st->transmit.value != 0) || (v != NULL && v->ptt));
+		const struct radio_rx *mrx = connected ? &st->rx[link_rx_index(st, 0)] : NULL;
+		const struct radio_rx *srx = connected && receivers > 1 ? &st->rx[link_rx_index(st, 1)] : NULL;
+
+		update_rx(&G_UI.rx[0], mrx, connected, G_UI.active == 0, step[0],
+			G_UI.active == 0 ? dup_tx_hz(st, mrx, keyed) : 0);
+		update_rx(&G_UI.rx[1], srx, connected && receivers > 1, G_UI.active == 1, step[1],
+			G_UI.active == 1 ? dup_tx_hz(st, srx, keyed) : 0);
+	}
 	update_rx_tags(&G_UI.rx[0], st, 0, connected);
 	update_rx_tags(&G_UI.rx[1], st, 1, connected && receivers > 1);
 	update_rig_tags(st, connected);

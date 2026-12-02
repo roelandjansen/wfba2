@@ -119,6 +119,10 @@ void fakerig_print_values(struct fakerig *f, FILE *out);	/* every stored value: 
 // of them (len: how many), false if none
 bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, size_t size, size_t *len);
 
+// A value set as the rig's own (its front panel): TYPE a rig file command name, rx -1 for
+// the rig, else the receiver
+void fakerig_set_value(struct fakerig *f, const char *type, int rx, const uint8_t *d, size_t len);
+
 // A memory channel (1-101): its frequency and name, false if empty
 bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, size_t size);
 
