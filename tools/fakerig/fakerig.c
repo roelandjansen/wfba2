@@ -470,6 +470,32 @@ static void value_store(struct fakerig *f, int cmd, int rx, const uint8_t *d, si
 	memcpy(v->d, d, len);
 }
 
+// The frequency a band reports: while transmitting with duplex the TX frequency, the
+// receive one plus / minus the offset (1.600 MHz here), as an IC-9700 does
+static uint64_t reported_freq(struct fakerig *f, int band)
+{
+	const uint64_t hz = f->rx[band].freq;
+	int cmd = -1;
+	const struct value *v;
+
+	if (!f->transmit || band != f->selected)
+		return hz;
+	for (size_t i = 0; i < f->def.n_cmds; i++) {
+		if (strcmp(f->def.cmds[i].type, "Split/Duplex") == 0) {
+			cmd = (int)i;
+			break;
+		}
+	}
+	v = cmd >= 0 ? value_find(f, cmd, -1) : NULL;
+	if (v == NULL || v->len < 1)
+		return hz;
+	if (v->d[0] == 0x12)
+		return hz + 1600000u;
+	if (v->d[0] == 0x11 && hz > 1600000u)
+		return hz - 1600000u;
+	return hz;
+}
+
 static int cmd_index(const struct fakerig *f, const char *type)
 {
 	for (size_t i = 0; i < f->def.n_cmds; i++) {
@@ -748,7 +774,7 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 			civ_ack(f, from, true);
 			return;
 		}
-		freq_bcd(f->rx[band_of(f, c)].freq, out);
+		freq_bcd(reported_freq(f, band_of(f, c)), out);
 		civ_reply(f, from, -1, c->bytes, c->n, out, 5);
 		return;
 
