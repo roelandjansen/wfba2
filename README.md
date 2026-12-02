@@ -45,7 +45,7 @@ and the scope's Averaging (the rig's own setting, every rig but the X6100) are n
 commands to the rig, each from the rig's CI-V manual.
 
 See `docs/GAPS.md` for every control against the core, and the core work done for it
-(libx6100_app additions 6 to 41).
+(libx6100_app additions 6 to 42).
 
 ## Rigs
 

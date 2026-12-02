@@ -185,6 +185,7 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C35 | Band stacking register read and decoded (frequency, mode, filter, data), for the BAND keys | 14 | done, `c025fa1` (addition 39) |
 | C36 | VSC Status (16 4C) per receiver, in IC-785x.rig from the 7850/7851 CI-V manual | 14 | done, `a67e7f9` (addition 40) |
 | C37 | The rig's scope Averaging in the five rig files, each rig's 1A 05 number from its CI-V manual | 14 | done, `078b886` (addition 41) |
+| C38 | AGC and the filter read again for a receiver whose mode changed (the rig keeps them per mode); AGC of each receiver at start-up and in the slow poll | 14 | done, `30eb3cd` (addition 42) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`
