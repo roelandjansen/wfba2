@@ -34,7 +34,7 @@ Every feature is checked against fakerig (`make test`, and by hand). On the radi
 |---|---|---|---|
 | IC-7851 | MAIN + SUB (Command29) | MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes, Remote: standby and on | VSC (16 4C, from its CI-V manual), the latest changes (below) |
 | IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch, SUB's audio on the right channel (2ch codec) and the CW decoder (the picture above) | Remote, the latest changes (below) |
-| IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (Freq Get while selected, the band exchange while not): new, not yet confirmed; the latest changes (below) |
+| IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+ with the duplex TX frequency while keyed, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (Freq Get while selected, the band exchange while not): new, not yet confirmed; the latest changes (below) |
 | IC-705 | one | the one-receiver layout, BAND keys keeping each band's mode (band stacking register) | the latest changes (below) |
 | X6100 (x6100_trx / wfserver) | one | main functions | the 100 kHz spans and 5 W on its battery: need x6100_trx rebuilt |
 
