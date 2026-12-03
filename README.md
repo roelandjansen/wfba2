@@ -66,6 +66,10 @@ See `docs/GAPS.md` for every control against the core, and the core work done fo
   while it is selected. DUP- / DUP+ show as such, not as SPLIT; while transmitting with
   duplex the frequency shows the TX side, the receiver's minus / plus the duplex offset
   read from the rig (430.075 with DUP+ 1.6 MHz: 431.675), as the rig's own display.
+  MAIN and SUB are never on one band (the rig refuses it): a BAND key for the band the
+  other receiver is on makes that receiver the active one, as on the rig, and tuning
+  past a band edge comes round from its other edge (144 - 148 - 144). With dual watch
+  off the 9700 is MAIN alone: SUB shows off and is not read.
 - **One receiver** (IC-705, X6100): the one-receiver layout (below).
 - **X6100** through x6100_trx (libx6100): scope spans +-50 / 25 / 12.5 / 6.25 / 3 /
   1.5 kHz (the 100 kHz IQ, as the stock FFT SPAN), and on its battery 5 W at most, shown
