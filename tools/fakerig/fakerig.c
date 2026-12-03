@@ -367,6 +367,39 @@ static enum kind kind_of(const char *type)
 	return K_GENERIC;
 }
 
+// A rig whose bands are in groups (an IC-9700: core addition 45)
+static bool group_rig(const struct fakerig *f)
+{
+	for (size_t i = 0; i < f->def.n_bands; i++) {
+		if (f->def.bands[i].group != 0)
+			return true;
+	}
+	return false;
+}
+
+// A frequency set to receiver rx the rig refuses: with dual watch on, into the band group
+// the other receiver is on (the IC-9700 answers FA, no swap: a trace)
+static bool group_taken(const struct fakerig *f, int rx, uint64_t hz)
+{
+	const int g = rigfile_band_group(&f->def, hz);
+
+	return g != 0 && f->dual_watch && g == rigfile_band_group(&f->def, f->rx[1 - rx].freq);
+}
+
+// The duplex offset of a band: 600 kHz on 2 m, 1.6 MHz on 70 cm, 20 MHz on 23 cm (the
+// rig keeps one per band); 1.6 MHz elsewhere
+static uint64_t band_offset(const struct fakerig *f, uint64_t hz)
+{
+	switch (rigfile_band_group(&f->def, hz)) {
+	case 1:
+		return 600000u;
+	case 3:
+		return 20000000u;
+	default:
+		return 1600000u;
+	}
+}
+
 // The value a get returns before anything was set (as a rig fresh from reset)
 static size_t default_value(const struct fakerig *f, const char *type, const uint8_t *cmd, size_t n, uint8_t *out)
 {
@@ -411,10 +444,12 @@ static size_t default_value(const struct fakerig *f, const char *type, const uin
 		return 3;
 	}
 	if (strcmp(type, "Read Freq Offset") == 0) {
-		// The duplex offset (0C): 1.600 MHz, BCD from the 100 Hz digit
-		out[0] = 0x00;
-		out[1] = 0x60;
-		out[2] = 0x01;
+		// The duplex offset (0C), the selected band's: BCD from the 100 Hz digit
+		const uint64_t u = band_offset(f, f->rx[f->selected].freq) / 100u;
+
+		out[0] = (uint8_t)((u % 10u) | ((u / 10u % 10u) << 4));
+		out[1] = (uint8_t)((u / 100u % 10u) | ((u / 1000u % 10u) << 4));
+		out[2] = (uint8_t)((u / 10000u % 10u) | ((u / 100000u % 10u) << 4));
 		return 3;
 	}
 	if (strcmp(type, "DTCS Code/Polarity") == 0) {
@@ -471,7 +506,7 @@ static void value_store(struct fakerig *f, int cmd, int rx, const uint8_t *d, si
 }
 
 // The frequency a band reports: while transmitting with duplex the TX frequency, the
-// receive one plus / minus the offset (1.600 MHz here), as an IC-9700 does
+// receive one plus / minus the band's offset, as an IC-9700 does
 static uint64_t reported_freq(struct fakerig *f, int band)
 {
 	const uint64_t hz = f->rx[band].freq;
@@ -490,9 +525,9 @@ static uint64_t reported_freq(struct fakerig *f, int band)
 	if (v == NULL || v->len < 1)
 		return hz;
 	if (v->d[0] == 0x12)
-		return hz + 1600000u;
-	if (v->d[0] == 0x11 && hz > 1600000u)
-		return hz - 1600000u;
+		return hz + band_offset(f, hz);
+	if (v->d[0] == 0x11 && hz > band_offset(f, hz))
+		return hz - band_offset(f, hz);
 	return hz;
 }
 
@@ -770,6 +805,10 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 	case K_FREQ_GET:
 		// Selected Freq (25 00) with a frequency is a set
 		if (dl >= 5) {
+			if (group_taken(f, band_of(f, c), bcd_freq(d, 5))) {
+				civ_ack(f, from, false);	/* the other receiver's band: FA */
+				return;
+			}
 			f->rx[band_of(f, c)].freq = bcd_freq(d, 5);
 			civ_ack(f, from, true);
 			return;
@@ -779,6 +818,10 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		return;
 
 	case K_FREQ_SET:
+		if (dl >= 5 && group_taken(f, f->selected, bcd_freq(d, 5))) {
+			civ_ack(f, from, false);	/* the other receiver's band: FA */
+			return;
+		}
 		if (dl >= 5)
 			f->rx[f->selected].freq = bcd_freq(d, 5);
 		civ_ack(f, from, dl >= 5);
@@ -1135,6 +1178,11 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 
 	case K_MAIN_SELECT:
 	case K_SUB_SELECT:
+		// A band group rig with dual watch off is MAIN alone: SUB cannot be selected (FA)
+		if (k == K_SUB_SELECT && group_rig(f) && !f->dual_watch) {
+			civ_ack(f, from, false);
+			return;
+		}
 		f->selected = k == K_SUB_SELECT ? 1 : 0;
 		civ_ack(f, from, true);
 		return;
@@ -1161,10 +1209,16 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 			civ_reply(f, from, -1, c->bytes, c->n, out, 1);
 			return;
 		}
+		if (k == K_SEL_BAND && d[0] != 0 && group_rig(f) && !f->dual_watch) {
+			civ_ack(f, from, false);	/* MAIN alone: no SUB to select */
+			return;
+		}
 		if (ip != NULL)
 			*ip = d[0] != 0 ? 1 : 0;
 		else
 			*bp = d[0] != 0;
+		if (k == K_DW && group_rig(f) && !f->dual_watch)
+			f->selected = 0;	/* dual watch off: MAIN alone */
 		civ_ack(f, from, true);
 		return;
 	}
@@ -1815,6 +1869,15 @@ int fakerig_open(struct fakerig **out, const struct fakerig_opts *o, char *err, 
 	}
 	f->scope_on = true;
 
+	// A band group rig (IC-9700): MAIN on 2 m, SUB on 70 cm, both FM, dual watch on
+	if (group_rig(f)) {
+		f->rx[0].freq = 145500000;
+		f->rx[1].freq = 435000000;
+		f->rx[0].mode = 5;
+		f->rx[1].mode = 5;
+		f->dual_watch = true;
+	}
+
 	//
 	// A few memory channels to show; the rest empty
 	//
@@ -2070,5 +2133,14 @@ void fakerig_set_value(struct fakerig *f, const char *type, int rx, const uint8_
 	}
 	if (cmd >= 0)
 		value_store(f, cmd, rx, d, len);
+	pthread_mutex_unlock(&f->lock);
+}
+
+void fakerig_set_dual_watch(struct fakerig *f, bool on)
+{
+	pthread_mutex_lock(&f->lock);
+	f->dual_watch = on;
+	if (!on && group_rig(f))
+		f->selected = 0;	/* MAIN alone */
 	pthread_mutex_unlock(&f->lock);
 }

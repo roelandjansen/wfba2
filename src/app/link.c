@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "app/log.h"
+#include "core/rig.h"
 #include "core/rigfile.h"
 #include "core/udp_socket.h"
 #include "platform/native/audio_sdl.h"
@@ -521,10 +522,46 @@ bool link_poll(struct link_view *out)
 // Tuning: MAIN / SUB to the core's selected / unselected receiver, from the last state
 //
 
+static const struct rig_def *rig_def_now(void);
+
+// Core addition 45: on a band group rig (IC-9700) tuning wraps within the band as the rig
+// does (2 m: 144 - 148 - 144); never a set outside it for the rig to refuse. A target
+// outside the band the receiver is on comes round from its other edge; elsewhere (no
+// grouped band) the target as it is
+static uint64_t band_wrap(uint64_t cur, int64_t target)
+{
+	const struct rig_def *def = rig_def_now();
+	uint64_t lo = 0;
+	uint64_t hi = 0;
+	int64_t span;
+	int64_t off;
+
+	if (def == NULL || !rigfile_band_span(def, cur, &lo, &hi) || hi <= lo)
+		return target > 0 ? (uint64_t)target : 0;
+	if (target >= (int64_t)lo && target <= (int64_t)hi)
+		return (uint64_t)target;
+	span = (int64_t)(hi - lo);
+	off = (target - (int64_t)lo) % span;
+	if (off < 0)
+		off += span;
+	return lo + (uint64_t)off;
+}
+
 int link_tune(int main_sub, int steps)
 {
+	const struct radio_rx *rx;
+	uint64_t target;
+
 	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
 		return -1;
+
+	// Past a band edge on a band group rig: round to the band's other end, set as a frequency
+	rx = &G_LINK.last_radio_state.rx[link_rx_index(&G_LINK.last_radio_state, main_sub)];
+	if (rx->freq_valid[0]) {
+		target = rig_round_frequency(rx->freq_hz[0], steps, G_LINK.step_hz[main_sub]);
+		if (band_wrap(rx->freq_hz[0], (int64_t)target) != target)
+			return link_set_freq(main_sub, band_wrap(rx->freq_hz[0], (int64_t)target));
+	}
 
 	// The session has one step, taken when the tune is queued: this receiver's first
 	session_set_step(G_LINK.s, G_LINK.step_hz[main_sub]);
@@ -551,7 +588,7 @@ int link_freq_add(int main_sub, int64_t delta_hz)
 	hz = (int64_t)rx->freq_hz[0] + delta_hz;
 	if (hz <= 0)
 		return -1;
-	return link_set_freq(main_sub, (uint64_t)hz);
+	return link_set_freq(main_sub, band_wrap(rx->freq_hz[0], hz));	/* within the band (addition 45) */
 }
 
 void link_set_step(int main_sub, uint32_t hz)
@@ -797,6 +834,17 @@ int link_band_key(int main_sub, const char *key)
 	}
 	to = band_of(def, start);
 	w->active = false;
+
+	// Core addition 45: the other receiver's band (group) on a band group rig. The rig
+	// refuses a receiver there (FA, an IC-9700 trace); its own way is to make the other
+	// receiver the active one, so the key does that, and sets no frequency
+	if (to >= 0 && def->bands[to].group != 0 && G_LINK.last_radio_state.receivers > 1 &&
+			!G_LINK.last_radio_state.sub_off) {
+		const struct radio_rx *orx = &G_LINK.last_radio_state.rx[link_rx_index(&G_LINK.last_radio_state, 1 - main_sub)];
+
+		if (orx->freq_valid[0] && rigfile_band_group(def, orx->freq_hz[0]) == def->bands[to].group)
+			return link_control_set(CTL_SELECT, 0, 1 - main_sub);
+	}
 
 	// The band again: its default frequency, as before
 	if (to < 0 || to == from)

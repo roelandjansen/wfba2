@@ -10,7 +10,7 @@
 //
 // Console (stdin), as if turned on the radio:
 //	freq main|sub HZ    mode main|sub REG (1 USB, 0 LSB, 3 CW, 2 AM, 5 FM)
-//	select main|sub     tx on|off       dup +|-|off      status           quit
+//	select main|sub     tx on|off       dup +|-|off      dw on|off      status      quit
 //
 
 #include <errno.h>
@@ -121,6 +121,8 @@ static void console_line(struct fakerig *f, char *line)
 		fakerig_select(f, receiver_of(a));
 	} else if (strcmp(cmd, "tx") == 0 && a != NULL) {
 		fakerig_set_transmit(f, strcmp(a, "on") == 0);
+	} else if (strcmp(cmd, "dw") == 0 && a != NULL) {
+		fakerig_set_dual_watch(f, strcmp(a, "on") == 0);
 	} else if (strcmp(cmd, "dup") == 0 && a != NULL) {
 		// Duplex as set on the rig: Split/Duplex 12 DUP+, 11 DUP-, 10 simplex
 		const uint8_t v = strcmp(a, "+") == 0 ? 0x12 : strcmp(a, "-") == 0 ? 0x11 : 0x10;
@@ -135,7 +137,7 @@ static void console_line(struct fakerig *f, char *line)
 	} else if (strcmp(cmd, "quit") == 0) {
 		G_STOP = 1;
 	} else {
-		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, gap PERCENT, status, values, quit\n");
+		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gap PERCENT, status, values, quit\n");
 		fflush(stdout);
 	}
 }

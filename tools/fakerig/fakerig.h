@@ -123,6 +123,9 @@ bool fakerig_value(struct fakerig *f, const char *type, int rx, uint8_t *out, si
 // the rig, else the receiver
 void fakerig_set_value(struct fakerig *f, const char *type, int rx, const uint8_t *d, size_t len);
 
+// Dual watch as from the front panel (on a band group rig off is MAIN alone)
+void fakerig_set_dual_watch(struct fakerig *f, bool on);
+
 // A memory channel (1-101): its frequency and name, false if empty
 bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, size_t size);
 

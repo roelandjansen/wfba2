@@ -2059,7 +2059,8 @@ void ui_main_update(const struct link_view *v)
 		// The selected receiver transmits: with duplex its TX frequency while keyed
 		const bool keyed = connected && ((st->transmit.valid && st->transmit.value != 0) || (v != NULL && v->ptt));
 		const struct radio_rx *mrx = connected ? &st->rx[link_rx_index(st, 0)] : NULL;
-		const struct radio_rx *srx = connected && receivers > 1 ? &st->rx[link_rx_index(st, 1)] : NULL;
+		const bool sub_on = connected && receivers > 1 && !st->sub_off;	/* core addition 45: MAIN alone */
+		const struct radio_rx *srx = sub_on ? &st->rx[link_rx_index(st, 1)] : NULL;
 		static uint64_t G_RX_HZ[2];	/* each receiver's frequency while not keyed */
 
 		if (!keyed) {
@@ -2068,7 +2069,7 @@ void ui_main_update(const struct link_view *v)
 		}
 		update_rx(&G_UI.rx[0], mrx, connected, G_UI.active == 0, step[0],
 			G_UI.active == 0 ? dup_tx_hz(st, G_RX_HZ[0], keyed) : 0);
-		update_rx(&G_UI.rx[1], srx, connected && receivers > 1, G_UI.active == 1, step[1],
+		update_rx(&G_UI.rx[1], srx, sub_on, G_UI.active == 1, step[1],
 			G_UI.active == 1 ? dup_tx_hz(st, G_RX_HZ[1], keyed) : 0);
 	}
 	update_rx_tags(&G_UI.rx[0], st, 0, connected);

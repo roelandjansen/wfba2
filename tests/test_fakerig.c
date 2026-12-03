@@ -47,14 +47,14 @@ static void *rig_main(void *arg)
 	return NULL;
 }
 
-static int rig_start(struct rig_thread *r, const char *user, const char *pass)
+static int rig_start_file(struct rig_thread *r, const char *user, const char *pass, const char *path)
 {
 	struct fakerig_opts o;
 	char err[256];
 
 	memset(r, 0, sizeof(*r));
 	memset(&o, 0, sizeof(o));
-	o.rig_path = C_RIG_DIR "/IC-785x.rig";
+	o.rig_path = path;
 	o.port = 0;	/* any free ports */
 	o.trace = getenv("FAKERIG_TRACE") != NULL;
 	o.user = user;
@@ -64,6 +64,11 @@ static int rig_start(struct rig_thread *r, const char *user, const char *pass)
 		return -1;
 	}
 	return pthread_create(&r->t, NULL, rig_main, r);
+}
+
+static int rig_start(struct rig_thread *r, const char *user, const char *pass)
+{
+	return rig_start_file(r, user, pass, C_RIG_DIR "/IC-785x.rig");
 }
 
 static void rig_stop(struct rig_thread *r)
@@ -947,12 +952,81 @@ static void test_refused(void)
 	rig_stop(&r);
 }
 
+//
+// IC-9700 (core addition 45: band groups): MAIN and SUB never on one band. A band key
+// for the other receiver's band makes that receiver the active one, a free band is
+// tuned; tuning wraps within the band; dual watch off is MAIN alone
+//
+
+static bool p_sub_off(const struct link_view *v, const void *arg)
+{
+	(void)arg;
+	return v->connected && v->radio.sub_off;
+}
+
+static void test_9700(void)
+{
+	struct rig_thread r;
+	struct conn c;
+	struct link_view v;
+	struct fakerig_stats st;
+	const uint64_t m145 = 145500000;
+	const uint64_t s435 = 435000000;
+	const uint64_t m1240 = 1240000000;
+
+	if (rig_start_file(&r, "user", "pass", C_RIG_DIR "/IC-9700.rig") != 0) {
+		G_FAILS++;
+		return;
+	}
+	G_RIG_FOR_VALUES = &r;
+	c = rig_conn(&r, "user", "pass");
+	CHECK(link_open(&c, C_RIG_DIR, false) == 0);
+	CHECK(wait_view(p_ready, NULL, 10.0, &v));
+	CHECK(wait_view(p_main_freq, &m145, 5.0, &v));
+	CHECK(wait_view(p_sub_freq, &s435, 10.0, &v));	/* SUB read (dual watch on) */
+	CHECK(!v.radio.sub_off);
+
+	// 430 on MAIN while SUB is on 70 cm: SUB becomes the active one, MAIN stays
+	CHECK(link_band_key(0, "430") == 0);
+	CHECK(wait_rig(&r, p_rig_sub_selected, NULL, 5.0, &st));
+	CHECK(st.freq_hz[0] == m145);
+	CHECK(link_control_set(CTL_SELECT, 0, 0) == 0);
+	CHECK(wait_view(p_selected_is, &(const int){ 0 }, 5.0, &v));
+
+	// 1200, a free band: MAIN to 23 cm (its band stacking register: the band start here)
+	CHECK(link_band_key(0, "1200") == 0);
+	CHECK(wait_rig(&r, p_rig_main_freq, &m1240, 5.0, &st));
+	CHECK(st.freq_hz[1] == s435);
+
+	// Tuning wraps within the band: 147.9999 two 100 Hz steps up is 144.0001
+	{
+		const uint64_t top = 147999900;
+		const uint64_t wrapped = 144000100;
+
+		CHECK(link_set_freq(0, top) == 0);
+		CHECK(wait_rig(&r, p_rig_main_freq, &top, 5.0, &st));
+		CHECK(wait_view(p_main_freq, &top, 5.0, &v));
+		link_set_step(0, 100);
+		CHECK(link_tune(0, 2) == 0);
+		CHECK(wait_rig(&r, p_rig_main_freq, &wrapped, 5.0, &st));
+	}
+
+	// Dual watch off: MAIN alone, SUB shown off
+	CHECK(link_control_set(CTL_DUAL_W, 0, 0) == 0);
+	CHECK(wait_view(p_sub_off, NULL, 5.0, &v));
+
+	link_close();
+	link_wait();
+	rig_stop(&r);
+}
+
 int main(void)
 {
 	// RX audio through SDL without a sound card
 	setenv("SDL_AUDIODRIVER", "dummy", 1);
 	test_session();
 	test_refused();
+	test_9700();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_fakerig: %d failed\n", G_FAILS);
