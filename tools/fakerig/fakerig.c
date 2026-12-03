@@ -1091,10 +1091,13 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 
 	case K_BSR: {
 		// 1A 01 band register: freq, mode, filter, data (high nibble) / tone type, tone
-		// settings. The band the selected receiver is on answers with what it holds now;
-		// a band never left, with its start in the usual sideband
+		// settings. The band a receiver is on answers with what it holds now: the selected
+		// one first, then on a band group rig the other (an IC-9700 answers SUB's band with
+		// SUB's state, core addition 49); a band never left, with its start in the usual
+		// sideband
 		const int band = dl >= 2 ? unbcd1(d[0]) : 0;
 		const struct rx_state *sel = &f->rx[f->selected];
+		const struct rx_state *oth = &f->rx[f->selected == 0 ? 1 : 0];
 		uint64_t hz;
 		uint8_t mode;
 		uint8_t data;
@@ -1105,6 +1108,8 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 			civ_ack(f, from, false);
 			return;
 		}
+		if (bsr_of(f, sel->freq) != band && group_rig(f) && bsr_of(f, oth->freq) == band)
+			sel = oth;
 		if (bsr_of(f, sel->freq) == band) {
 			hz = sel->freq;
 			mode = sel->mode;
