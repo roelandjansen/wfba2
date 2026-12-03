@@ -986,12 +986,29 @@ static void test_9700(void)
 	CHECK(wait_view(p_sub_freq, &s435, 10.0, &v));	/* SUB read (dual watch on) */
 	CHECK(!v.radio.sub_off);
 
-	// 430 on MAIN while SUB is on 70 cm: SUB becomes the active one, MAIN stays
+	// 430 on MAIN while SUB is on 70 cm (core addition 47): the bands exchanged, as the
+	// rig's CHANGE, MAIN (the TX band) on 435, SUB on 145, MAIN still selected
 	CHECK(link_band_key(0, "430") == 0);
+	CHECK(wait_rig(&r, p_rig_main_freq, &s435, 5.0, &st));
+	CHECK(wait_rig(&r, p_rig_sub_freq, &m145, 5.0, &st));
+	CHECK(!p_rig_sub_selected(&st, NULL));
+	CHECK(wait_view(p_main_freq, &s435, 5.0, &v));
+	CHECK(wait_view(p_sub_freq, &m145, 10.0, &v));
+
+	// SUB selected, 430 on SUB (MAIN's band): MAIN selected, no exchange
+	CHECK(link_control_set(CTL_SELECT, 0, 1) == 0);
 	CHECK(wait_rig(&r, p_rig_sub_selected, NULL, 5.0, &st));
-	CHECK(st.freq_hz[0] == m145);
-	CHECK(link_control_set(CTL_SELECT, 0, 0) == 0);
+	CHECK(wait_view(p_selected_is, &(const int){ 1 }, 5.0, &v));
+	CHECK(link_band_key(1, "430") == 0);
 	CHECK(wait_view(p_selected_is, &(const int){ 0 }, 5.0, &v));
+	CHECK(wait_rig(&r, p_rig_main_freq, &s435, 5.0, &st) && st.freq_hz[1] == m145 && st.selected == 0);
+
+	// Back as before for what follows: MAIN 145, SUB 435
+	CHECK(link_band_key(0, "144") == 0);
+	CHECK(wait_rig(&r, p_rig_main_freq, &m145, 5.0, &st));
+	CHECK(wait_rig(&r, p_rig_sub_freq, &s435, 5.0, &st));
+	CHECK(wait_view(p_main_freq, &m145, 5.0, &v));
+	CHECK(wait_view(p_sub_freq, &s435, 10.0, &v));
 
 	// 1200, a free band: MAIN to 23 cm (its band stacking register: the band start here)
 	CHECK(link_band_key(0, "1200") == 0);

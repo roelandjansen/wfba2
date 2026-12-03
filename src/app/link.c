@@ -835,15 +835,22 @@ int link_band_key(int main_sub, const char *key)
 	to = band_of(def, start);
 	w->active = false;
 
-	// Core addition 45: the other receiver's band (group) on a band group rig. The rig
-	// refuses a receiver there (FA, an IC-9700 trace); its own way is to make the other
-	// receiver the active one, so the key does that, and sets no frequency
+	// Core addition 45 / 47: the other receiver's band (group) on a band group rig. The
+	// rig refuses a receiver there (FA, an IC-9700 trace). It transmits on MAIN, so the
+	// band goes to MAIN, MAIN selected, no frequency set: from MAIN the bands exchanged
+	// (VFO Swap M/S, 07 B0, the rig's CHANGE); from SUB, MAIN is on it already
 	if (to >= 0 && def->bands[to].group != 0 && G_LINK.last_radio_state.receivers > 1 &&
 			!G_LINK.last_radio_state.sub_off) {
-		const struct radio_rx *orx = &G_LINK.last_radio_state.rx[link_rx_index(&G_LINK.last_radio_state, 1 - main_sub)];
+		const struct radio_state *lst = &G_LINK.last_radio_state;
+		const struct radio_rx *orx = &lst->rx[link_rx_index(lst, 1 - main_sub)];
 
-		if (orx->freq_valid[0] && rigfile_band_group(def, orx->freq_hz[0]) == def->bands[to].group)
-			return link_control_set(CTL_SELECT, 0, 1 - main_sub);
+		if (orx->freq_valid[0] && rigfile_band_group(def, orx->freq_hz[0]) == def->bands[to].group) {
+			const bool sub_sel = lst->rx_selected.valid && lst->rx_selected.value == 1;
+
+			if (main_sub == 0 && link_command("VFO Swap M/S") != 0)
+				return -1;
+			return sub_sel ? link_control_set(CTL_SELECT, 0, 0) : 0;
+		}
 	}
 
 	// The band again: its default frequency, as before
