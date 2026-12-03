@@ -2078,6 +2078,17 @@ void ui_main_update(const struct link_view *v)
 	update_rx_tags(&G_UI.rx[1], st, 1, connected && receivers > 1);
 	update_rig_tags(st, connected);
 	update_lamps(st, connected);
+	// One scope rig (IC-9700, 2026-12-03): the SUB scope tile greyed out and disabled, the
+	// one scope window follows the rig's MAIN / SUB choice
+	{
+		const bool one = connected && link_one_scope() && !G_UI.single;
+
+		lv_obj_set_state(G_UI.tool_scope_tile[1], LV_STATE_DISABLED, one);
+		lv_obj_set_style_opa(G_UI.tool_scope_tile[1], one ? LV_OPA_40 : LV_OPA_COVER, 0);
+		lv_obj_set_style_opa(G_UI.tool_scope_cap[1], one ? LV_OPA_40 : LV_OPA_COVER, 0);
+		if (!G_UI.single)
+			set_label(G_UI.tool_scope_cap[0], one ? "Scope" : "Scope(MAIN)");
+	}
 	{
 		const bool tx = connected && st->transmit.valid && st->transmit.value != 0;
 

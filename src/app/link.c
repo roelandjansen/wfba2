@@ -658,7 +658,8 @@ static void scope_apply(void)
 {
 	const int receivers = G_LINK.last_radio_state.receivers;
 
-	if (G_LINK.s == NULL || receivers < 2 || (!G_LINK.scope_main && !G_LINK.scope_sub))
+	// One scope rig (IC-9700): the rig's choice of MAIN / SUB kept, the window follows it
+	if (G_LINK.s == NULL || receivers < 2 || link_one_scope() || (!G_LINK.scope_main && !G_LINK.scope_sub))
 		return;
 	if (G_LINK.scope_main && G_LINK.scope_sub) {
 		session_set_value(G_LINK.s, "Scope Single/Dual", 0, 1);
@@ -1209,6 +1210,26 @@ bool link_has_command(const char *type)
 	const struct rig_cmd *c = def != NULL ? rigfile_cmd(def, type) : NULL;
 
 	return c != NULL && c->set;
+}
+
+// One scope only (2026-12-03): a rig file without Scope Single/Dual (IC-9700: the scope
+// shows MAIN, a SUB scope window stayed empty; single receiver rigs)
+bool link_one_scope(void)
+{
+	const struct rig_def *def = rig_def_now();
+
+	return def != NULL && rigfile_cmd(def, "Scope Single/Dual") == NULL;
+}
+
+// The receiver the one scope shows (Scope Main/Sub) on a one scope rig with two
+// receivers; -1 otherwise or while not known
+int link_scope_on(void)
+{
+	const struct radio_state *st = &G_LINK.last_radio_state;
+
+	if (!link_one_scope() || st->receivers < 2 || !st->scope_rx.valid)
+		return -1;
+	return st->scope_rx.value != 0 ? 1 : 0;
 }
 
 bool link_has_power(void)

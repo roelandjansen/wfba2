@@ -234,6 +234,10 @@ static void open_scope(int ms)
 {
 	const struct prefs_win *w = &G.prefs.win[ms == 0 ? PREFS_WIN_SCOPE_MAIN : PREFS_WIN_SCOPE_SUB];
 
+	if (ms == 1 && link_one_scope()) {
+		ui_main_set_status("This rig has one scope, MAIN");
+		return;
+	}
 	if (!ui_scope_open(ms)) {
 		ui_main_set_status("Could not open the scope window");
 		return;
@@ -298,6 +302,11 @@ static void handle_windows(void)
 	if (G.cwdec_toggle) {
 		G.cwdec_toggle = false;
 		cwdec_toggle_now();
+	}
+	// One scope rig (IC-9700): a SUB scope window from the last session closed again
+	if (ui_scope_is_open(1) && link_one_scope()) {
+		ui_scope_close(1);
+		changed = true;
 	}
 	for (int i = 0; i < 2; i++) {
 		if (!G.scope_toggle[i])

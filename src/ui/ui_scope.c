@@ -151,6 +151,20 @@ static struct scope_win G_SCOPE[2];
 static uint32_t G_PALETTE[256];
 static struct prefs_scope G_DEFAULTS;
 static struct prefs_scope *G_SET;		/* the settings in use (the program's, else defaults) */
+
+//
+// The receiver a scope window shows: its own, but on a one scope rig with two receivers
+// (IC-9700: the scope shows MAIN or SUB, the rig's choice; 2026-12-03) the one the rig's
+// scope is on, so rows, settings and markers follow it
+//
+
+static int wrx(const struct scope_win *w)
+{
+	const int on = link_scope_on();
+
+	return w->ms == 0 && on >= 0 ? on : w->ms;
+}
+
 static void (*G_SET_CLICK)(int main_sub);	/* SET pressed */
 static void (*G_CHANGED)(void);		/* a setting kept in the settings changed (Averaging) */
 
@@ -469,7 +483,7 @@ static void update_labels(struct scope_win *w)
 
 static void update_controls(struct scope_win *w, const struct radio_state *st, bool connected)
 {
-	const struct radio_scope_cfg *c = &st->rx[w->ms].scope;
+	const struct radio_scope_cfg *c = &st->rx[wrx(w)].scope;
 	const bool tx = connected && st->transmit.valid && st->transmit.value != 0;
 	const bool dual = connected && st->scope_dual.valid && st->scope_dual.value != 0;
 	const int on_rx = connected && st->scope_rx.valid ? st->scope_rx.value : -1;
@@ -477,7 +491,7 @@ static void update_controls(struct scope_win *w, const struct radio_state *st, b
 	int v = 0;
 
 	// ATT of this receiver
-	if (connected && ctl_get(st, CTL_ATT, w->ms, &v) && v > 0) {
+	if (connected && ctl_get(st, CTL_ATT, wrx(w), &v) && v > 0) {
 		snprintf(t, sizeof(t), "ATT-%d", v);
 		tag_set(w->att, t, true, 0);
 	} else {
@@ -501,6 +515,7 @@ static void update_controls(struct scope_win *w, const struct radio_state *st, b
 		lv_obj_remove_flag(w->mst[1], LV_OBJ_FLAG_HIDDEN);
 		lv_obj_set_x(w->mst[2], 114);
 		lv_obj_remove_flag(w->rx_tag, LV_OBJ_FLAG_HIDDEN);
+		tag_set(w->rx_tag, wrx(w) == 0 ? "MAIN" : "SUB", true, wrx(w) == 0 ? C_RX_MAIN : C_RX_SUB);	/* one scope rig: the rig's choice */
 		if (w->single_title) {
 			lv_sdl_window_set_title(w->disp, w->ms == 0 ? "Spectrum Scope (MAIN)" : "Spectrum Scope (SUB)");
 			w->single_title = false;
@@ -558,7 +573,7 @@ static struct scope_win *win_of(lv_event_t *e)
 
 static void on_att(lv_event_t *e)
 {
-	link_control_press(CTL_ATT, win_of(e)->ms);
+	link_control_press(CTL_ATT, wrx(win_of(e)));
 }
 
 static void on_hold(lv_event_t *e)
@@ -566,7 +581,7 @@ static void on_hold(lv_event_t *e)
 	struct scope_win *w = win_of(e);
 	const struct radio_value *h = &w->cfg.hold;
 
-	link_scope_set(w->ms, "Scope Hold", h->valid && h->value != 0 ? 0 : 1);
+	link_scope_set(wrx(w), "Scope Hold", h->valid && h->value != 0 ? 0 : 1);
 }
 
 static void on_speed(lv_event_t *e)
@@ -574,7 +589,7 @@ static void on_speed(lv_event_t *e)
 	struct scope_win *w = win_of(e);
 	const struct radio_value *s = &w->cfg.speed;
 
-	link_scope_set(w->ms, "Scope Speed", s->valid ? (s->value + 1) % 3 : 1);
+	link_scope_set(wrx(w), "Scope Speed", s->valid ? (s->value + 1) % 3 : 1);
 }
 
 static void on_mode(lv_event_t *e)
@@ -582,14 +597,14 @@ static void on_mode(lv_event_t *e)
 	struct scope_win *w = win_of(e);
 	const struct radio_value *m = &w->cfg.mode;
 
-	link_scope_set(w->ms, "Scope Mode", m->valid ? (m->value + 1) % 4 : 0);
+	link_scope_set(wrx(w), "Scope Mode", m->valid ? (m->value + 1) % 4 : 0);
 }
 
 static void on_edge(lv_event_t *e)
 {
 	struct scope_win *w = win_of(e);
 
-	link_scope_span(w->ms, lv_event_get_target(e) == w->edge_lo ? -1 : 1);
+	link_scope_span(wrx(w), lv_event_get_target(e) == w->edge_lo ? -1 : 1);
 }
 
 static void on_on(lv_event_t *e)
@@ -608,7 +623,7 @@ static void ref_step(struct scope_win *w, int tenths)
 		v = -300;
 	if (v > 300)
 		v = 300;
-	link_scope_set(w->ms, "Scope Ref", v);
+	link_scope_set(wrx(w), "Scope Ref", v);
 }
 
 // A click on REF: its left half down, its right half up
@@ -631,7 +646,7 @@ static void on_vbw(lv_event_t *e)
 	struct scope_win *w = win_of(e);
 	const struct radio_value *v = &w->cfg.vbw;
 
-	link_scope_set(w->ms, "Scope VBW", v->valid && v->value != 0 ? 0 : 1);
+	link_scope_set(wrx(w), "Scope VBW", v->valid && v->value != 0 ? 0 : 1);
 }
 
 static void on_avg(lv_event_t *e)
@@ -641,7 +656,7 @@ static void on_avg(lv_event_t *e)
 	// The rig's own Averaging (core addition 41): set there, one for the rig; both
 	// windows show it as the rig reports it back
 	if (link_has_command("Scope Averaging")) {
-		link_scope_set(w->ms, "Scope Averaging", w->avg_n >= 4 ? 0 : w->avg_n);
+		link_scope_set(wrx(w), "Scope Averaging", w->avg_n >= 4 ? 0 : w->avg_n);
 		return;
 	}
 
@@ -650,7 +665,7 @@ static void on_avg(lv_event_t *e)
 
 	// wfba2's own (no rig setting): kept for the next time this window opens
 	if (G_SET != NULL) {
-		G_SET->avg[w->ms] = w->avg_n;
+		G_SET->avg[wrx(w)] = w->avg_n;
 		if (G_CHANGED != NULL)
 			G_CHANGED();
 	}
@@ -685,7 +700,7 @@ static void on_plot_press(lv_event_t *e)
 	lv_indev_get_point(indev, &p);
 	lv_obj_get_coords(plot, &a);
 	hz = scale_scope_freq(w->low_hz, w->high_hz, w->plot_w, p.x - a.x1);
-	link_set_freq(w->ms, scale_round_step(hz, link_get_step(w->ms)));
+	link_set_freq(wrx(w), scale_round_step(hz, link_get_step(wrx(w))));
 }
 
 //
@@ -1008,8 +1023,8 @@ static int marker_offset(const struct scope_win *w, const struct radio_state *st
 
 	if (w->centre_mode || settings()->marker != PREFS_MARKER_FILTER || !rx->mode[0].valid)
 		return 0;
-	if (st->rx[w->ms].filter_width.valid)
-		width = st->rx[w->ms].filter_width.value;
+	if (st->rx[wrx(w)].filter_width.valid)
+		width = st->rx[wrx(w)].filter_width.value;
 	return scale_filter_centre(rx->mode[0].name, width);
 }
 
@@ -1029,7 +1044,7 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 		return;
 	}
 
-	w->cfg = st->rx[w->ms].scope;
+	w->cfg = st->rx[wrx(w)].scope;
 	w->scope_on = st->scope_on.valid && st->scope_on.value != 0;
 
 	// The rig's Averaging (0 off, 1-3: 2-4 sweeps): the label and wfba2's averaging of
@@ -1042,7 +1057,7 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 	w->amp_max = st->amp_max;
 	update_controls(w, st, true);
 	if (st->receivers >= 2 || w->ms == 0) {
-		const struct radio_rx *rx = &st->rx[link_rx_index(st, w->ms)];
+		const struct radio_rx *rx = &st->rx[link_rx_index(st, wrx(w))];
 		const int off = marker_offset(w, st, rx);
 
 		if (rx->freq_valid[0] && (rx->freq_hz[0] != w->vfo_hz || off != w->marker_off_hz)) {
@@ -1051,7 +1066,7 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 			drawn = true;
 		}
 	}
-	if (link_scope_row(w->ms, &row) && row.valid && row.seq != w->last_seq) {
+	if (link_scope_row(wrx(w), &row) && row.valid && row.seq != w->last_seq) {
 		w->last_seq = row.seq;
 		w->out_of_range = row.oor;
 		take_row(w, &row);

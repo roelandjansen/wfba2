@@ -157,6 +157,8 @@ int link_tone_press(int main_sub);				/* TONE: OFF -> TONE -> TSQL -> OFF */
 int link_tone_step(enum ctl_id id, int main_sub, int steps);	/* CTL_TONE_FREQ / CTL_TSQL_FREQ: the next CTCSS tone */
 bool link_has(enum ctl_id id);					/* the rig file has the control's command */
 bool link_has_command(const char *type);		/* the rig file has it, settable */
+bool link_one_scope(void);				/* connected rig with one scope (no Scope Single/Dual) */
+int link_scope_on(void);				/* one scope rig: the receiver the scope shows, -1 else */
 int link_dtcs_step(int main_sub, int steps);			/* the next / previous DTCS code; 0: the polarity */
 
 //
