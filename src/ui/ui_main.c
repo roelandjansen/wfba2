@@ -1781,17 +1781,20 @@ static void update_rx_tags(struct rx_lcd *r, const struct radio_state *st, int m
 // before the key-down minus / plus the duplex offset (core addition 44: the IC-9700 /
 // IC-705), where the rig transmits; 0 otherwise, also while the offset is not known.
 // The receive frequency kept from before TX: while keyed the IC-9700 reports its TX
-// frequency itself, and the offset added to that showed 433.325 for 431.725 (2026-12-02)
+// frequency itself, and the offset added to that showed 433.325 for 431.725 (2026-12-02).
+// The TX band's duplex and offset (core addition 46): the IC-9700 transmits on MAIN with
+// MAIN's duplex whichever band is selected
 static uint64_t dup_tx_hz(const struct radio_state *st, uint64_t rx_hz, bool tx)
 {
-	const int v = st->split.valid ? st->split.value : 0;
+	const int v = st->tx_split.valid ? st->tx_split.value : 0;
+	const struct radio_value *off = &st->tx_dup_offset;
 
-	if (!tx || rx_hz == 0 || !st->dup_offset.valid || st->dup_offset.value <= 0)
+	if (!tx || rx_hz == 0 || !off->valid || off->value <= 0)
 		return 0;
 	if (v == C_DUP_PLUS)
-		return rx_hz + (uint64_t)st->dup_offset.value;
-	if (v == C_DUP_MINUS && rx_hz > (uint64_t)st->dup_offset.value)
-		return rx_hz - (uint64_t)st->dup_offset.value;
+		return rx_hz + (uint64_t)off->value;
+	if (v == C_DUP_MINUS && rx_hz > (uint64_t)off->value)
+		return rx_hz - (uint64_t)off->value;
 	return 0;
 }
 
@@ -2056,21 +2059,20 @@ void ui_main_update(const struct link_view *v)
 	}
 	// The core's rx[0] is the selected receiver: put MAIN and SUB on their own halves
 	{
-		// The selected receiver transmits: with duplex its TX frequency while keyed
+		// MAIN transmits (the IC-9700 whichever band is selected, core addition 46): with
+		// duplex its TX frequency on the MAIN half while keyed
 		const bool keyed = connected && ((st->transmit.valid && st->transmit.value != 0) || (v != NULL && v->ptt));
 		const struct radio_rx *mrx = connected ? &st->rx[link_rx_index(st, 0)] : NULL;
 		const bool sub_on = connected && receivers > 1 && !st->sub_off;	/* core addition 45: MAIN alone */
 		const struct radio_rx *srx = sub_on ? &st->rx[link_rx_index(st, 1)] : NULL;
-		static uint64_t G_RX_HZ[2];	/* each receiver's frequency while not keyed */
+		static uint64_t G_RX_HZ;	/* MAIN's frequency while not keyed */
 
-		if (!keyed) {
-			G_RX_HZ[0] = mrx != NULL && mrx->freq_valid[0] ? mrx->freq_hz[0] : 0;
-			G_RX_HZ[1] = srx != NULL && srx->freq_valid[0] ? srx->freq_hz[0] : 0;
-		}
+		if (!keyed)
+			G_RX_HZ = mrx != NULL && mrx->freq_valid[0] ? mrx->freq_hz[0] : 0;
 		update_rx(&G_UI.rx[0], mrx, connected, G_UI.active == 0, step[0],
-			G_UI.active == 0 ? dup_tx_hz(st, G_RX_HZ[0], keyed) : 0);
+			dup_tx_hz(st, G_RX_HZ, keyed));
 		update_rx(&G_UI.rx[1], srx, sub_on, G_UI.active == 1, step[1],
-			G_UI.active == 1 ? dup_tx_hz(st, G_RX_HZ[1], keyed) : 0);
+			0);
 	}
 	update_rx_tags(&G_UI.rx[0], st, 0, connected);
 	update_rx_tags(&G_UI.rx[1], st, 1, connected && receivers > 1);
