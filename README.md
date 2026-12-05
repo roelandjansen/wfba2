@@ -9,7 +9,7 @@ submodule. That code builds on wfview's protocol work
 ([wfview](https://github.com/wf-group/wfview), copyright Elliott H. Liggett (W6EL) and
 Phil Taylor (M0VSE), GPLv3).
 
-![wfba2 on an IC-7760: the main window with the arc meters, both scope windows and the CW decoder](docs/wfba2-ic7760.webp)
+![wfba2 on an IC-7760: the main window with the arc meters, both scope windows and the CW decoder](docs/wfba2-ic7760.png)
 
 *wfba2 on an IC-7760: MAIN in CW with the arc meters, the MAIN scope (FIX) and the SUB
 scope (SCROLL-F), and the CW decoder reading MAIN.*
