@@ -103,6 +103,10 @@ bool scale_parse_mhz(const char *text, uint64_t *hz);
 double scale_po_full_w(const struct rig_def *def, uint64_t hz);
 double scale_po_watts(const struct rig_def *def, uint64_t hz, double table_w);
 
+// The RF POWER setting (0-255) in W for the band hz is in: the band's full power from
+// the rig file times the setting, a quarter in AM (Icom's AM carrier); 0 not known
+double scale_rf_power_w(const struct rig_def *def, uint64_t hz, int level, bool am);
+
 //
 // A scope row that ends in a run of zero bins (the X6100 at its widest span sends no
 // data for the top of it): the bins with data, else len. A run shorter than 2 % of the

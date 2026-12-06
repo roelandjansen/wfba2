@@ -123,6 +123,7 @@ struct ui_main {
 	lv_obj_t *tool_scope_cap[2];	/* "Scope(MAIN)" / "Scope(SUB)"; one "Scope" for one receiver */
 	lv_obj_t *tool_ascope_cap;
 	lv_obj_t *po_lbl[5];		/* the Po scale under S: 0 10 25 50 and the full power */
+	lv_obj_t *pwr_val;		/* by RF POWER: the setting in % and the W it gives */
 	lv_obj_t *tool_tail[3];		/* Set Mode, Connect Set, Exit: one tile left with one Scope */
 	lv_obj_t *tool_tail_cap[3];
 
@@ -1467,6 +1468,7 @@ static void build_gains_single(lv_obj_t *body)
 	lv_obj_t *s;
 
 	ui_text(p, 56, 14, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);
+	G_UI.pwr_val = ui_text(p, 140, 14, "", UI_F_SMALL, UI_C_LCD_TEXT);
 	bind(ui_slider(p, 22, 34, 140, 20), CTL_RF_POWER, B_RIG);
 	ui_text(p, 58, 74, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
 	s = ui_slider(p, 22, 94, 140, 600);
@@ -1499,6 +1501,7 @@ static void build_lower(lv_obj_t *body)
 	} else {
 		p = ui_panel(body, 102, 428, 354, 40, NULL);
 		ui_text(p, 56, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);
+		G_UI.pwr_val = ui_text(p, 140, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
 		bind(ui_slider(p, 22, 24, 120, 20), CTL_RF_POWER, B_RIG);
 		ui_text(p, 238, 4, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
 		s = ui_slider(p, 210, 24, 120, 600);
@@ -1959,6 +1962,36 @@ static void update_po_full(const struct radio_state *st, bool on)
 		lv_label_set_text(G_UI.po_lbl[4], t);
 }
 
+// By RF POWER: the setting in % and the watts it gives on the TX band (MAIN's), as the
+// app's PWR (2026-12-06): "35%  69W", under 10 W to a tenth; % alone while the band's
+// power is not known
+static void update_pwr_val(const struct radio_state *st, bool on)
+{
+	const struct rig_def *def = on && link_session() != NULL ? session_rig_def(link_session()) : NULL;
+	const struct radio_rx *rx = &st->rx[link_rx_index(st, 0)];
+	int level = 0;
+	char t[32];
+
+	if (G_UI.pwr_val == NULL)
+		return;
+	if (!on || !ctl_get(st, CTL_RF_POWER, 0, &level)) {
+		t[0] = '\0';
+	} else {
+		const bool am = rx->mode[0].valid && strncmp(rx->mode[0].name, "AM", 2) == 0;
+		const double w = rx->freq_valid[0] ? scale_rf_power_w(def, rx->freq_hz[0], level, am) : 0.0;
+		const int pct = (level * 100 + 127) / 255;
+
+		if (w <= 0.0)
+			snprintf(t, sizeof(t), "%d%%", pct);
+		else if (w < 9.95)
+			snprintf(t, sizeof(t), "%d%%  %.1fW", pct, w);
+		else
+			snprintf(t, sizeof(t), "%d%%  %.0fW", pct, w);
+	}
+	if (strcmp(lv_label_get_text(G_UI.pwr_val), t) != 0)
+		lv_label_set_text(G_UI.pwr_val, t);
+}
+
 // The arc meters: S per receiver; in TX MAIN's shows Po (in W for the band) and SWR
 static void update_arcs(const struct radio_state *st, bool on, int receivers, bool tx)
 {
@@ -2132,6 +2165,7 @@ void ui_main_update(const struct link_view *v)
 
 		update_s_meters(st, connected, receivers, tx);
 		update_po_full(st, connected);
+		update_pwr_val(st, connected);
 		update_tx_meters(st, tx);
 		update_arcs(st, connected, receivers, tx);
 		update_transmit(connected && v->ptt);

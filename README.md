@@ -186,9 +186,12 @@ to see what a rig answers.
   device picked in **Option > Audio**. **TUNE** starts the tuner. **MIC SET** opens a panel with the
   rig's mic gain, the LAN TX level (100-400 %, as in Connect Set) and a 1 kHz **TEST
   TONE** in place of the microphone. In TX the S/Po row shows Po, and ALC, COMP and
-  SWR light up. Safeguards from libx6100_app: no PTT without a microphone or while
-  another client holds TX, the PTT time-out from Connect Set (the status bar counts
-  down), and PTT drops within a second if wfba2 stops (heartbeat).
+  SWR light up. The end of the Po scale shows the band's full power (200W, 100W, on the
+  IC-9700 10W on 23 cm), and beside **RF POWER** its setting in % and the watts that
+  gives on MAIN's band (a quarter in AM). Safeguards from libx6100_app: no PTT without
+  a microphone or while another client holds TX, the PTT time-out from Connect Set (the
+  status bar counts down), PTT drops within a second if wfba2 stops (heartbeat), and
+  after three SWR readings of 3:1 or more.
 - **Scope(MAIN)** / **Scope(SUB)** (toolbar, or `--scope main|sub|both`): the spectrum
   scope of that receiver in a window of its own, as RS-BA1's: spectrum above,
   waterfall below. With one window open the radio shows that receiver's scope, with

@@ -368,3 +368,14 @@ void scale_net_text(int rx_latency_ms, int rtt_ms, uint32_t sent, uint32_t lost,
 		snprintf(rtt, sizeof(rtt), "%s", "---");
 	snprintf(out, size, "latency %4s ms | rtt %3s ms | loss %5" PRIu32 " / %7" PRIu32, rx, rtt, lost, sent);
 }
+
+double scale_rf_power_w(const struct rig_def *def, uint64_t hz, int level, bool am)
+{
+	double here;
+	double strongest;
+
+	band_powers(def, hz, &here, &strongest);
+	if (here <= 0.0 || level < 0)
+		return 0.0;
+	return here * (am ? 0.25 : 1.0) * (double)(level > 255 ? 255 : level) / 255.0;
+}

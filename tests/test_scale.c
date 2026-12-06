@@ -3,6 +3,7 @@
 // Display scales and text.
 //
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -216,6 +217,15 @@ static void test_po_arc(void)
 	CHECK(scale_po_full_w(&d, 14074000) == 200.0);
 	CHECK(scale_po_full_w(NULL, 14074000) == 10.0);
 	CHECK(scale_po_watts(NULL, 14074000, 5.0) == 5.0);
+
+	// The RF POWER setting in W: 785x 200 W, half; a quarter in AM; IC-9700 per band
+	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-785x.rig", err, sizeof(err)) == 0);
+	CHECK(fabs(scale_rf_power_w(&d, 14074000, 128, false) - 100.4) < 0.1);
+	CHECK(fabs(scale_rf_power_w(&d, 14074000, 255, true) - 50.0) < 0.1);
+	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-9700.rig", err, sizeof(err)) == 0);
+	CHECK(fabs(scale_rf_power_w(&d, 145000000, 255, false) - 100.0) < 0.1);
+	CHECK(fabs(scale_rf_power_w(&d, 1296000000, 255, false) - 10.0) < 0.1);
+	CHECK(scale_rf_power_w(NULL, 14074000, 255, false) == 0.0);
 }
 
 //
