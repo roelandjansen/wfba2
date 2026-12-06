@@ -192,6 +192,13 @@ to see what a rig answers.
   a microphone or while another client holds TX, the PTT time-out from Connect Set (the
   status bar counts down), PTT drops within a second if wfba2 stops (heartbeat), and
   after three SWR readings of 3:1 or more.
+- **SPLIT / DUP**: a click on SPLIT switches split off when it is on; on a rig with a
+  duplex offset (IC-9700, IC-705) it steps DUP- / DUP+ / off in the two-receiver layout,
+  elsewhere it switches split on; DUP (one-receiver layout) steps DUP- / DUP+ / off. A
+  long press on SPLIT opens a box to type the split TX frequency in MHz (the receiver not
+  selected, or VFO B; split is switched on with it), or the duplex offset while DUP- /
+  DUP+ is on; a long press on DUP types the offset (0.6, 1.6, 7.6, ...). Tone: **TONE**
+  steps OFF / TONE / TSQL, the tones themselves are in **Set Mode**.
 - **Scope(MAIN)** / **Scope(SUB)** (toolbar, or `--scope main|sub|both`): the spectrum
   scope of that receiver in a window of its own, as RS-BA1's: spectrum above,
   waterfall below. With one window open the radio shows that receiver's scope, with

@@ -1006,6 +1006,43 @@ int link_dtcs_step(int main_sub, int steps)
 }
 
 //
+// Split TX frequency and duplex offset typed in (2026-12-06)
+//
+
+// The selected receiver's slot (0 MAIN, 1 SUB) where the core keeps them apart, else 0
+static uint8_t selected_slot(void)
+{
+	const struct radio_state *st = &G_LINK.last_radio_state;
+
+	return st->rx_absolute && st->rx_selected.valid && st->rx_selected.value == 1 ? 1 : 0;
+}
+
+int link_split_tx(uint64_t hz)
+{
+	const struct radio_state *st = &G_LINK.last_radio_state;
+	int split = 0;
+	int rc;
+
+	if (G_LINK.s == NULL || hz == 0)
+		return -1;
+	// Two receivers: TX goes to the one not selected; one receiver: VFO B
+	if (st->receivers > 1)
+		rc = link_set_freq(st->rx_selected.valid && st->rx_selected.value == 1 ? 0 : 1, hz);
+	else
+		rc = session_set_freq(G_LINK.s, 1, hz);
+	if (rc == 0 && !(ctl_get(st, CTL_SPLIT, 0, &split) && split == 1))
+		rc = link_control_set(CTL_SPLIT, 0, 1);
+	return rc;
+}
+
+int link_dup_offset(uint64_t hz)
+{
+	if (G_LINK.s == NULL || hz == 0 || hz >= 100000000u)
+		return -1;
+	return session_set_value(G_LINK.s, "Send Freq Offset", selected_slot(), (int)hz);
+}
+
+//
 // TX
 //
 

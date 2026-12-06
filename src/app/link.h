@@ -162,6 +162,8 @@ bool link_has_command(const char *type);		/* the rig file has it, settable */
 bool link_one_scope(void);				/* connected rig with one scope (no Scope Single/Dual) */
 int link_scope_on(void);				/* one scope rig: the receiver the scope shows, -1 else */
 int link_dtcs_step(int main_sub, int steps);			/* the next / previous DTCS code; 0: the polarity */
+int link_split_tx(uint64_t hz);		/* the split TX frequency (the other receiver, or VFO B), split on */
+int link_dup_offset(uint64_t hz);	/* the duplex offset of the selected band (Send Freq Offset) */
 
 //
 // TX (UI thread). PTT is refused without a TX path (no capture device, the radio

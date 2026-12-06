@@ -175,6 +175,11 @@ struct ui_main {
 	lv_obj_t *btn_transmit;
 	bool ptt;
 	lv_obj_t *mic_panel;
+	lv_obj_t *entry_panel;		/* split TX frequency / duplex offset typed in (2026-12-06) */
+	lv_obj_t *entry_title;
+	lv_obj_t *entry_text;
+	bool entry_offset;		/* the offset, else the split TX frequency */
+	bool long_pressed;		/* a long press on SPLIT / DUP: no click after it */
 	lv_obj_t *mic_level;
 	lv_obj_t *mic_level_text;
 	lv_obj_t *mic_tone;
@@ -1093,6 +1098,72 @@ static void build_mic_panel(lv_obj_t *body)
 }
 
 //
+// The split TX frequency or the duplex offset typed in MHz (2026-12-06): a long press on
+// SPLIT or DUP opens it, Enter or SET applies, CLOSE leaves it
+//
+
+static void entry_close(void)
+{
+	lv_obj_add_flag(G_UI.entry_panel, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void on_entry_set(lv_event_t *e)
+{
+	uint64_t hz = 0;
+	int rc;
+
+	(void)e;
+	if (!scale_parse_mhz(lv_textarea_get_text(G_UI.entry_text), &hz) || hz == 0) {
+		ui_main_set_status(G_UI.entry_offset ? "Offset: type MHz, e.g. 0.6 or 7.6" :
+			"Split TX: type MHz, e.g. 14.205");
+		return;
+	}
+	rc = G_UI.entry_offset ? link_dup_offset(hz) : link_split_tx(hz);
+	if (rc != 0)
+		ui_main_set_status(G_UI.entry_offset ? "The rig takes no duplex offset" : "Split TX not set");
+	entry_close();
+}
+
+static void on_entry_close(lv_event_t *e)
+{
+	(void)e;
+	entry_close();
+}
+
+static void entry_open(bool offset)
+{
+	G_UI.entry_offset = offset;
+	lv_label_set_text(G_UI.entry_title, offset ? "DUPLEX OFFSET (MHz)" : "SPLIT TX (MHz)");
+	lv_textarea_set_text(G_UI.entry_text, "");
+	lv_obj_remove_flag(G_UI.entry_panel, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_move_foreground(G_UI.entry_panel);
+	lv_group_focus_obj(G_UI.entry_text);
+	lv_obj_add_state(G_UI.entry_text, LV_STATE_FOCUSED);
+}
+
+static void build_entry_panel(lv_obj_t *body)
+{
+	lv_obj_t *p = ui_panel(body, 473, 300, 260, 120, NULL);
+	lv_obj_t *b;
+
+	G_UI.entry_panel = p;
+	G_UI.entry_title = ui_text(p, 16, 10, "", UI_F_SMALL, UI_C_PANEL_TITLE);
+	G_UI.entry_text = lv_textarea_create(p);
+	lv_obj_set_pos(G_UI.entry_text, 16, 30);
+	lv_obj_set_size(G_UI.entry_text, 228, 34);
+	lv_textarea_set_one_line(G_UI.entry_text, true);
+	lv_textarea_set_accepted_chars(G_UI.entry_text, "0123456789.");
+	lv_textarea_set_max_length(G_UI.entry_text, 12);
+	lv_obj_set_style_text_font(G_UI.entry_text, UI_F_BUTTON, 0);
+	lv_obj_add_event_cb(G_UI.entry_text, on_entry_set, LV_EVENT_READY, NULL);
+	b = ui_button(p, 16, 78, 84, 24, "SET", false);
+	ui_button_on_click(b, on_entry_set, NULL);
+	b = ui_button(p, 160, 78, 84, 24, "CLOSE", false);
+	ui_button_on_click(b, on_entry_close, NULL);
+	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+}
+
+//
 // The rig the body is being built for (rebuild_body) and the parent of a SUB part: the
 // hidden sink in the one-receiver layout
 //
@@ -1447,10 +1518,25 @@ static int split_value(void)
 	return G_UI.split_v;
 }
 
+// SPLIT: on goes off; else on a rig with a duplex offset (IC-9700, IC-705) in the
+// two-receiver layout DUP- / DUP+ / off in turn (it has no DUP button), elsewhere split
+// on (2026-12-06, as the app). A long press: the split TX frequency, or with duplex on
+// the offset, typed in
 static void on_split(lv_event_t *e)
 {
+	const int v = split_value();
+
 	(void)e;
-	link_control_set(CTL_SPLIT, 0, split_value() == 1 ? 0 : 1);
+	if (G_UI.long_pressed) {
+		G_UI.long_pressed = false;
+		return;
+	}
+	if (v == 1)
+		link_control_set(CTL_SPLIT, 0, 0);
+	else if (!G_UI.single && link_has_command("Send Freq Offset"))
+		link_control_set(CTL_SPLIT, 0, v == C_DUP_MINUS ? C_DUP_PLUS : v == C_DUP_PLUS ? C_DUP_OFF : C_DUP_MINUS);
+	else
+		link_control_set(CTL_SPLIT, 0, 1);
 }
 
 static void on_dup(lv_event_t *e)
@@ -1458,7 +1544,28 @@ static void on_dup(lv_event_t *e)
 	const int v = split_value();
 
 	(void)e;
+	if (G_UI.long_pressed) {
+		G_UI.long_pressed = false;
+		return;
+	}
 	link_control_set(CTL_SPLIT, 0, v == C_DUP_MINUS ? C_DUP_PLUS : v == C_DUP_PLUS ? C_DUP_OFF : C_DUP_MINUS);
+}
+
+static void on_split_long(lv_event_t *e)
+{
+	const int v = split_value();
+
+	(void)e;
+	G_UI.long_pressed = true;
+	entry_open((v == C_DUP_MINUS || v == C_DUP_PLUS) && link_has_command("Send Freq Offset"));
+}
+
+static void on_dup_long(lv_event_t *e)
+{
+	(void)e;
+	G_UI.long_pressed = true;
+	if (link_has_command("Send Freq Offset"))
+		entry_open(true);
 }
 
 // One receiver: RF POWER, CW PITCH, RF GAIN on the left; SQL, AF, MUTE on the right
@@ -1518,7 +1625,9 @@ static void build_lower(lv_obj_t *body)
 	p = ui_panel(body, 473, 428, 194, 210, NULL);
 	if (!G_UI.single) {
 		bind(ui_button(p, 12, 8, 76, 22, "DUAL-W", true), CTL_DUAL_W, B_RIG);
-		bind(ui_button(p, 106, 8, 76, 22, "SPLIT", true), CTL_SPLIT, B_RIG);
+		G_UI.btn_split = ui_button(p, 106, 8, 76, 22, "SPLIT", true);
+		ui_button_on_click(G_UI.btn_split, on_split, NULL);
+		lv_obj_add_event_cb(G_UI.btn_split, on_split_long, LV_EVENT_LONG_PRESSED, NULL);
 	}
 	ui_text(p, 0, 50, "MEMORY", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	lv_obj_set_width(lv_obj_get_child(p, -1), 194);
@@ -1548,8 +1657,10 @@ static void build_lower(lv_obj_t *body)
 	if (G_UI.single) {
 		G_UI.btn_split = ui_button(p, 10, 8, 76, 22, "SPLIT", true);
 		ui_button_on_click(G_UI.btn_split, on_split, NULL);
+		lv_obj_add_event_cb(G_UI.btn_split, on_split_long, LV_EVENT_LONG_PRESSED, NULL);
 		G_UI.btn_dup = ui_button(p, 116, 8, 76, 22, "DUP", true);
 		ui_button_on_click(G_UI.btn_dup, on_dup, NULL);
+		lv_obj_add_event_cb(G_UI.btn_dup, on_dup_long, LV_EVENT_LONG_PRESSED, NULL);
 		ui_button_on_click(ui_button(p, 10, 40, 76, 22, "A/B", false), on_command, key("VFO Swap A/B"));
 		ui_button_on_click(ui_button(p, 116, 40, 76, 22, "A=B", false), on_command, key("VFO Equal AB"));
 		bind(ui_button(p, 10, 76, 50, 22, "XFC", true), CTL_XFC, B_RIG);
@@ -1660,6 +1771,7 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	build_filter(G_UI.body);
 	build_lower(G_UI.body);
 	build_mic_panel(G_UI.body);
+	build_entry_panel(G_UI.body);
 	G_BUILD_DEF = NULL;
 
 	// One receiver: no Scope(SUB) tile, the rest moves up. The first stays Scope(MAIN)
@@ -1893,6 +2005,7 @@ static void update_rig_tags(const struct radio_state *st, bool on)
 			// (IC-9700) in the same place, no split
 			ui_tag_set(G_UI.split_tag, have && v == C_DUP_MINUS ? "DUP-" : have && v == C_DUP_PLUS ? "DUP+" : "SPLIT",
 				have && v != 0 && v != C_DUP_OFF ? UI_TAG_BOX : UI_TAG_DIM);
+			ui_button_set_led(G_UI.btn_split, have && v != 0 && v != C_DUP_OFF);
 		}
 	}
 	if (on && ctl_get(st, CTL_TBW, 0, &v)) {
