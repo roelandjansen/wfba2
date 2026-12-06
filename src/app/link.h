@@ -130,6 +130,8 @@ uint32_t link_get_step(int main_sub);
 bool link_scope_row(int main_sub, struct radio_scope_row *out);
 int link_scope_set(int main_sub, const char *type, int value);	/* "Scope Mode", "Scope Hold", ... */
 int link_scope_span(int main_sub, int dir);	/* the next wider (dir > 0) / narrower rig span */
+int link_scope_span_round(int main_sub);		/* the next wider span, the narrowest after the widest */
+int link_scope_edge_step(int main_sub, int dir);	/* the fixed edge 1-4 one up / down, round */
 
 // Which scope windows are open: one gives a single scope on that receiver, both the
 // dual scope; sent now and again on every connect

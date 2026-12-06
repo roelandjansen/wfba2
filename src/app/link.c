@@ -654,6 +654,39 @@ int link_scope_span(int main_sub, int dir)
 	return session_set_span(G_LINK.s, (uint8_t)main_sub, hz);
 }
 
+// The next span round, wider (2026-12-06): from the widest back to the narrowest, as a
+// click on RS-BA1's Grid does in the CENTER modes
+int link_scope_span_round(int main_sub)
+{
+	const struct rig_def *def;
+	uint32_t low = 0;
+
+	if (link_scope_span(main_sub, 1) == 0)
+		return 0;
+	def = G_LINK.s != NULL ? session_rig_def(G_LINK.s) : NULL;
+	if (def == NULL)
+		return -1;
+	for (size_t i = 0; i < def->n_spans; i++)
+		if (low == 0 || def->spans[i].freq < low)
+			low = def->spans[i].freq;
+	return low != 0 ? session_set_span(G_LINK.s, (uint8_t)main_sub, low) : -1;
+}
+
+// The fixed edge (Scope Edge, 1-4) one up or down, round (2026-12-06): the FIX and
+// SCROLL-F modes, where a span set does nothing
+int link_scope_edge_step(int main_sub, int dir)
+{
+	const struct radio_value *cur;
+	int n;
+
+	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
+		return -1;
+	cur = &G_LINK.last_radio_state.rx[main_sub].scope.edge;
+	n = cur->valid && cur->value >= 1 && cur->value <= 4 ? cur->value : 1;
+	n = (n - 1 + (dir < 0 ? 3 : 1)) % 4 + 1;
+	return link_scope_set(main_sub, "Scope Edge", n);
+}
+
 static void scope_apply(void)
 {
 	const int receivers = G_LINK.last_radio_state.receivers;

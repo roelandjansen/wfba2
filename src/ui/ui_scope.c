@@ -617,11 +617,36 @@ static void on_mode(lv_event_t *e)
 	link_scope_set(wrx(w), "Scope Mode", m->valid ? (m->value + 1) % 4 : 0);
 }
 
+// CENTER and SCROLL-C set the span; FIX and SCROLL-F the fixed edge (Scope Mode 0-3)
+static bool span_mode(const struct scope_win *w)
+{
+	return !w->cfg.mode.valid || w->cfg.mode.value == 0 || w->cfg.mode.value == 2;
+}
+
+// The edge labels: in CENTER / SCROLL-C the span narrower / wider; in FIX and SCROLL-F
+// the fixed edge down / up (a span set did nothing there, an IC-9700 in SCROLL-F,
+// 2026-12-06)
 static void on_edge(lv_event_t *e)
 {
 	struct scope_win *w = win_of(e);
+	const int dir = lv_event_get_target(e) == w->edge_lo ? -1 : 1;
 
-	link_scope_span(wrx(w), lv_event_get_target(e) == w->edge_lo ? -1 : 1);
+	if (span_mode(w))
+		link_scope_span(wrx(w), dir);
+	else
+		link_scope_edge_step(wrx(w), dir);
+}
+
+// The Grid tag, as RS-BA1's: in CENTER / SCROLL-C the next span round, in FIX /
+// SCROLL-F the next fixed edge round
+static void on_grid(lv_event_t *e)
+{
+	struct scope_win *w = win_of(e);
+
+	if (span_mode(w))
+		link_scope_span_round(wrx(w));
+	else
+		link_scope_edge_step(wrx(w), 1);
 }
 
 static void on_on(lv_event_t *e)
@@ -762,6 +787,7 @@ static void build_header(lv_obj_t *scr, struct scope_win *w)
 	w->rx_tag = rx;
 	tag_set(rx, w->ms == 0 ? "MAIN" : "SUB", true, w->ms == 0 ? C_RX_MAIN : C_RX_SUB);
 	w->grid = ui_text(head, 592, 5, "Grid ---", UI_F_TEXT, UI_C_LCD_TEXT);
+	clickable(w->grid, on_grid, w);
 }
 
 static void build_edges_axis(lv_obj_t *scr, struct scope_win *w)
