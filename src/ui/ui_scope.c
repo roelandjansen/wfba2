@@ -52,6 +52,7 @@
 #define C_GRID_X	10
 #define C_GRID_Y	8
 #define C_HOLD_10S_MS	10000u
+#define C_TRIM_ROWS	5	/* rows with the same trailing zero run before it counts as no data */
 
 //
 // Colours (0xAARRGGBB, the LVGL ARGB8888 pixel; the waveform's come from the settings)
@@ -108,6 +109,8 @@ struct scope_win {
 	bool out_of_range;			/* the last row: the edges are outside the band */
 	int amp_max;
 	int data_w;				/* plot columns with data (the rest: the rig sent none) */
+	size_t trim_last;			/* the trailing zero run's end in the last row */
+	int trim_same;				/* rows in a row with that same end */
 	lv_obj_t *nodata;			/* "no data" over that strip */
 
 	//
@@ -412,8 +415,22 @@ static void take_row(struct scope_win *w, const struct radio_scope_row *row)
 	}
 	for (int x = 0; x < W; x++)
 		w->cur[x] = row->bins[(size_t)x * row->len / (size_t)W];
-	// A trailing run of zero bins: no data there (the X6100 at its widest span)
-	w->data_w = (int)(scale_scope_data_len(row->bins, row->len) * (size_t)W / row->len);
+	// A trailing run of zero bins: no data there (the X6100 at its widest span: the same
+	// run row after row). Only when the run keeps its length for C_TRIM_ROWS rows: on an
+	// IC-9700 a quiet right edge read zero in some rows only, and the no-data area came
+	// and went (2026-12-06)
+	{
+		const size_t n = scale_scope_data_len(row->bins, row->len);
+
+		if (n == w->trim_last) {
+			if (w->trim_same < C_TRIM_ROWS)
+				w->trim_same++;
+		} else {
+			w->trim_last = n;
+			w->trim_same = 0;
+		}
+		w->data_w = (int)((n < row->len && w->trim_same >= C_TRIM_ROWS ? n : row->len) * (size_t)W / row->len);
+	}
 	scale_average(w->avg, w->cur, (size_t)W, w->avg_n, w->avg_reset);
 	w->avg_reset = false;
 	for (int x = 0; x < W; x++) {
