@@ -57,6 +57,7 @@ struct ui_main_events {
 	//
 	const char *(*keyer_text)(int i);
 	void (*cwdec_toggle)(void);
+	void (*ascope_toggle)(void);	/* toolbar Scope(Audio): the audio scope window opened or closed */
 
 	//
 	// MP-W (write true) / MP-R: the memo pads, for MAIN (0) or SUB (1), the selected receiver
@@ -74,6 +75,7 @@ void ui_main_fit(int32_t w, int32_t h);	/* the screen is w x h: the bars across,
 void ui_main_update(const struct link_view *v);
 void ui_main_set_status(const char *text);
 void ui_main_set_scope_open(int main_sub, bool open);	/* the toolbar tile lit while open */
+void ui_main_set_ascope_open(bool open);	/* the Scope(Audio) tile lit */
 void ui_main_set_meter_arc(bool arc);			/* the arc meters, else the bars */
 
 //

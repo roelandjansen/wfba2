@@ -21,6 +21,7 @@ enum prefs_window {
 	PREFS_WIN_SCOPE_MAIN,
 	PREFS_WIN_SCOPE_SUB,
 	PREFS_WIN_CWDEC,	/* the CW decoder window */
+	PREFS_WIN_ASCOPE,	/* the audio scope window */
 	PREFS_WIN_COUNT
 };
 
@@ -78,6 +79,22 @@ struct prefs_scope {
 #define PREFS_COLOR_LINE	0xffff80u
 #define PREFS_COLOR_PEAK	0x00807cu
 
+//
+// The audio scope window (the spectrum of the received audio, afft.h)
+//
+
+#define PREFS_ASCOPE_SPAN_DEF	3000	/* Hz across the plot */
+#define PREFS_ASCOPE_REF_DEF	(-20)	/* dBFS at the top */
+#define PREFS_ASCOPE_RANGE_DEF	80	/* dB from the top to the bottom */
+
+struct prefs_ascope {
+	int rx;			/* 0 MAIN, 1 SUB */
+	int span_hz;		/* 1000-12000 */
+	int avg;		/* 1 off, 2-8 */
+	int ref_db;		/* -60-0 */
+	int range_db;		/* 40-120 */
+};
+
 struct prefs {
 
 	//
@@ -94,6 +111,11 @@ struct prefs {
 	// Scope windows
 	//
 	struct prefs_scope scope;
+
+	//
+	// Audio scope window
+	//
+	struct prefs_ascope ascope;
 
 	//
 	// Audio devices (Option > Audio): SDL names, "" the default

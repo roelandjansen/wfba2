@@ -195,7 +195,11 @@ to see what a rig answers.
   both open it sends both (dual scope). Header: ATT, M / S / T, HOLD, the speed
   arrows and the scope mode (click each to step it), MAIN / SUB and the grid. The
   edges show the span in CENTER (-25k / +25k) and the edge frequencies in FIX /
-  SCROLL; a click on an edge or the wheel over them narrows or widens the span.
+  SCROLL; in CENTER and SCROLL-C a click on an edge or the wheel over them narrows or
+  widens the span, in FIX and SCROLL-F a click steps the fixed edge down / up. A click on
+  the grid steps the span (round) or the fixed edge (1-4, round), as RS-BA1. On a rig
+  with one scope (IC-9700) there is one scope window, Scope(SUB) is greyed out, and the
+  window shows MAIN or SUB as the rig's scope does.
   Bottom: ON, REF level (wheel, or click its left / right half: 0.5 dB), VBW and
   Averaging (click: the rig's own, one for both windows; on a rig without it, the X6100,
   wfba2's, kept per window between runs), MAX HOLD CLEAR and **SET**. A click
@@ -217,6 +221,13 @@ to see what a rig answers.
   The decoder is x6100_trx's (libx6100_app addition 36); it can put a stray character
   before the first letter after silence. **Voice** (toolbar): plays the rig's voice TX
   memories T1-T8, **STOP** stops.
+- **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
+  received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
+  (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before
+  AF and MUTE, as the CW decoder (SUB needs a 2ch RX codec). Header: MAIN / SUB, **SPAN**
+  (1k-12k, at most half the sample rate), **AVG** (OFF / 2 / 4 / 8), **REF** (the top,
+  0 to -60 dBFS) and **RANGE** (60-120 dB), a click steps each round; kept between runs.
+  The strongest tone in the span shows top right (PEAK, Hz and dB): a CW signal's pitch.
 - **Set Mode** (toolbar): the rig's level settings, NR, NB and APF level, DIGI-SEL
   shift and filter shape for the selected receiver, COMP level, MONI gain, VOX and
   anti-VOX gain for the rig, and the tone and TSQL frequencies (the CTCSS tones).
@@ -230,7 +241,8 @@ to see what a rig answers.
   press, and round again. They are kept between runs.
 - **Exit**, closing the main window or Ctrl-C disconnect cleanly first. The window
   positions and sizes, and the scope windows that were open, come back at the next start;
-  a scope or CW decoder window closed and opened again comes back where it was. They stay
+  a scope, audio scope or CW decoder window closed and opened again comes back where it
+  was. They stay
   above the main window (a click on it does not hide them) but not above other programs.
   wfba2 uses X11 whenever there is one, on a Wayland desktop its XWayland, even when the
   desktop sets `SDL_VIDEODRIVER=wayland`: only X11 lets a program place its windows. The
@@ -240,8 +252,9 @@ to see what a rig answers.
 - **One-receiver rigs** (IC-705, X6100): the window changes to RS-BA1's one-receiver layout
   when such a rig connects: one LCD with DUP and SPLIT, one FILTER column, SPLIT / DUP /
   A/B / A=B in the VFO panel, a SIGNALING panel (TONE), one gain panel, one dial and a
-  single Scope. The BAND keys follow the rig file for every rig (2 m, 70 cm, 23 cm, 4 m
-  where the rig has them), and a DV key appears for rigs with DV.
+  single Scope(MAIN) next to Scope(Audio). The BAND keys follow the rig file for every
+  rig (2 m, 70 cm, 23 cm, 4 m where the rig has them), and a DV key appears for rigs with
+  DV.
 - **Clock** (status bar, right): the computer's time in ISO 8601, UTC and local time with
   its offset: `UTC 2026-11-29T15:11:45Z LT 2026-11-29T16:11:45+01:00`.
   Left of it, while connected, the network as wfview shows it: `latency  152 ms | rtt
@@ -257,16 +270,16 @@ to see what a rig answers.
   from the SDL devices there are, applied at the next connect, a device that is gone
   falls back to the default; MIC SET; **Arc meter**: the multi-scale arc meter of
   libx6100_app per receiver in place of the bars (the GROUP row gives way to them), kept
-  between runs; **SUB band read (IC-9700)**, on by default: while MAIN is selected the
-  SUB band is selected a moment every few seconds, read and MAIN selected again (see
-  Rigs; turn it off here if the rig's display switching disturbs), Help (About: the
+  between runs; **SUB band read (IC-9700)**, on by default: SUB is read once at connect by
+  selecting it a moment, then every second from its band's stacking register, which does
+  not change the rig's display (see Rigs; off: SUB is not read), Help (About: the
   wfba2 and libx6100_app commits).
 - **Window icon**: an S meter over a strip of waterfall (libx6100_app's app icon), drawn in
-  code, for the main, scope and CW decoder windows.
+  code, for the main, scope, audio scope and CW decoder windows.
 
 Settings: `~/.config/wfba2/connections.conf` (mode 0600, it holds passwords) and
 `wfba2.conf` (keyer memories, window positions, scope look, audio devices, AF / MUTE,
-meter type, the CW decoder window) there, or
+meter type, the CW decoder and audio scope windows) there, or
 `$WFBA2_CONFIG_DIR`. Rig files: `$WFBA2_RIG_DIR`, else `../share/wfba2/rigs` next to the
 program, else the submodule's `rigs/` in the source tree.
 

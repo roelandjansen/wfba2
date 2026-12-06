@@ -17,7 +17,7 @@
 
 #include "app/paths.h"
 
-static const char *const C_WIN_KEYS[PREFS_WIN_COUNT] = { "main", "scope_main", "scope_sub", "cwdec" };
+static const char *const C_WIN_KEYS[PREFS_WIN_COUNT] = { "main", "scope_main", "scope_sub", "cwdec", "ascope" };
 
 void prefs_scope_defaults(struct prefs_scope *s)
 {
@@ -47,6 +47,10 @@ void prefs_init(struct prefs *p)
 	p->af[0] = 255;
 	p->af[1] = 255;
 	p->band_exchange = true;
+	p->ascope.span_hz = PREFS_ASCOPE_SPAN_DEF;
+	p->ascope.avg = 2;
+	p->ascope.ref_db = PREFS_ASCOPE_REF_DEF;
+	p->ascope.range_db = PREFS_ASCOPE_RANGE_DEF;
 	memopad_init(&p->memopad);
 }
 
@@ -129,6 +133,16 @@ static bool parse_misc(struct prefs *p, const char *key, const char *v)
 		p->mute[0] = n == 1;
 	else if (strcmp(key, "mute_sub") == 0 && (n == 0 || n == 1))
 		p->mute[1] = n == 1;
+	else if (strcmp(key, "ascope_rx") == 0 && (n == 0 || n == 1))
+		p->ascope.rx = (int)n;
+	else if (strcmp(key, "ascope_span") == 0 && n >= 1000 && n <= 12000)
+		p->ascope.span_hz = (int)n;
+	else if (strcmp(key, "ascope_avg") == 0 && n >= 1 && n <= 8)
+		p->ascope.avg = (int)n;
+	else if (strcmp(key, "ascope_ref") == 0 && n >= -60 && n <= 0)
+		p->ascope.ref_db = (int)n;
+	else if (strcmp(key, "ascope_range") == 0 && n >= 40 && n <= 120)
+		p->ascope.range_db = (int)n;
 	else if (strcmp(key, "band_exchange") == 0 && (n == 0 || n == 1))
 		p->band_exchange = n == 1;
 	else if (strcmp(key, "meter") == 0 && (strcmp(v, "bar") == 0 || strcmp(v, "arc") == 0))
@@ -230,6 +244,8 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "mute_main=%d\nmute_sub=%d\n", p->mute[0] ? 1 : 0, p->mute[1] ? 1 : 0);
 	fprintf(f, "meter=%s\n", p->meter_arc ? "arc" : "bar");
 	fprintf(f, "band_exchange=%d\n", p->band_exchange ? 1 : 0);
+	fprintf(f, "ascope_rx=%d\nascope_span=%d\nascope_avg=%d\nascope_ref=%d\nascope_range=%d\n", p->ascope.rx,
+		p->ascope.span_hz, p->ascope.avg, p->ascope.ref_db, p->ascope.range_db);
 	for (int i = 0; i < MEMOPAD_N; i++) {
 		char t[64];
 

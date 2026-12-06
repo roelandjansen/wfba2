@@ -30,8 +30,10 @@
 #include "app/log.h"
 #include "app/paths.h"
 #include "app/prefs.h"
+#include "app/rxtap.h"
 #include "app/scale.h"
 #include "ui/ui_about.h"
+#include "ui/ui_ascope.h"
 #include "ui/ui_audio.h"
 #include "ui/ui_connect.h"
 #include "ui/ui_cwdec.h"
@@ -70,6 +72,7 @@ struct prog {
 	size_t n_closed;
 	bool scope_toggle[2];
 	bool cwdec_toggle;	/* the CW decoder window: open or close it in the main loop */
+	bool ascope_toggle;	/* the audio scope window: open or close it in the main loop */
 };
 
 static struct prog G;
@@ -225,6 +228,50 @@ static void on_cwdec_toggle(void)
 	G.cwdec_toggle = true;
 }
 
+//
+// The audio scope window: as the CW decoder window
+//
+
+static void remember_ascope(bool open)
+{
+	struct prefs_win *w = &G.prefs.win[PREFS_WIN_ASCOPE];
+	int x;
+	int y;
+	int width;
+	int height;
+
+	if (ui_ascope_position(&x, &y)) {
+		w->valid = true;
+		w->x = x;
+		w->y = y;
+		if (ui_ascope_size(&width, &height)) {
+			w->w = width;
+			w->h = height;
+		}
+	}
+	w->open = open;
+}
+
+static void ascope_toggle_now(void)
+{
+	const struct prefs_win *w = &G.prefs.win[PREFS_WIN_ASCOPE];
+
+	if (ui_ascope_is_open()) {
+		remember_ascope(false);
+		ui_ascope_close();
+	} else if (!ui_ascope_open()) {
+		ui_main_set_status("Could not open the audio scope window");
+	} else if (w->valid) {
+		ui_ascope_place(w->x, w->y, w->w, w->h);
+	}
+	ui_main_set_ascope_open(ui_ascope_is_open());
+}
+
+static void on_ascope_toggle(void)
+{
+	G.ascope_toggle = true;
+}
+
 static const char *on_keyer_text(int i)
 {
 	return i >= 0 && i < PREFS_KEYER_N ? G.prefs.keyer[i] : NULL;
@@ -265,6 +312,7 @@ static void remember_windows(void)
 	for (int ms = 0; ms < 2; ms++)
 		remember_scope(ms, ui_scope_is_open(ms));
 	remember_cwdec(ui_cwdec_is_open());
+	remember_ascope(ui_ascope_is_open());
 }
 
 // Scope windows: opened and closed here, outside any LVGL event of their own;
@@ -285,6 +333,12 @@ static void handle_windows(void)
 	for (size_t i = 0; i < G.n_closed; i++) {
 		const int scope = ui_scope_window(G.closed[i]);
 
+		if (ui_ascope_window(G.closed[i])) {	/* the audio scope window's close button */
+			remember_ascope(false);
+			ui_ascope_close();
+			ui_main_set_ascope_open(false);
+			continue;
+		}
 		if (ui_cwdec_window(G.closed[i])) {	/* the CW decoder window's close button */
 			remember_cwdec(false);
 			ui_cwdec_close();
@@ -299,6 +353,10 @@ static void handle_windows(void)
 		}
 	}
 	G.n_closed = 0;
+	if (G.ascope_toggle) {
+		G.ascope_toggle = false;
+		ascope_toggle_now();
+	}
 	if (G.cwdec_toggle) {
 		G.cwdec_toggle = false;
 		cwdec_toggle_now();
@@ -489,6 +547,7 @@ static const struct ui_main_events C_MAIN_EVENTS = {
 	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle,
 	on_voice_toggle, on_keyer_toggle, on_setmode_toggle, on_memory_toggle,
 	on_local_audio_changed, on_meter_changed, on_band_exchange_changed, on_keyer_text, on_cwdec_toggle,
+	on_ascope_toggle,
 	on_memo_pad
 };
 
@@ -505,7 +564,9 @@ static void poll_timer(lv_timer_t *t)
 	ui_main_update(&v);
 	ui_scope_update(&v);
 	ui_panels_update(&v);
+	rxtap_pump(v.connected ? link_session() : NULL);	/* the pass's RX audio for the decoder and the audio scope */
 	ui_cwdec_update(&v);	/* the decoder fed every 50 ms */
+	ui_ascope_update(&v);
 	ui_audio_update();
 	ui_scope_set_update(&v);
 }
@@ -679,6 +740,7 @@ int main(int argc, char *argv[])
 	link_set_audio_devices(G.prefs.audio_out, G.prefs.audio_in);
 	ui_scope_settings(&G.prefs.scope, ui_scope_set_toggle, prefs_store);
 	ui_scope_set_init(&G.prefs.scope, prefs_store);
+	ui_ascope_settings(&G.prefs.ascope, prefs_store);
 	if (G.prefs.win[PREFS_WIN_MAIN].valid && main_window() != NULL) {
 		SDL_SetWindowPosition(main_window(), G.prefs.win[PREFS_WIN_MAIN].x, G.prefs.win[PREFS_WIN_MAIN].y);
 		ui_sdl_set_size(G.display, G.prefs.win[PREFS_WIN_MAIN].w, G.prefs.win[PREFS_WIN_MAIN].h);
@@ -721,6 +783,7 @@ int main(int argc, char *argv[])
 	G.scope_toggle[0] = G_START_SCOPE[0];
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
+	G.ascope_toggle = G.prefs.win[PREFS_WIN_ASCOPE].open;
 	lv_timer_create(poll_timer, C_POLL_MS, NULL);
 	while (!G.quit) {
 		uint32_t wait = lv_timer_handler();

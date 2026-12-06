@@ -10,14 +10,13 @@
 
 #include "app/controls.h"
 #include "core/cw_decode.h"
-#include "core/session.h"
+#include "app/rxtap.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
 
 #define C_HEAD_H	34
 #define C_PAD		8
-#define C_TAP_CHUNK	2048
 #define C_PITCH_DEF	600		/* Hz, until the rig's is known */
 
 static struct {
@@ -51,7 +50,6 @@ static struct {
 	bool active_was;		/* decoding at the last pass (it restarts when it starts) */
 } G;
 
-static float G_BUF[C_TAP_CHUNK];
 
 //
 // Layout: the header across, the text below it as large as the window
@@ -84,16 +82,6 @@ static void show_rx(void)
 		ui_button_set_led(G.btn_rx[i], G.rx == i);
 }
 
-static void drain(void)
-{
-	struct session *s = link_session();
-
-	if (s == NULL)
-		return;
-	while (session_rx_tap(s, G.rx, G_BUF, C_TAP_CHUNK) == C_TAP_CHUNK)
-		;	/* what came before is not decoded */
-}
-
 static void on_rx(lv_event_t *e)
 {
 	const int rx = (int)(intptr_t)lv_event_get_user_data(e);
@@ -102,7 +90,6 @@ static void on_rx(lv_event_t *e)
 		return;
 	G.rx = rx;
 	show_rx();
-	drain();
 	cw_decode_reset(&G.dec);
 	G.shown = 0;
 	lv_label_set_text(G.text, "");
@@ -198,7 +185,6 @@ bool ui_cwdec_open(void)
 	lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
 	lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 	build(scr);
-	drain();
 	return true;
 }
 
@@ -269,9 +255,8 @@ static bool in_cw(const struct radio_state *st, int rx)
 
 void ui_cwdec_update(const struct link_view *v)
 {
-	struct session *s = link_session();
 	const bool two = v->connected && v->radio.receivers > 1;
-	const uint32_t rate = s != NULL && v->connected ? session_rx_tap_rate(s) : 0;
+	const uint32_t rate = v->connected ? rxtap_rate() : 0;	/* the pass's audio, rxtap.h */
 	const bool active = rate != 0 && in_cw(&v->radio, two ? G.rx : 0);
 	int pitch = 0;
 	char t[48];
@@ -293,7 +278,6 @@ void ui_cwdec_update(const struct link_view *v)
 		G.shown = 0;
 	}
 	if (active && !G.active_was) {
-		drain();
 		cw_decode_reset(&G.dec);	/* from the start: the floor settles again */
 		G.shown = 0;
 	}
@@ -302,10 +286,11 @@ void ui_cwdec_update(const struct link_view *v)
 	if (!ctl_get(&v->radio, CTL_CW_PITCH, 0, &pitch) || pitch < 200 || pitch > 1200)
 		pitch = C_PITCH_DEF;
 	if (active) {
-		while ((n = session_rx_tap(s, G.rx, G_BUF, C_TAP_CHUNK)) > 0)
-			cw_decode_feed(&G.dec, G_BUF, n, pitch);
-	} else if (s != NULL) {
-		drain();
+		const float *pcm;
+
+		n = rxtap_get(G.rx, &pcm);
+		if (n > 0)
+			cw_decode_feed(&G.dec, pcm, n, pitch);
 	}
 
 	// The text when it changed, the speed, the level, why nothing comes

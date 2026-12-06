@@ -26,6 +26,7 @@
 #include "app/scale.h"
 #include "ui/ui_about.h"
 #include "ui/ui_arc.h"
+#include "ui/ui_ascope.h"
 #include "ui/ui_audio.h"
 #include "ui/ui_cwdec.h"
 #include "ui/ui_panels.h"
@@ -105,6 +106,7 @@ struct ui_main {
 	uint32_t remote_confirm;	/* lv tick of the first click to standby, 0 none */
 	bool power_on_sent;		/* switched on from Remote: "switching on" until the rig answers */
 	lv_obj_t *tool_scope_tile[2];
+	lv_obj_t *tool_ascope_tile;	/* Scope(Audio) */
 	bool scope_open[2];		/* the scope windows, for View */
 
 	// Menu bar: the titles, the open menu (-1 none) and the click catcher under it
@@ -119,6 +121,7 @@ struct ui_main {
 	int menu_open;
 	lv_obj_t *tool_connect_text;
 	lv_obj_t *tool_scope_cap[2];	/* "Scope(MAIN)" / "Scope(SUB)"; one "Scope" for one receiver */
+	lv_obj_t *tool_ascope_cap;
 	lv_obj_t *tool_tail[3];		/* Set Mode, Connect Set, Exit: one tile left with one Scope */
 	lv_obj_t *tool_tail_cap[3];
 
@@ -233,6 +236,13 @@ static void on_scope(lv_event_t *e)
 
 	if (G_UI.ev != NULL && G_UI.ev->scope_toggle != NULL)
 		G_UI.ev->scope_toggle(main_sub);
+}
+
+static void on_ascope(lv_event_t *e)
+{
+	(void)e;
+	if (G_UI.ev != NULL && G_UI.ev->ascope_toggle != NULL)
+		G_UI.ev->ascope_toggle();
 }
 
 static void on_voice(lv_event_t *e)
@@ -707,6 +717,7 @@ static void ev_voice(void) { if (G_UI.ev->voice_toggle != NULL) G_UI.ev->voice_t
 static void ev_keyer(void) { if (G_UI.ev->keyer_toggle != NULL) G_UI.ev->keyer_toggle(); }
 static void ev_setmode(void) { if (G_UI.ev->setmode_toggle != NULL) G_UI.ev->setmode_toggle(); }
 static void ev_cwdec(void) { if (G_UI.ev->cwdec_toggle != NULL) G_UI.ev->cwdec_toggle(); }
+static void ev_ascope(void) { if (G_UI.ev->ascope_toggle != NULL) G_UI.ev->ascope_toggle(); }
 static void ev_mic_set(void) { on_mic_set(NULL); }
 static bool is_connected(void) { return G_UI.connected; }
 static bool scope_main_open(void) { return G_UI.scope_open[0]; }
@@ -738,6 +749,7 @@ static const struct menu_item C_MENU_FILE[] = {
 static const struct menu_item C_MENU_VIEW[] = {
 	{ "Spectrum Scope (MAIN)", NULL, NULL, scope_main_open, ev_scope_main },
 	{ "Spectrum Scope (SUB)", NULL, NULL, scope_sub_open, ev_scope_sub },
+	{ "Audio Scope", NULL, NULL, ui_ascope_is_open, ev_ascope },
 	{ "Memory", NULL, NULL, ui_panels_memory_open, ev_memory },
 	{ "Voice", NULL, NULL, ui_panels_voice_open, ev_voice },
 	{ "CW Keyer", NULL, NULL, ui_panels_keyer_open, ev_keyer },
@@ -1022,9 +1034,10 @@ static void build_toolbar(lv_obj_t *scr)
 	lv_obj_add_event_cb(G_UI.tool_scope_tile[0], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)0);
 	G_UI.tool_scope_tile[1] = tool(bar, 478, LV_SYMBOL_IMAGE, "Scope(SUB)", NULL, &G_UI.tool_scope_cap[1]);
 	lv_obj_add_event_cb(G_UI.tool_scope_tile[1], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)1);
-	G_UI.tool_tail[0] = tool(bar, 556, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, &G_UI.tool_tail_cap[0]);
-	G_UI.tool_tail[1] = tool(bar, 634, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, &G_UI.tool_tail_cap[1]);
-	G_UI.tool_tail[2] = tool(bar, 712, LV_SYMBOL_CLOSE, "Exit", on_quit, &G_UI.tool_tail_cap[2]);
+	G_UI.tool_ascope_tile = tool(bar, 556, LV_SYMBOL_VOLUME_MAX, "Scope(Audio)", on_ascope, &G_UI.tool_ascope_cap);
+	G_UI.tool_tail[0] = tool(bar, 634, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, &G_UI.tool_tail_cap[0]);
+	G_UI.tool_tail[1] = tool(bar, 712, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, &G_UI.tool_tail_cap[1]);
+	G_UI.tool_tail[2] = tool(bar, 790, LV_SYMBOL_CLOSE, "Exit", on_quit, &G_UI.tool_tail_cap[2]);
 }
 
 //
@@ -1605,6 +1618,8 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	G_UI.tool_connect_text = keep.tool_connect_text;
 	memcpy(G_UI.tool_scope_tile, keep.tool_scope_tile, sizeof(G_UI.tool_scope_tile));
 	memcpy(G_UI.tool_scope_cap, keep.tool_scope_cap, sizeof(G_UI.tool_scope_cap));
+	G_UI.tool_ascope_tile = keep.tool_ascope_tile;
+	G_UI.tool_ascope_cap = keep.tool_ascope_cap;
 	memcpy(G_UI.tool_tail, keep.tool_tail, sizeof(G_UI.tool_tail));
 	memcpy(G_UI.tool_tail_cap, keep.tool_tail_cap, sizeof(G_UI.tool_tail_cap));
 	memcpy(G_UI.scope_open, keep.scope_open, sizeof(G_UI.scope_open));
@@ -1642,12 +1657,15 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	build_mic_panel(G_UI.body);
 	G_BUILD_DEF = NULL;
 
-	// One receiver: one Scope tile, as RS-BA1
-	lv_label_set_text(G_UI.tool_scope_cap[0], single ? "Scope" : "Scope(MAIN)");
+	// One receiver: no Scope(SUB) tile, the rest moves up. The first stays Scope(MAIN)
+	// (2026-12-06: "Scope" alone read as unclear next to Scope(Audio))
+	lv_label_set_text(G_UI.tool_scope_cap[0], "Scope(MAIN)");
 	lv_obj_update_flag(G_UI.tool_scope_tile[1], LV_OBJ_FLAG_HIDDEN, single);
 	lv_obj_update_flag(G_UI.tool_scope_cap[1], LV_OBJ_FLAG_HIDDEN, single);
+	lv_obj_set_x(G_UI.tool_ascope_tile, 556 - (single ? 78 : 0) + 10);
+	lv_obj_set_x(G_UI.tool_ascope_cap, 556 - (single ? 78 : 0) - 5);
 	for (int i = 0; i < 3; i++) {
-		const int32_t x = 556 + i * 78 - (single ? 78 : 0);
+		const int32_t x = 634 + i * 78 - (single ? 78 : 0);
 
 		lv_obj_set_x(G_UI.tool_tail[i], x + 10);	/* as tool(): the tile 10 in, the caption 5 out */
 		lv_obj_set_x(G_UI.tool_tail_cap[i], x - 5);
@@ -2086,8 +2104,6 @@ void ui_main_update(const struct link_view *v)
 		lv_obj_set_state(G_UI.tool_scope_tile[1], LV_STATE_DISABLED, one);
 		lv_obj_set_style_opa(G_UI.tool_scope_tile[1], one ? LV_OPA_40 : LV_OPA_COVER, 0);
 		lv_obj_set_style_opa(G_UI.tool_scope_cap[1], one ? LV_OPA_40 : LV_OPA_COVER, 0);
-		if (!G_UI.single)
-			set_label(G_UI.tool_scope_cap[0], one ? "Scope" : "Scope(MAIN)");
 	}
 	{
 		const bool tx = connected && st->transmit.valid && st->transmit.value != 0;
@@ -2235,6 +2251,16 @@ void ui_main_set_scope_open(int main_sub, bool open)
 		return;
 	G_UI.scope_open[main_sub] = open;
 	tile = G_UI.tool_scope_tile[main_sub];
+	lv_obj_set_style_bg_color(tile, lv_color_hex(open ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
+	lv_obj_set_style_bg_grad_color(tile, lv_color_hex(open ? 0x0c3a78 : UI_C_TOOL_TILE2), 0);
+}
+
+void ui_main_set_ascope_open(bool open)
+{
+	lv_obj_t *tile = G_UI.tool_ascope_tile;
+
+	if (tile == NULL)
+		return;
 	lv_obj_set_style_bg_color(tile, lv_color_hex(open ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
 	lv_obj_set_style_bg_grad_color(tile, lv_color_hex(open ? 0x0c3a78 : UI_C_TOOL_TILE2), 0);
 }
