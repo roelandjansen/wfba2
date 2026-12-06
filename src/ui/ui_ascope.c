@@ -22,6 +22,7 @@
 #define C_FPS		20		/* spectra a second */
 #define C_PLOT_MAX	2048		/* the widest plot (pixels) */
 #define C_HOLD_10S_MS	10000u
+#define C_PANE_GAP	28		/* between MAIN's and SUB's pane */
 
 // As the RF scope (ui_scope.c): background and grid
 #define C_PX_BG		0xff000000u
@@ -364,7 +365,7 @@ static void layout(void)
 {
 	const int panes = G.dual ? 2 : 1;
 	const int body = (int)G.h - C_HEAD_H - C_AXIS_H - C_PAD;
-	int pw = ((int)G.w - (panes + 1) * C_PAD) / panes;
+	int pw = ((int)G.w - 2 * C_PAD - (panes - 1) * C_PANE_GAP) / panes;
 	int sh = body * 45 / 100;
 	int wh = body - sh;
 	bool resized = false;
@@ -384,7 +385,7 @@ static void layout(void)
 		if (!size_pane(p, pw, sh, wh))
 			return;
 		resized = resized || old_w != pw;
-		p->x0 = C_PAD + n * (pw + C_PAD);
+		p->x0 = C_PAD + n * (pw + C_PANE_GAP);
 	}
 	if (sh != G.spec_h || wh != G.wf_h)
 		resized = true;

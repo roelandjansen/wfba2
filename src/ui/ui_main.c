@@ -122,6 +122,7 @@ struct ui_main {
 	lv_obj_t *tool_connect_text;
 	lv_obj_t *tool_scope_cap[2];	/* "Scope(MAIN)" / "Scope(SUB)"; one "Scope" for one receiver */
 	lv_obj_t *tool_ascope_cap;
+	lv_obj_t *po_lbl[5];		/* the Po scale under S: 0 10 25 50 and the full power */
 	lv_obj_t *tool_tail[3];		/* Set Mode, Connect Set, Exit: one tile left with one Scope */
 	lv_obj_t *tool_tail_cap[3];
 
@@ -1171,7 +1172,8 @@ static void build_meters(lv_obj_t *lcd)
 		static const char *const C_PO[] = { "0", "10", "25", "50", "100%" };
 
 		for (int i = 0; i < 5; i++)
-			ui_text(bars, 48 + i * 60 - (i == 0 ? 0 : (i == 4 ? 6 : 5)), 296, C_PO[i], UI_F_SMALL, UI_C_LCD_SCALE);
+			G_UI.po_lbl[i] = ui_text(bars, 48 + i * 60 - (i == 0 ? 0 : (i == 4 ? 6 : 5)), 296, C_PO[i], UI_F_SMALL,
+				UI_C_LCD_SCALE);
 	}
 	ui_text(bars, 12, 309, "ALC", UI_F_SMALL, UI_C_LCD_SCALE);
 	meter_row(bars, 48, 309, 120, G_UI.tx_ticks[0]);
@@ -1937,6 +1939,26 @@ static void update_s_meters(const struct radio_state *st, bool on, int receivers
 	}
 }
 
+// The end of the Po scale under S: the full power of the band TX is on, in W (200W on
+// the 7760 / 7851, 100W on the 785x; on the IC-9700 per band, 10W on 23 cm), as the
+// app's arc meter and the rig's own; "100%" while not known (2026-12-06). TX is MAIN's
+// band (the IC-9700 transmits on MAIN whichever band is selected)
+static void update_po_full(const struct radio_state *st, bool on)
+{
+	const struct rig_def *def = on && link_session() != NULL ? session_rig_def(link_session()) : NULL;
+	const struct radio_rx *rx = &st->rx[link_rx_index(st, 0)];
+	char t[16];
+
+	if (G_UI.po_lbl[4] == NULL)
+		return;
+	if (def != NULL && rx->freq_valid[0])
+		snprintf(t, sizeof(t), "%.0fW", scale_po_full_w(def, rx->freq_hz[0]));
+	else
+		snprintf(t, sizeof(t), "100%%");
+	if (strcmp(lv_label_get_text(G_UI.po_lbl[4]), t) != 0)
+		lv_label_set_text(G_UI.po_lbl[4], t);
+}
+
 // The arc meters: S per receiver; in TX MAIN's shows Po (in W for the band) and SWR
 static void update_arcs(const struct radio_state *st, bool on, int receivers, bool tx)
 {
@@ -1951,7 +1973,7 @@ static void update_arcs(const struct radio_state *st, bool on, int receivers, bo
 		if (on && tx && ms == 0) {
 			const struct radio_meter_value *po = &st->meter[RADIO_METER_POWER];
 			const struct radio_meter_value *swr = &st->meter[RADIO_METER_SWR];
-			const struct radio_rx *rx = &st->rx[link_rx_index(st, G_UI.active)];
+			const struct radio_rx *rx = &st->rx[link_rx_index(st, 0)];	/* MAIN transmits */
 			const struct rig_def *def = link_session() != NULL ? session_rig_def(link_session()) : NULL;
 			const uint64_t hz = rx->freq_valid[0] ? rx->freq_hz[0] : 0;
 
@@ -2109,6 +2131,7 @@ void ui_main_update(const struct link_view *v)
 		const bool tx = connected && st->transmit.valid && st->transmit.value != 0;
 
 		update_s_meters(st, connected, receivers, tx);
+		update_po_full(st, connected);
 		update_tx_meters(st, tx);
 		update_arcs(st, connected, receivers, tx);
 		update_transmit(connected && v->ptt);
