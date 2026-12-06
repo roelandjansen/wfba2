@@ -1940,7 +1940,7 @@ static void update_s_meters(const struct radio_state *st, bool on, int receivers
 }
 
 // The end of the Po scale under S: the full power of the band TX is on, in W (200W on
-// the 7760 / 7851, 100W on the 785x; on the IC-9700 per band, 10W on 23 cm), as the
+// the 7760 / 785x, 100W on the 7610 and 2 m; on the IC-9700 per band, 10W on 23 cm), as the
 // app's arc meter and the rig's own; "100%" while not known (2026-12-06). TX is MAIN's
 // band (the IC-9700 transmits on MAIN whichever band is selected)
 static void update_po_full(const struct radio_state *st, bool on)
