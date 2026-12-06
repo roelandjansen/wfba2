@@ -740,7 +740,7 @@ int main(int argc, char *argv[])
 	link_set_audio_devices(G.prefs.audio_out, G.prefs.audio_in);
 	ui_scope_settings(&G.prefs.scope, ui_scope_set_toggle, prefs_store);
 	ui_scope_set_init(&G.prefs.scope, prefs_store);
-	ui_ascope_settings(&G.prefs.ascope, prefs_store);
+	ui_ascope_settings(&G.prefs.ascope, &G.prefs.scope, prefs_store);
 	if (G.prefs.win[PREFS_WIN_MAIN].valid && main_window() != NULL) {
 		SDL_SetWindowPosition(main_window(), G.prefs.win[PREFS_WIN_MAIN].x, G.prefs.win[PREFS_WIN_MAIN].y);
 		ui_sdl_set_size(G.display, G.prefs.win[PREFS_WIN_MAIN].w, G.prefs.win[PREFS_WIN_MAIN].h);

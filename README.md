@@ -228,6 +228,9 @@ to see what a rig answers.
   (1k-12k, at most half the sample rate), **AVG** (OFF / 2 / 4 / 8), **REF** (the top,
   0 to -60 dBFS) and **RANGE** (60-120 dB), a click steps each round; kept between runs.
   The strongest tone in the span shows top right (PEAK, Hz and dB): a CW signal's pitch.
+  On a two-receiver rig with Dual Watch on, MAIN and SUB show side by side, each with its
+  own spectrum, waterfall and peak. The look is the RF scope windows' SET: waveform type,
+  fill, line and max hold colours, max hold (OFF / 10 s / ON) and the waterfall's peak.
 - **Set Mode** (toolbar): the rig's level settings, NR, NB and APF level, DIGI-SEL
   shift and filter shape for the selected receiver, COMP level, MONI gain, VOX and
   anti-VOX gain for the rig, and the tone and TSQL frequencies (the CTCSS tones).
