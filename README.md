@@ -187,7 +187,8 @@ to see what a rig answers.
   rig's mic gain, the LAN TX level (100-400 %, as in Connect Set) and a 1 kHz **TEST
   TONE** in place of the microphone. In TX the S/Po row shows Po, and ALC, COMP and
   SWR light up. The end of the Po scale shows the band's full power (200W, 100W, on the
-  IC-9700 10W on 23 cm), and beside **RF POWER** its setting in % and the watts that
+  IC-9700 10W on 23 cm; a 10 W portable such as the IC-705 5W on its battery or charger,
+  Vd under 10 V), and beside **RF POWER** its setting in % and the watts that
   gives on MAIN's band (a quarter in AM). Safeguards from libx6100_app: no PTT without
   a microphone or while another client holds TX, the PTT time-out from Connect Set (the
   status bar counts down), PTT drops within a second if wfba2 stops (heartbeat), and

@@ -269,6 +269,15 @@ bool scale_parse_mhz(const char *text, uint64_t *hz)
 // Po for the arc meter
 //
 
+// A 10 W portable (IC-705, X6100) on its battery or charger gives 5 W, 10 W on external
+// power (2026-12-06): Vd (the supply) under 10 V, as the app's band_powers
+static bool G_BATTERY;
+
+void scale_set_supply(bool valid, double vd)
+{
+	G_BATTERY = valid && vd > 1.0 && vd < 10.0;
+}
+
 static void band_powers(const struct rig_def *def, uint64_t hz, double *here, double *top)
 {
 	*here = 0.0;
@@ -280,6 +289,10 @@ static void band_powers(const struct rig_def *def, uint64_t hz, double *here, do
 			*top = def->bands[i].power;
 		if (*here == 0.0 && hz >= def->bands[i].start && hz <= def->bands[i].end && def->bands[i].power > 0.0)
 			*here = def->bands[i].power;
+	}
+	if (G_BATTERY && *top > 0.0 && *top <= 10.0) {
+		*here = *here > 5.0 ? 5.0 : *here;
+		*top = *top > 5.0 ? 5.0 : *top;
 	}
 }
 
@@ -298,6 +311,8 @@ double scale_po_full_w(const struct rig_def *def, uint64_t hz)
 				top = def->meters[i].actual;
 		}
 	}
+	if (top > 0.0 && top <= 6.0)
+		return 5.0;	/* a portable on its battery */
 	if (top <= 15.0)
 		return 10.0;
 	if (top <= 150.0)

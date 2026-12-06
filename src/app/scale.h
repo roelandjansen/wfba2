@@ -107,6 +107,9 @@ double scale_po_watts(const struct rig_def *def, uint64_t hz, double table_w);
 // the rig file times the setting, a quarter in AM (Icom's AM carrier); 0 not known
 double scale_rf_power_w(const struct rig_def *def, uint64_t hz, int level, bool am);
 
+// The supply voltage (Vd): a 10 W portable under 10 V (battery, charger) counts as 5 W
+void scale_set_supply(bool valid, double vd);
+
 //
 // A scope row that ends in a run of zero bins (the X6100 at its widest span sends no
 // data for the top of it): the bins with data, else len. A run shorter than 2 % of the

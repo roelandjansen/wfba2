@@ -226,6 +226,16 @@ static void test_po_arc(void)
 	CHECK(fabs(scale_rf_power_w(&d, 145000000, 255, false) - 100.0) < 0.1);
 	CHECK(fabs(scale_rf_power_w(&d, 1296000000, 255, false) - 10.0) < 0.1);
 	CHECK(scale_rf_power_w(NULL, 14074000, 255, false) == 0.0);
+
+	// IC-705: 10 W on external power, 5 W on its battery or charger (Vd under 10 V)
+	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-705.rig", err, sizeof(err)) == 0);
+	scale_set_supply(true, 13.8);
+	CHECK(scale_po_full_w(&d, 14074000) == 10.0);
+	CHECK(fabs(scale_rf_power_w(&d, 14074000, 255, false) - 10.0) < 0.1);
+	scale_set_supply(true, 8.2);
+	CHECK(scale_po_full_w(&d, 14074000) == 5.0);
+	CHECK(fabs(scale_rf_power_w(&d, 14074000, 255, false) - 5.0) < 0.1);
+	scale_set_supply(false, 0.0);
 }
 
 //

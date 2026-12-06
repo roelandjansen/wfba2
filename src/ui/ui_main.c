@@ -2277,6 +2277,7 @@ void ui_main_update(const struct link_view *v)
 		const bool tx = connected && st->transmit.valid && st->transmit.value != 0;
 
 		update_s_meters(st, connected, receivers, tx);
+		scale_set_supply(connected && st->meter[RADIO_METER_VD].valid, st->meter[RADIO_METER_VD].cal);	/* 705 on battery: 5 W */
 		update_po_full(st, connected);
 		update_pwr_val(st, connected);
 		update_tx_meters(st, tx);
