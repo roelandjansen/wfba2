@@ -423,7 +423,7 @@ void ui_connect_open(lv_obj_t *scr, struct conn_store *st, const char *path, con
 	G_DLG.tx_rate = choice(dlg, 528, 142, 150, "TX sample rate", C_RATE_NAMES);
 	G_DLG.ptt_timeout = field(dlg, 364, 194, 314, "PTT timeout (s, 0 = off, 30-999)", true, 3);
 	G_DLG.mic_gain = field(dlg, 364, 246, 314, "Mic gain (%, 100-400)", true, 3);
-	G_DLG.lan_mod = choice(dlg, 364, 298, 314, "Rig mic input (DATA OFF MOD)", C_LANMOD_NAMES);
+	G_DLG.lan_mod = choice(dlg, 364, 298, 314, "Rig mic input (DATA OFF / DATA1 MOD)", C_LANMOD_NAMES);
 
 	G_DLG.message = ui_text(dlg, 364, 360, "", UI_F_BUTTON, 0xffd060);
 	lv_obj_set_width(G_DLG.message, 314);

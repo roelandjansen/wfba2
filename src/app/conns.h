@@ -53,7 +53,7 @@ struct conn {
 	//
 	int ptt_timeout;	/* s, 0 = off, else 30-999 */
 	unsigned int mic_gain;	/* %, 100-400 */
-	bool lan_mod;		/* the rig's DATA OFF MOD to LAN while connected */
+	bool lan_mod;		/* the rig's DATA OFF and DATA1 MOD to LAN while connected */
 };
 
 struct conn_store {
