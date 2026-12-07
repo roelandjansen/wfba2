@@ -6,11 +6,16 @@
 #include "app/paths.h"
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 //
 // mkdir -p for one directory and its parents, mode 0700
@@ -68,7 +73,25 @@ int paths_connections_file(char *out, size_t size)
 }
 
 //
-// The directory of the running program (from /proc/self/exe)
+// The path of the running program (/proc/self/exe on Linux, _NSGetExecutablePath
+// on macOS, which has no /proc)
+//
+
+static ssize_t exe_path(char *out, size_t size)
+{
+#ifdef __APPLE__
+	uint32_t len = (uint32_t)size;
+
+	if (_NSGetExecutablePath(out, &len) != 0)
+		return -1;	/* buffer too small */
+	return (ssize_t)strlen(out);
+#else
+	return readlink("/proc/self/exe", out, size - 1);
+#endif
+}
+
+//
+// The directory of the running program
 //
 
 static int exe_dir(char *out, size_t size)
@@ -78,7 +101,7 @@ static int exe_dir(char *out, size_t size)
 
 	if (size < 2)
 		return -1;
-	n = readlink("/proc/self/exe", out, size - 1);
+	n = exe_path(out, size - 1);
 	if (n <= 0)
 		return -1;
 	out[n] = '\0';

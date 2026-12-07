@@ -16,10 +16,15 @@
 #include <errno.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 #include "fakerig.h"
 
@@ -44,7 +49,9 @@ static int rig_path(const char *arg, char *out, size_t size)
 	const char *env = getenv("WFBA2_RIG_DIR");
 	char exe[512];
 	char *slash;
+#ifndef __APPLE__
 	ssize_t n;
+#endif
 
 	if (strchr(arg, '/') != NULL || strstr(arg, ".rig") != NULL)
 		return snprintf(out, size, "%s", arg) < (int)size ? 0 : -1;
@@ -53,10 +60,20 @@ static int rig_path(const char *arg, char *out, size_t size)
 		snprintf(out, size, "%s/%s.rig", env, arg);
 		return access(out, R_OK) == 0 ? 0 : -1;
 	}
+#ifdef __APPLE__
+	/* macOS has no /proc; _NSGetExecutablePath gives the same path */
+	{
+		uint32_t len = (uint32_t)sizeof(exe);
+
+		if (_NSGetExecutablePath(exe, &len) != 0)
+			return -1;
+	}
+#else
 	n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
 	if (n <= 0)
 		return -1;
 	exe[n] = '\0';
+#endif
 	slash = strrchr(exe, '/');
 	if (slash == NULL)
 		return -1;

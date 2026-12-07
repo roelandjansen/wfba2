@@ -6,6 +6,12 @@
 CC ?= cc
 
 C_STD_FLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L
+
+# macOS hides mkdtemp() and friends behind _DARWIN_C_SOURCE when a strict
+# POSIX level is requested; Linux/glibc exposes them already.
+ifeq ($(shell uname -s),Darwin)
+C_STD_FLAGS  += -D_DARWIN_C_SOURCE
+endif
 C_WARN_FLAGS := -Wall -Wextra -Werror -Wshadow -Wconversion
 
 ifeq ($(DEBUG),1)

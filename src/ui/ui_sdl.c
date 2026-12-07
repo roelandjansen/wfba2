@@ -364,6 +364,15 @@ static void choose_video_driver(void)
 
 	if (set == NULL || set[0] == '\0')
 		set = set3;
+#ifdef __APPLE__
+	/* macOS windows are native (cocoa): an XQuartz DISPLAY must not force x11 */
+	if (set != NULL && set[0] != '\0') {
+		log_msg("video driver %s as set (SDL_VIDEODRIVER)", set);
+		return;
+	}
+	log_msg("macOS: the video driver is left to SDL (cocoa)");
+	return;
+#endif
 	if (set != NULL && set[0] != '\0' && strcasecmp(set, "wayland") != 0) {
 		log_msg("video driver %s as set (SDL_VIDEODRIVER)", set);
 		return;
