@@ -253,15 +253,16 @@ static void test_band_keys(void)
 	size_t n;
 
 	n = ctl_band_keys(NULL, k, 20);
-	CHECK(n == 10 && strcmp(k[0], "1.8") == 0 && strcmp(k[9], "50") == 0);
+	CHECK(n == 11 && strcmp(k[0], "1.8") == 0 && strcmp(k[2], "5") == 0 && strcmp(k[10], "50") == 0);
 	n = ctl_band_keys(&G_DEF, k, 20);
-	CHECK(n == 10 && strcmp(k[9], "50") == 0);
+	CHECK(n == 11 && strcmp(k[2], "5") == 0 && strcmp(k[10], "50") == 0);	/* 60 m (2026-12-08) */
 	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-9700.rig", err, sizeof(err)) == 0);
 	n = ctl_band_keys(&d, k, 20);
 	CHECK(n == 3 && strcmp(k[0], "144") == 0 && strcmp(k[2], "1200") == 0);
 	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-705.rig", err, sizeof(err)) == 0);
 	n = ctl_band_keys(&d, k, 20);
-	CHECK(n == 12 && strcmp(k[10], "144") == 0 && strcmp(k[11], "430") == 0);
+	CHECK(n == 14 && strcmp(k[2], "5") == 0 && strcmp(k[11], "70") == 0 &&	/* 60 m, 4 m */
+		strcmp(k[12], "144") == 0 && strcmp(k[13], "430") == 0);
 	CHECK(ctl_band_keys(&d, k, 4) == 4);
 }
 

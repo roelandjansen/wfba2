@@ -272,7 +272,7 @@ to see what a rig answers.
   when such a rig connects: one LCD with DUP and SPLIT, one FILTER column, SPLIT / DUP /
   A/B / A=B in the VFO panel, a SIGNALING panel (TONE), one gain panel, one dial and a
   single Scope(MAIN) next to Scope(Audio). The BAND keys follow the rig file for every
-  rig (2 m, 70 cm, 23 cm, 4 m where the rig has them), and a DV key appears for rigs with
+  rig (60 m on every HF rig, 2 m, 70 cm, 23 cm, 4 m where the rig has them), and a DV key appears for rigs with
   DV.
 - **Clock** (status bar, right): the computer's time in ISO 8601, UTC and local time with
   its offset: `UTC 2026-11-29T15:11:45Z LT 2026-11-29T16:11:45+01:00`.
