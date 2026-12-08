@@ -182,6 +182,22 @@ static void test_scope_labels(void)
 	CHECK(scale_filter_centre("LSB", 2400) == -1300);
 	CHECK(scale_filter_centre("CW", 500) == 0);
 	CHECK(scale_filter_centre("USB", 0) == 0);
+
+	{
+		int lo = 0;
+		int hi = 0;
+
+		scale_passband("USB", 2400, &lo, &hi);
+		CHECK(lo == 100 && hi == 2500);
+		scale_passband("LSB", 2400, &lo, &hi);
+		CHECK(lo == -2500 && hi == -100);
+		scale_passband("AM", 0, &lo, &hi);
+		CHECK(lo == -3000 && hi == 3000);
+		scale_passband("WFM", 15000, &lo, &hi);
+		CHECK(lo == -100000 && hi == 100000);
+		scale_passband("CW", 250, &lo, &hi);
+		CHECK(lo == -125 && hi == 125);
+	}
 }
 
 static void test_parse_mhz(void)

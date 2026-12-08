@@ -89,7 +89,7 @@ struct prefs_scope {
 
 struct prefs_ascope {
 	int rx;			/* 0 MAIN, 1 SUB */
-	int span_hz;		/* 1000-12000 */
+	int span_hz;		/* 1000-24000, half the sample rate at most */
 	int avg;		/* 1 off, 2-8 */
 	int ref_db;		/* -60-0 */
 	int range_db;		/* 40-120 */

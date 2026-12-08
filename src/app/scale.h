@@ -91,6 +91,11 @@ void scale_ref_text(int tenths, char *out, size_t size);
 int scale_wf_level(int v, int amp_max, int peak_grid);
 int scale_filter_centre(const char *mode, int width_hz);
 
+// The passband as offsets from the carrier (lo < hi), as libx6100_app's scope overlay: the
+// filter width around the filter centre; a width not known yet the mode's usual one
+// (CW 500, AM 6000, FM 12000, else 2400); WFM a broadcast channel, 200 kHz
+void scale_passband(const char *mode, int width_hz, int *lo_hz, int *hi_hz);
+
 // A frequency typed in MHz ("14.350", "7", " 0.475 "), to 1 Hz: false if it is none
 bool scale_parse_mhz(const char *text, uint64_t *hz);
 

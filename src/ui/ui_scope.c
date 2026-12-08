@@ -63,6 +63,7 @@
 #define C_PX_GRID_MID	0xff5a5a5au
 #define C_PX_MARKER	0xfff0f0f0u
 #define C_PX_WF_MARKER	0xff806060u
+#define C_PX_PB		0xff2e7d32u	/* the passband behind the waveform (libx6100_app's colour) */
 
 #define C_HEAD_BG	0x101010
 #define C_TAG_DIM	0x606060
@@ -105,6 +106,8 @@ struct scope_win {
 	uint64_t high_hz;
 	uint64_t vfo_hz;
 	int marker_off_hz;			/* the marker's offset from the carrier */
+	int pb_lo_hz;				/* the passband, offsets from the carrier (0 / 0: none) */
+	int pb_hi_hz;
 	bool centre_mode;			/* CENTER (or unknown): edges as offsets */
 	bool out_of_range;			/* the last row: the edges are outside the band */
 	int amp_max;
@@ -286,6 +289,19 @@ static int marker_x(const struct scope_win *w)
 	return scale_scope_x(w->low_hz, w->high_hz, w->plot_w, (uint64_t)((int64_t)w->vfo_hz + w->marker_off_hz));
 }
 
+
+// A column for an offset from the carrier, held to -1 .. W (the passband may run past an edge)
+static int pb_x(const struct scope_win *w, int off_hz)
+{
+	const int64_t hz = (int64_t)w->vfo_hz + off_hz;
+	const int64_t span = (int64_t)(w->high_hz - w->low_hz);
+	int64_t x;
+
+	if (!w->have_row || span <= 0 || w->plot_w <= 0)
+		return -1;
+	x = (hz - (int64_t)w->low_hz) * w->plot_w / span;
+	return x < -1 ? -1 : (x > w->plot_w ? w->plot_w : (int)x);
+}
 static void draw_spectrum(struct scope_win *w)
 {
 	const struct prefs_scope *s = settings();
@@ -299,6 +315,9 @@ static void draw_spectrum(struct scope_win *w)
 	const uint32_t c_line = px(s->color_line);
 	const uint32_t c_peak = px(s->color_peak);
 	const int data_w = w->data_w > 0 && w->data_w < W ? w->data_w : W;
+	const bool pb = w->pb_hi_hz > w->pb_lo_hz;
+	const int pb_x0 = pb ? pb_x(w, w->pb_lo_hz) : -1;
+	const int pb_x1 = pb ? pb_x(w, w->pb_hi_hz) : -2;
 	int prev = -1;
 
 	for (int y = 0; y < H; y++) {
@@ -306,7 +325,7 @@ static void draw_spectrum(struct scope_win *w)
 		const bool hline = y % (H / C_GRID_Y) == 0;
 
 		for (int x = 0; x < W; x++)
-			row[x] = hline ? C_PX_GRID : C_PX_BG;
+			row[x] = hline ? C_PX_GRID : (x >= pb_x0 && x <= pb_x1 ? C_PX_PB : C_PX_BG);	/* the passband behind */
 		for (int g = 1; g < C_GRID_X; g++)
 			row[g * W / C_GRID_X] = g == C_GRID_X / 2 ? C_PX_GRID_MID : C_PX_GRID;
 	}
@@ -1102,10 +1121,20 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 	if (st->receivers >= 2 || w->ms == 0) {
 		const struct radio_rx *rx = &st->rx[link_rx_index(st, wrx(w))];
 		const int off = marker_offset(w, st, rx);
+		const int fw = st->rx[wrx(w)].filter_width.valid ? st->rx[wrx(w)].filter_width.value :
+			(st->receivers < 2 && st->filter_width.valid ? st->filter_width.value : 0);
+		int pb_lo = 0;
+		int pb_hi = 0;
 
-		if (rx->freq_valid[0] && (rx->freq_hz[0] != w->vfo_hz || off != w->marker_off_hz)) {
+		// The passband (as libx6100_app's overlay, 2026-12-08): every mode, its filter width
+		if (rx->mode[0].valid)
+			scale_passband(rx->mode[0].name, fw, &pb_lo, &pb_hi);
+		if (rx->freq_valid[0] && (rx->freq_hz[0] != w->vfo_hz || off != w->marker_off_hz ||
+				pb_lo != w->pb_lo_hz || pb_hi != w->pb_hi_hz)) {
 			w->vfo_hz = rx->freq_hz[0];
 			w->marker_off_hz = off;
+			w->pb_lo_hz = pb_lo;
+			w->pb_hi_hz = pb_hi;
 			drawn = true;
 		}
 	}

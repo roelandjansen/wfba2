@@ -28,7 +28,7 @@
 #define C_PX_BG		0xff000000u
 #define C_PX_GRID	0xff3a3a3au
 
-static const int C_SPANS[] = { 1000, 2000, 3000, 4000, 6000, 12000 };
+static const int C_SPANS[] = { 1000, 2000, 3000, 4000, 6000, 12000, 18000, 24000 };	/* 18k / 24k: WFM at 48 kHz */
 static const int C_AVGS[] = { 1, 2, 4, 8 };
 static const int C_RANGES[] = { 60, 80, 100, 120 };
 
@@ -451,8 +451,9 @@ static void on_span(lv_event_t *e)
 
 	(void)e;
 	s->span_hz = next_in(C_SPANS, sizeof(C_SPANS) / sizeof(C_SPANS[0]), span_hz(&G.pane[0]));
+	// Past the rate's limit: the whole of it once (8 kHz at 16 kHz), then round again
 	if (nyq > 0 && s->span_hz > nyq)
-		s->span_hz = C_SPANS[0];	/* round again below the rate's limit */
+		s->span_hz = span_hz(&G.pane[0]) < nyq ? nyq : C_SPANS[0];
 	for (int n = 0; n < 2; n++)
 		clear_pane(&G.pane[n]);
 	show_settings();

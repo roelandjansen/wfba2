@@ -394,3 +394,25 @@ double scale_rf_power_w(const struct rig_def *def, uint64_t hz, int level, bool 
 		return 0.0;
 	return here * (am ? 0.25 : 1.0) * (double)(level > 255 ? 255 : level) / 255.0;
 }
+
+void scale_passband(const char *mode, int width_hz, int *lo_hz, int *hi_hz)
+{
+	int w = width_hz;
+	int c;
+
+	if (mode == NULL)
+		mode = "";
+	if (strcmp(mode, "WFM") == 0)
+		w = 200000;	/* the rig answers its FM filter's width there */
+	else if (w <= 0 && strstr(mode, "CW") != NULL)
+		w = 500;
+	else if (w <= 0 && strstr(mode, "AM") != NULL)
+		w = 6000;
+	else if (w <= 0 && strstr(mode, "FM") != NULL)
+		w = 12000;
+	else if (w <= 0)
+		w = 2400;
+	c = scale_filter_centre(mode, w);
+	*lo_hz = c - w / 2;
+	*hi_hz = c + w / 2;
+}
