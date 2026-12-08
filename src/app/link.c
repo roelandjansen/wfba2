@@ -915,6 +915,52 @@ int link_band_key(int main_sub, const char *key)
 	return band_go_kept(main_sub, to, start);
 }
 
+//
+// A band's three stacking registers (2026-12-08, core addition 57): read for a BAND key,
+// shown as the rig's BAND STACKING REGISTER screen, one picked goes there
+//
+
+int link_band_regs_read(const char *key)
+{
+	const struct rig_def *def = rig_def_now();
+	const int b = band_of(def, ctl_band_default(key));
+	int bsr;
+
+	if (G_LINK.s == NULL || b < 0 || def->bands[b].bsr <= 0)
+		return -1;
+	bsr = def->bands[b].bsr;
+	for (int reg = 1; reg <= 3; reg++)
+		session_read_band_stack_reg(G_LINK.s, bsr, reg);
+	return bsr;
+}
+
+int link_band_regs(int bsr, struct radio_band_stack out[3])
+{
+	int n = 0;
+
+	if (G_LINK.s == NULL) {
+		memset(out, 0, 3 * sizeof(out[0]));
+		return 0;
+	}
+	(void)session_get_band_stack_regs(G_LINK.s, out);
+	for (int i = 0; i < 3; i++) {
+		if (out[i].bsr != bsr || out[i].reg != i + 1)
+			out[i].valid = false;
+		if (out[i].valid)
+			n++;
+	}
+	return n;
+}
+
+int link_band_reg_go(int main_sub, const struct radio_band_stack *b)
+{
+	const struct band_mode m = { b->mode_num >= 0, b->mode_num, b->data, b->filter };
+
+	if (G_LINK.s == NULL || !b->valid || main_sub < 0 || main_sub > 1)
+		return -1;
+	return band_go(main_sub, b->freq_hz, &m);
+}
+
 // Addition 39: the band stacking register answer for the BAND key waiting, or after
 // C_BAND_WAIT_MS without one, what wfba2 kept
 static void band_wait_check(void)

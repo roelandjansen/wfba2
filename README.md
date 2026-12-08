@@ -200,6 +200,11 @@ to see what a rig answers.
   selected, or VFO B; split is switched on with it), or the duplex offset while DUP- /
   DUP+ is on; a long press on DUP types the offset (0.6, 1.6, 7.6, ...). Tone: **TONE**
   steps OFF / TONE / TSQL, the tones themselves are in **Set Mode**.
+- **BAND keys**: a click goes to the band, where this receiver was on it in this session
+  (else the rig's latest band stacking register, else the band's default). A long press
+  lists the band's three stacking registers as the rig's BAND STACKING REGISTER screen
+  (`1  144.300.000  USB`); a click on one goes there (frequency and mode; the rig keeps
+  duplex and tone per band). The rig's registers are read, not written.
 - **Scope(MAIN)** / **Scope(SUB)** (toolbar, or `--scope main|sub|both`): the spectrum
   scope of that receiver in a window of its own, as RS-BA1's: spectrum above,
   waterfall below. With one window open the radio shows that receiver's scope, with

@@ -154,6 +154,9 @@ int link_mode_key(int main_sub, const char *key);		/* "SSB", "CW", ... */
 int link_set_mode_name(int main_sub, const char *name, int data, int filter);
 int link_filter_next(int main_sub);				/* FIL1 -> FIL2 -> FIL3 */
 int link_band_key(int main_sub, const char *key);		/* "7": last frequency there, else FT8 */
+int link_band_regs_read(const char *key);	/* the band's registers 1-3 asked; its BSR code, -1 none */
+int link_band_regs(int bsr, struct radio_band_stack out[3]);	/* as answered (valid ones), how many */
+int link_band_reg_go(int main_sub, const struct radio_band_stack *b);	/* to its frequency and mode */
 int link_rit_tune(int steps);					/* 10 Hz a step; -1 with RIT and dTX off */
 int link_tone_press(int main_sub);				/* TONE: OFF -> TONE -> TSQL -> OFF */
 int link_tone_step(enum ctl_id id, int main_sub, int steps);	/* CTL_TONE_FREQ / CTL_TSQL_FREQ: the next CTCSS tone */

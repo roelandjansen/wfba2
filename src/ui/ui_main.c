@@ -180,6 +180,12 @@ struct ui_main {
 	lv_obj_t *entry_text;
 	bool entry_offset;		/* the offset, else the split TX frequency */
 	bool long_pressed;		/* a long press on SPLIT / DUP: no click after it */
+	lv_obj_t *reg_panel;		/* a band's three stacking registers (2026-12-08) */
+	lv_obj_t *reg_title;
+	lv_obj_t *reg_btn[3];
+	int reg_bsr;
+	struct radio_band_stack reg[3];
+	bool band_long;			/* a long press on a BAND key: no band change after it */
 	lv_obj_t *mic_level;
 	lv_obj_t *mic_level_text;
 	lv_obj_t *mic_tone;
@@ -478,6 +484,10 @@ static void on_mode(lv_event_t *e)
 
 static void on_band(lv_event_t *e)
 {
+	if (G_UI.band_long) {	/* the long press opened the register list */
+		G_UI.band_long = false;
+		return;
+	}
 	link_band_key(G_UI.active, lv_event_get_user_data(e));
 }
 
@@ -1164,6 +1174,86 @@ static void build_entry_panel(lv_obj_t *body)
 }
 
 //
+// A band's three stacking registers (2026-12-08, core addition 57): a long press on a
+// BAND key reads them and lists them as the rig's BAND STACKING REGISTER screen; a click
+// on one goes there (frequency and mode; the rig keeps duplex and tone per band)
+//
+
+static void on_reg_pick(lv_event_t *e)
+{
+	const int i = (int)(intptr_t)lv_event_get_user_data(e);
+
+	if (i >= 0 && i < 3 && G_UI.reg[i].valid)
+		link_band_reg_go(G_UI.active, &G_UI.reg[i]);
+	lv_obj_add_flag(G_UI.reg_panel, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void on_reg_close(lv_event_t *e)
+{
+	(void)e;
+	lv_obj_add_flag(G_UI.reg_panel, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void build_reg_panel(lv_obj_t *body)
+{
+	lv_obj_t *p = ui_panel(body, 520, 40, 250, 170, NULL);
+
+	G_UI.reg_panel = p;
+	G_UI.reg_title = ui_text(p, 12, 8, "", UI_F_SMALL, UI_C_PANEL_TITLE);
+	for (int i = 0; i < 3; i++) {
+		G_UI.reg_btn[i] = ui_button(p, 12, 30 + i * 32, 226, 26, "", false);
+		ui_button_on_click(G_UI.reg_btn[i], on_reg_pick, (void *)(intptr_t)i);
+	}
+	ui_button_on_click(ui_button(p, 154, 132, 84, 24, "CLOSE", false), on_reg_close, NULL);
+	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void on_band_long(lv_event_t *e)
+{
+	const char *k = lv_event_get_user_data(e);
+	const int bsr = link_band_regs_read(k);
+	char t[48];
+
+	G_UI.band_long = true;
+	if (bsr <= 0)
+		return;
+	G_UI.reg_bsr = bsr;
+	memset(G_UI.reg, 0, sizeof(G_UI.reg));
+	snprintf(t, sizeof(t), "BAND STACKING REGISTER  %s", k);
+	lv_label_set_text(G_UI.reg_title, t);
+	lv_obj_remove_flag(G_UI.reg_panel, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_move_foreground(G_UI.reg_panel);
+}
+
+// While the list shows: the answers as they come in
+static void update_reg_panel(void)
+{
+	const struct rig_def *def = link_session() != NULL ? session_rig_def(link_session()) : NULL;
+
+	if (G_UI.reg_panel == NULL || lv_obj_has_flag(G_UI.reg_panel, LV_OBJ_FLAG_HIDDEN))
+		return;
+	(void)link_band_regs(G_UI.reg_bsr, G_UI.reg);
+	for (int i = 0; i < 3; i++) {
+		const struct radio_band_stack *b = &G_UI.reg[i];
+		const char *mode = "";
+		char f[32];
+		char t[64];
+
+		if (!b->valid) {
+			snprintf(t, sizeof(t), "%d  ...", i + 1);
+		} else {
+			for (size_t m = 0; def != NULL && m < def->n_modes; m++)
+				if (def->modes[m].num == b->mode_num)
+					mode = def->modes[m].name;
+			scale_freq_text(b->freq_hz, true, f, sizeof(f));
+			snprintf(t, sizeof(t), "%d  %s  %s%s", i + 1, f, mode, b->data != 0 ? "-D" : "");
+		}
+		if (strcmp(lv_label_get_text(lv_obj_get_child(G_UI.reg_btn[i], 0)), t) != 0)
+			lv_label_set_text(lv_obj_get_child(G_UI.reg_btn[i], 0), t);
+	}
+}
+
+//
 // The rig the body is being built for (rebuild_body) and the parent of a SUB part: the
 // hidden sink in the one-receiver layout
 //
@@ -1398,9 +1488,12 @@ static void build_band(lv_obj_t *body)
 	lv_obj_t *p = ui_panel(body, 774, 10, 70, 410, "BAND");
 
 	// The rig file's bands (HF, 4 m, 2 m, 70 cm, 23 cm as the rig has them), GENE at the foot
-	for (size_t i = 0; i < n; i++)
-		ui_button_on_click(ui_button(p, 9, 30 + (int32_t)i * step, 52, 20, keys[i], false), on_band,
-			key(keys[i]));
+	for (size_t i = 0; i < n; i++) {
+		lv_obj_t *b = ui_button(p, 9, 30 + (int32_t)i * step, 52, 20, keys[i], false);
+
+		ui_button_on_click(b, on_band, key(keys[i]));
+		lv_obj_add_event_cb(b, on_band_long, LV_EVENT_LONG_PRESSED, key(keys[i]));	/* the registers */
+	}
 	ui_button_on_click(ui_button(p, 9, 383, 52, 20, "GENE", false), on_band, key("GENE"));
 }
 
@@ -1772,6 +1865,7 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	build_lower(G_UI.body);
 	build_mic_panel(G_UI.body);
 	build_entry_panel(G_UI.body);
+	build_reg_panel(G_UI.body);
 	G_BUILD_DEF = NULL;
 
 	// One receiver: no Scope(SUB) tile, the rest moves up. The first stays Scope(MAIN)
@@ -2280,6 +2374,7 @@ void ui_main_update(const struct link_view *v)
 		scale_set_supply(connected && st->meter[RADIO_METER_VD].valid, st->meter[RADIO_METER_VD].cal);	/* 705 on battery: 5 W */
 		update_po_full(st, connected);
 		update_pwr_val(st, connected);
+		update_reg_panel();
 		update_tx_meters(st, tx);
 		update_arcs(st, connected, receivers, tx);
 		update_transmit(connected && v->ptt);
