@@ -1037,6 +1037,40 @@ static void test_9700(void)
 	rig_stop(&r);
 }
 
+//
+// DUAL-W across a reconnect (2026-12-08): the rig's dual watch read again and the key
+// usable on the second connection as on the first
+//
+
+static bool p_dw_on(const struct link_view *v, const void *arg)
+{
+	(void)arg;
+	return v->connected && v->radio.dual_watch.valid;
+}
+
+static void test_dw_reconnect(void)
+{
+	struct rig_thread r;
+	struct conn c;
+	struct link_view v;
+
+	if (rig_start_file(&r, "user", "pass", C_RIG_DIR "/IC-785x.rig") != 0) {
+		G_FAILS++;
+		return;
+	}
+	G_RIG_FOR_VALUES = &r;
+	c = rig_conn(&r, "user", "pass");
+	for (int pass = 0; pass < 2; pass++) {
+		CHECK(link_open(&c, C_RIG_DIR, false) == 0);
+		CHECK(wait_view(p_ready, NULL, 10.0, &v));
+		CHECK(link_has(CTL_DUAL_W));
+		CHECK(wait_view(p_dw_on, NULL, 10.0, &v));
+		link_close();
+		link_wait();
+	}
+	rig_stop(&r);
+}
+
 int main(void)
 {
 	// RX audio through SDL without a sound card
@@ -1044,6 +1078,7 @@ int main(void)
 	test_session();
 	test_refused();
 	test_9700();
+	test_dw_reconnect();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_fakerig: %d failed\n", G_FAILS);
