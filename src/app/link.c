@@ -891,6 +891,14 @@ int link_band_key(int main_sub, const char *key)
 	if (to < 0 || to == from)
 		return band_go(main_sub, start, NULL);
 
+	// Where this receiver was on the band in this session: back there in that mode
+	// (2026-12-08). The rig's band stacking register only for a band not visited yet: the
+	// IC-9700 / IC-7851 store a band in it only on their own band keys, not when a client
+	// sets a frequency on another band, so 2 m came back as an old 145.575 USB in place of
+	// the 144.300 USB it was left on
+	if (G_LINK.band_hz[main_sub][to] != 0)
+		return band_go_kept(main_sub, to, start);
+
 	// The rig's band stacking register of the band: frequency and mode as the rig's own
 	// band key recalls them (link_poll applies the answer)
 	bsr = def->bands[to].bsr;
