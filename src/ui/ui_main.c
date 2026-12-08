@@ -223,6 +223,7 @@ struct ui_main {
 	// Status bar
 	//
 	lv_obj_t *status;
+	char profile[64];		/* the connection Connect uses, shown while disconnected */
 	lv_obj_t *clock;		/* the status bar's clock: UTC and local time, ISO 8601 */
 	int32_t clock_w;
 	time_t clock_sec;		/* the second shown */
@@ -1942,6 +1943,16 @@ void ui_main_set_status(const char *text)
 }
 
 //
+// The saved connection Connect uses, shown after "Disconnected" (the profile picked
+// in Connect Set, or the one connected last)
+//
+
+void ui_main_set_profile(const char *label)
+{
+	snprintf(G_UI.profile, sizeof(G_UI.profile), "%s", label != NULL ? label : "");
+}
+
+//
 // One receiver half: frequency (RS-BA1 style, 1 Hz digit with 1Hz on), mode,
 // filter, tuning step and the receiver's tags. ms: MAIN (0) or SUB (1)
 //
@@ -2507,6 +2518,8 @@ void ui_main_update(const struct link_view *v)
 				"Rig in standby? Remote switches it on");
 		else if (connected && !v->capture)
 			snprintf(text, sizeof(text), "%s   no microphone: TX off", v->text);
+		else if (!v->open && !v->closing && G_UI.profile[0] != '\0')	/* which saved connection Connect uses */
+			snprintf(text, sizeof(text), "%s  %s", v->text, G_UI.profile);
 		else
 			snprintf(text, sizeof(text), "%s", v->text);
 		ui_main_set_status(text);

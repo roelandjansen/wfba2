@@ -74,6 +74,7 @@ void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev);
 void ui_main_fit(int32_t w, int32_t h);	/* the screen is w x h: the bars across, the page centred */
 void ui_main_update(const struct link_view *v);
 void ui_main_set_status(const char *text);
+void ui_main_set_profile(const char *label);	/* the saved connection Connect uses: "Disconnected  <label>" */
 void ui_main_set_scope_open(int main_sub, bool open);	/* the toolbar tile lit while open */
 void ui_main_set_ascope_open(bool open);	/* the Scope(Audio) tile lit */
 void ui_main_set_meter_arc(bool arc);			/* the arc meters, else the bars */

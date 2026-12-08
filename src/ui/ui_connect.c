@@ -276,9 +276,11 @@ static void on_list(lv_event_t *e)
 	if (pos == G_DLG.shown)
 		return;
 	G_DLG.shown = pos;
-	if (pos < (int)G_DLG.st->count)
+	if (pos < (int)G_DLG.st->count) {
 		fill(&G_DLG.st->list[pos]);
-	else
+		G_DLG.st->current = G_DLG.st->list[pos];	/* the one Connect uses: the status bar follows */
+		store();
+	} else
 		lv_textarea_set_text(G_DLG.label, "");	/* new: the form stays as a start */
 }
 

@@ -561,6 +561,7 @@ static void poll_timer(lv_timer_t *t)
 
 	(void)t;
 	link_poll(&v);
+	ui_main_set_profile(G.conns.current.label);	/* Connect Set may have picked another */
 	ui_main_update(&v);
 	ui_scope_update(&v);
 	ui_panels_update(&v);
@@ -745,10 +746,11 @@ int main(int argc, char *argv[])
 		SDL_SetWindowPosition(main_window(), G.prefs.win[PREFS_WIN_MAIN].x, G.prefs.win[PREFS_WIN_MAIN].y);
 		ui_sdl_set_size(G.display, G.prefs.win[PREFS_WIN_MAIN].w, G.prefs.win[PREFS_WIN_MAIN].h);
 	}
+	ui_main_set_profile(G.conns.current.label);
 	if (G.conns.current.label[0] != '\0') {
 		char text[CONN_LABEL_MAX + 32];
 
-		snprintf(text, sizeof(text), "Disconnected (Connect: %s)", G.conns.current.label);
+		snprintf(text, sizeof(text), "Disconnected  %s", G.conns.current.label);
 		ui_main_set_status(text);
 	}
 
