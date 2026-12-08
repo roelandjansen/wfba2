@@ -1973,7 +1973,9 @@ static void update_rx_tags(struct rx_lcd *r, const struct radio_state *st, int m
 	const bool selected = !st->rx_selected.valid || st->rx_selected.value == ms || st->receivers < 2;
 
 	// BW and SFT
-	if (on && (fw->valid || (selected && st->filter_width.valid))) {
+	if (on && st->rx[link_rx_index(st, ms)].mode[0].valid && strcmp(st->rx[link_rx_index(st, ms)].mode[0].name, "WFM") == 0) {
+		ui_tag_set(r->bw, "BW 200k", UI_TAG_BOX);	/* WFM: a broadcast channel, no filter to choose */
+	} else if (on && (fw->valid || (selected && st->filter_width.valid))) {
 		ctl_bw_text(fw->valid ? fw->value : st->filter_width.value, t, sizeof(t));
 		ui_tag_set(r->bw, t, UI_TAG_BOX);
 	} else {
@@ -2062,7 +2064,8 @@ static void update_rx(struct rx_lcd *r, const struct radio_rx *rx, bool connecte
 
 	if (connected && rx != NULL && rx->mode[0].valid) {
 		ui_tag_set(r->mode, rx->mode[0].name, active ? UI_TAG_FILL : UI_TAG_BOX);
-		ui_tag_set(r->filter, rx->mode[0].filter_name[0] != '\0' ? rx->mode[0].filter_name : "FIL-", box);
+		ui_tag_set(r->filter, strcmp(rx->mode[0].name, "WFM") == 0 ? "WIDE" :
+			(rx->mode[0].filter_name[0] != '\0' ? rx->mode[0].filter_name : "FIL-"), box);
 	} else {
 		ui_tag_set(r->mode, "---", UI_TAG_DIM);
 		ui_tag_set(r->filter, "FIL-", UI_TAG_DIM);

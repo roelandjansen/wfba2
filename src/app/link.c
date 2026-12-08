@@ -803,7 +803,7 @@ int link_filter_next(int main_sub)
 	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
 		return -1;
 	rx = rx_of(main_sub, &slot);
-	if (!rx->mode[0].valid)
+	if (!rx->mode[0].valid || strcmp(rx->mode[0].name, "WFM") == 0)	/* WFM: one fixed wide filter */
 		return -1;
 	return session_set_mode(G_LINK.s, slot, rx->mode[0].num, rx->mode[0].data, ctl_next_filter(rx->mode[0].filter));
 }
