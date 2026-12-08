@@ -163,6 +163,7 @@ int link_tone_step(enum ctl_id id, int main_sub, int steps);	/* CTL_TONE_FREQ / 
 bool link_has(enum ctl_id id);					/* the rig file has the control's command */
 bool link_has_command(const char *type);		/* the rig file has it, settable */
 bool link_one_scope(void);				/* connected rig with one scope (no Scope Single/Dual) */
+bool link_att_na(int main_sub);			/* no attenuator on this receiver's band (IC-705 above 4 m) */
 int link_scope_on(void);				/* one scope rig: the receiver the scope shows, -1 else */
 int link_dtcs_step(int main_sub, int steps);			/* the next / previous DTCS code; 0: the polarity */
 int link_split_tx(uint64_t hz);		/* the split TX frequency (the other receiver, or VFO B), split on */

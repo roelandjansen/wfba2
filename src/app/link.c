@@ -1363,3 +1363,16 @@ bool link_has_power(void)
 
 	return c != NULL && c->set;
 }
+
+// No attenuator where this receiver is (the rig file's AttenuatorMaxHz, 2026-12-08: the
+// IC-705 has none above 4 m)
+bool link_att_na(int main_sub)
+{
+	const struct rig_def *def = rig_def_now();
+	const struct radio_rx *rx;
+
+	if (def == NULL || def->att_max_hz == 0 || main_sub < 0 || main_sub > 1)
+		return false;
+	rx = &G_LINK.last_radio_state.rx[link_rx_index(&G_LINK.last_radio_state, main_sub)];
+	return rx->freq_valid[0] && rx->freq_hz[0] > def->att_max_hz;
+}

@@ -437,7 +437,8 @@ static void update_binds(const struct radio_state *st)
 		// dial being dragged lost its turn every few steps (only MAIN's long drags got
 		// a step through, 2026-11-29)
 		if (b->id != CTL_APF && b->id != CTL_TPF && b->id != CTL_VSC)
-			lv_obj_set_state(b->obj, LV_STATE_DISABLED, G_UI.connected && !link_has(b->id));
+			lv_obj_set_state(b->obj, LV_STATE_DISABLED, G_UI.connected && (!link_has(b->id) ||
+				(b->id == CTL_ATT && link_att_na(bind_receiver(b)))));	/* IC-705 above 4 m */
 
 		if (b->slider) {
 			// Not while the slider is held: the rig's echo would pull it back
@@ -1985,7 +1986,10 @@ static void update_rx_tags(struct rx_lcd *r, const struct radio_state *st, int m
 	ctl_preamp_text(on && ctl_get(st, CTL_PREAMP, ms, &v) ? v : 0, t, sizeof(t));
 	ui_tag_set(r->pamp, t, on && v > 0 ? UI_TAG_BOX : UI_TAG_DIM);
 	v = 0;
-	ctl_att_text(on && ctl_get(st, CTL_ATT, ms, &v) ? v : 0, t, sizeof(t));
+	if (on && link_att_na(ms))
+		snprintf(t, sizeof(t), "ATT N/A");	/* no attenuator on this band (IC-705 above 4 m) */
+	else
+		ctl_att_text(on && ctl_get(st, CTL_ATT, ms, &v) ? v : 0, t, sizeof(t));
 	ui_tag_set(r->att, t, on && v > 0 ? UI_TAG_BOX : UI_TAG_DIM);
 	if (on && ctl_get(st, CTL_NOTCH, ms, &v) && v != 0)
 		ui_tag_set(r->notch, "NOTCH", UI_TAG_BOX);
