@@ -193,6 +193,7 @@ struct fakerig {
 	// test hook's capture of the CI-V answers in place of the network
 	//
 	bool ic9700;
+	int gateway;		/* DV gateway: 0 off, 1 terminal mode, 2 access point mode */
 	uint8_t *cap;
 	size_t cap_max;
 	size_t cap_n;
@@ -772,6 +773,21 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 	if (c >= 0xf0 || c == 0x00 || c == 0x01)
 		return true;
 	if (c > 0x28 || c == 0x12 || c == 0x1d) {
+		civ_ack(f, from, false);
+		return true;
+	}
+
+	// DV gateway (firmware E1.50): access point mode refuses every command; terminal mode
+	// 02, 03, 14 0A (RF power), 14 0D, 14 12, the noise blanker (16 22), ANF (16 41), AFC
+	// (16 4A, the IC-9700.rig's AFC Function) and the scope's 27 1x, among others
+	if (f->gateway == 2) {
+		civ_ack(f, from, false);
+		return true;
+	}
+	if (f->gateway == 1 && (c == 0x02 || c == 0x03 ||
+			(c == 0x14 && len >= 2 && (p[1] == 0x0a || p[1] == 0x0d || p[1] == 0x12)) ||
+			(c == 0x16 && len >= 2 && (p[1] == 0x22 || p[1] == 0x41 || p[1] == 0x4a)) ||
+			(c == 0x27 && len >= 2 && p[1] >= 0x10 && p[1] <= 0x1f))) {
 		civ_ack(f, from, false);
 		return true;
 	}
@@ -1756,7 +1772,7 @@ static void send_scope_row(struct fakerig *f, int rx, int64_t t)
 
 static void run_scope(struct fakerig *f, int64_t t)
 {
-	if (!f->stats.civ_open || !f->scope_on || !f->scope_output)
+	if (!f->stats.civ_open || !f->scope_on || !f->scope_output || f->gateway != 0)	/* gateway: dead scope */
 		return;
 	for (int rx = 0; rx < 2 && rx < (f->def.receivers > 0 ? f->def.receivers : 1); rx++) {
 		uint8_t speed[C_VALUE_MAX];
@@ -2296,4 +2312,13 @@ size_t fakerig_civ_exchange(struct fakerig *f, const uint8_t *in, size_t n, uint
 	f->cap = NULL;
 	pthread_mutex_unlock(&f->lock);
 	return got;
+}
+
+void fakerig_set_gateway(struct fakerig *f, int mode)
+{
+	pthread_mutex_lock(&f->lock);
+	if (f->gateway != mode)
+		say(f, "DV gateway %s", mode == 2 ? "access point mode" : mode == 1 ? "terminal mode" : "off");
+	f->gateway = mode >= 0 && mode <= 2 ? mode : 0;
+	pthread_mutex_unlock(&f->lock);
 }

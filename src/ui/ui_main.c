@@ -2508,7 +2508,7 @@ void ui_main_update(const struct link_view *v)
 	// another client, no microphone
 	//
 	if (v != NULL) {
-		char text[224];
+		char text[320];	/* the link text, the model and the longest remark */
 
 		if (connected && v->ptt && v->ptt_remaining_s > 0)
 			snprintf(text, sizeof(text), "%s   TX (PTT time-out in %d s)", v->text, v->ptt_remaining_s);
@@ -2516,6 +2516,11 @@ void ui_main_update(const struct link_view *v)
 			snprintf(text, sizeof(text), "%s   TX", v->text);
 		else if (connected && v->tx_refused)
 			snprintf(text, sizeof(text), "%s   TX in use by another client", v->text);
+		else if (connected && v->radio.refusing.valid && v->radio.refusing.value == 2)	/* libx6100_app addition 59 */
+			snprintf(text, sizeof(text), "%s refuses all commands (DV access point?)",	/* in place of the link text: room */
+				v->radio.model[0] != '\0' ? v->radio.model : "The rig");	/* the ID refused too */
+		else if (connected && v->radio.refusing.valid && v->radio.refusing.value == 1)
+			snprintf(text, sizeof(text), "%s refuses commands (DV terminal mode?)", v->radio.model);
 		else if (connected && !v->radio.rig_valid)	/* the rig on / standby: as libx6100_app's overlay */
 			snprintf(text, sizeof(text), "%s", G_UI.power_on_sent ? "Switching the rig on ..." :
 				"Rig in standby? Remote switches it on");

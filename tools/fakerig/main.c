@@ -145,6 +145,8 @@ static void console_line(struct fakerig *f, char *line)
 		const uint8_t v = strcmp(a, "+") == 0 ? 0x12 : strcmp(a, "-") == 0 ? 0x11 : 0x10;
 
 		fakerig_set_value(f, "Split/Duplex", -1, &v, 1);
+	} else if (strcmp(cmd, "gw") == 0 && a != NULL) {
+		fakerig_set_gateway(f, strcmp(a, "term") == 0 ? 1 : strcmp(a, "ap") == 0 ? 2 : 0);
 	} else if (strcmp(cmd, "gap") == 0 && a != NULL) {
 		fakerig_set_scope_gap(f, (int)strtol(a, NULL, 10));
 	} else if (strcmp(cmd, "values") == 0) {
@@ -154,7 +156,7 @@ static void console_line(struct fakerig *f, char *line)
 	} else if (strcmp(cmd, "quit") == 0) {
 		G_STOP = 1;
 	} else {
-		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gap PERCENT, status, values, quit\n");
+		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, gap PERCENT, status, values, quit\n");
 		fflush(stdout);
 	}
 }

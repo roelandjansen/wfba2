@@ -74,7 +74,12 @@ See `docs/GAPS.md` for every control against the core, and the core work done fo
   MAIN and SUB are never on one band (the rig refuses it): a BAND key for the band the
   other receiver is on makes that receiver the active one, as on the rig, and tuning
   past a band edge comes round from its other edge (144 - 148 - 144). With dual watch
-  off the 9700 is MAIN alone: SUB shows off and is not read.
+  off the 9700 is MAIN alone: SUB shows off and is not read. In a DV gateway mode the 9700
+  refuses commands it otherwise always answers (the scope, RF power, the noise blanker,
+  ...; in access point mode every command, the ID query too): the status bar says
+  `IC-9700 refuses commands (DV terminal mode?)` or `... refuses all commands (DV access
+  point?)` (libx6100_app addition 59; no CI-V read shows the gateway mode itself), and
+  the scope is not asked for again and again meanwhile.
 - **One receiver** (IC-705, X6100): the one-receiver layout (below).
 - **X6100** through x6100_trx (libx6100): scope spans +-50 / 25 / 12.5 / 6.25 / 3 /
   1.5 kHz (the 100 kHz IQ, as the stock FFT SPAN), and on its battery 5 W at most, shown
@@ -330,7 +335,9 @@ build/release/fakerig --rig IC-7760 --user me --pass secret --port 50001
 
 Then connect wfba2 to `127.0.0.1`, control port `50001` (any login unless `--user` /
 `--pass` are given). On fakerig's console, as if turned on the radio:
-`freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `dup +|-|off` (duplex as set on the rig), `gap PERCENT`
+`freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `dup +|-|off` (duplex as set on the rig),
+`dw on|off`, `gw term|ap|off` (IC-9700: its DV gateway in terminal mode, some commands refused
+and no scope, or access point mode, every command refused), `gap PERCENT`
 (the last PERCENT % of each scope row empty, as a span wider than the data), `status`,
 `values`, `quit` (`status` includes the scope state: on, single or dual, REF, HOLD,
 mode; `values` lists every value set or stored, per receiver).

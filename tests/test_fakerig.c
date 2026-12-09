@@ -1072,6 +1072,47 @@ static void test_dw_reconnect(void)
 }
 
 
+
+//
+// An IC-9700 in a DV gateway mode (libx6100_app addition 59): terminal mode shows as
+// refusing 1, access point mode as 2, off again as 0
+//
+
+static bool p_refusing(const struct link_view *v, const void *arg)
+{
+	const int want = *(const int *)arg;
+
+	return v->connected && v->radio.refusing.valid && v->radio.refusing.value == want;
+}
+
+static void test_9700_gateway(void)
+{
+	struct rig_thread r;
+	struct conn c;
+	struct link_view v;
+
+	if (rig_start_file(&r, "user", "pass", C_RIG_DIR "/IC-9700.rig") != 0) {
+		G_FAILS++;
+		return;
+	}
+	G_RIG_FOR_VALUES = &r;
+	c = rig_conn(&r, "user", "pass");
+	CHECK(link_open(&c, C_RIG_DIR, false) == 0);
+	CHECK(wait_view(p_ready, NULL, 10.0, &v));
+
+	fakerig_set_gateway(r.f, 1);
+	CHECK(wait_view(p_refusing, &(const int){ 1 }, 20.0, &v));
+	fakerig_set_gateway(r.f, 0);
+	CHECK(wait_view(p_refusing, &(const int){ 0 }, 20.0, &v));
+	fakerig_set_gateway(r.f, 2);
+	CHECK(wait_view(p_refusing, &(const int){ 2 }, 20.0, &v));
+	fakerig_set_gateway(r.f, 0);
+	CHECK(wait_view(p_refusing, &(const int){ 0 }, 20.0, &v));
+
+	link_close();
+	link_wait();
+	rig_stop(&r);
+}
 //
 // IC-9700 firmware rules in fakerig (a CI-V study of firmware E1.50): raw CI-V through the
 // test hook, frame by frame. The rig is A2, the controller E0
@@ -1249,6 +1290,7 @@ int main(void)
 	test_9700();
 	test_dw_reconnect();
 	test_9700_rules();
+	test_9700_gateway();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_fakerig: %d failed\n", G_FAILS);

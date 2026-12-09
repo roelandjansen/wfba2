@@ -125,6 +125,9 @@ void fakerig_set_value(struct fakerig *f, const char *type, int rx, const uint8_
 
 // Dual watch as from the front panel (on a band group rig off is MAIN alone)
 void fakerig_set_dual_watch(struct fakerig *f, bool on);
+// An IC-9700's DV gateway, as from its menu: 0 off, 1 terminal mode (some commands answer
+// FA, no scope), 2 access point mode (every command FA). Other rigs: not used
+void fakerig_set_gateway(struct fakerig *f, int mode);
 
 // A memory channel (1-101): its frequency and name, false if empty
 bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, size_t size);
