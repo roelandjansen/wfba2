@@ -152,8 +152,10 @@ and each window's size and where the mouse wheel and the dials act (`trace:` lin
 to see what a rig answers.
 
 - **Connect Set** (toolbar): saved connections, up to 16, as the libx6100_app connect
-  page. Pick one to fill the form; Save keeps the form under its name; Delete removes
-  the picked one; Connect connects with the form.
+  page. Picking one fills the form and makes it the one Connect uses; Save keeps the form
+  under its name; Delete removes
+  the picked one; Connect connects with the form. While not connected the status bar shows
+  which one Connect uses: `Disconnected  <name>`.
 - **Remote** (toolbar): the rig on / standby, as RS-BA1's (standby - on - standby: the rig
   keeps its LAN in standby, its Power OFF setting for remote on Standby). Blue while the rig
   is on; a click
@@ -175,6 +177,9 @@ to see what a rig answers.
 - **Receiver controls**: the LCD shows each receiver's own BW, SFT, ANT, P.AMP, ATT,
   NOTCH, AGC, NB and NR, and its S meter. The left column (ANT, P.AMP, ATT, IP+, AGC,
   NB, NR) acts on the selected receiver; TUNER, MONI, BK-IN, COMP and TBW on the rig.
+  ATT is greyed out where the rig has none (the IC-705 above 4 m: the rig file's
+  AttenuatorMaxHz). In WFM the BW tag shows 200k and the filter WIDE, and FILTER does
+  nothing (one fixed filter there).
   The FILTER panel (FILTER, TWIN-PBT, PBT-CLR, NOTCH, APF, TPF, DIGI-SEL) and the gain
   panels (RF GAIN, SQL, AF, MUTE) have a MAIN and a SUB side. **MAIN** / **SUB** select
   the receiver, **M=S** and **CHANGE** copy and swap, **RIT** / **dTX** / **CLEAR** and
@@ -225,7 +230,9 @@ to see what a rig answers.
   widens the span, in FIX and SCROLL-F a click steps the fixed edge down / up. A click on
   the grid steps the span (round) or the fixed edge (1-4, round), as RS-BA1. On a rig
   with one scope (IC-9700) there is one scope window, Scope(SUB) is greyed out, and the
-  window shows MAIN or SUB as the rig's scope does.
+  window shows MAIN or SUB as the rig's scope does. The receiver's passband shows in
+  green behind the waveform, as in libx6100_app: the filter width on the filter's side of
+  the carrier (USB / LSB) or centered (CW, RTTY, AM, FM), WFM 200 kHz.
   Bottom: ON, REF level (wheel, or click its left / right half: 0.5 dB), VBW and
   Averaging (click: the rig's own, one for both windows; on a rig without it, the X6100,
   wfba2's, kept per window between runs), MAX HOLD CLEAR and **SET**. A click
@@ -251,7 +258,9 @@ to see what a rig answers.
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before
   AF and MUTE, as the CW decoder (SUB needs a 2ch RX codec). Header: MAIN / SUB, **SPAN**
-  (1k-12k, at most half the sample rate), **AVG** (OFF / 2 / 4 / 8), **REF** (the top,
+  (1k-24k: 18k / 24k for WFM at 48 kHz; at most half the sample rate, shown whole once
+  before going round; the rig's own LAN audio may end lower, WFM near 5.3 kHz on the
+  rig tested), **AVG** (OFF / 2 / 4 / 8), **REF** (the top,
   0 to -60 dBFS) and **RANGE** (60-120 dB), a click steps each round; kept between runs.
   The strongest tone in the span shows top right (PEAK, Hz and dB): a CW signal's pitch.
   On a two-receiver rig with Dual Watch on, MAIN and SUB show side by side, each with its
