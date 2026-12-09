@@ -187,6 +187,20 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C37 | The rig's scope Averaging in the five rig files, each rig's 1A 05 number from its CI-V manual | 14 | done, `078b886` (addition 41) |
 | C38 | AGC and the filter read again for a receiver whose mode changed (the rig keeps them per mode); AGC of each receiver at start-up and in the slow poll | 14 | done, `30eb3cd` (addition 42) |
 | C39 | Command29 rigs: receiver values a rig file polls for MAIN only polled for SUB too (IC-785x: P.AMP, ATT, AGC, ANT, RF Gain); Mic Gain and the tuner read (never were) | 14 | done, `3eef453` (addition 43) |
+| C40 | The duplex offset (0C) read; duplex told from split (DUP- / DUP+ not shown as SPLIT) | 14+ | done, `8f8a833` (addition 44) |
+| C41 | IC-9700 band groups: MAIN and SUB never on one band; dual watch off is MAIN alone (SUB not read); the offset by band | 14+ | done, `7731f2a`, `e2d0975` (addition 45) |
+| C42 | IC-9700: duplex TX is MAIN's (the TX band); the TX frequency while keyed from MAIN and its offset | 14+ | done, `b999010` (addition 46) |
+| C43 | IC-9700: a band key for the other receiver's band exchanges the bands, MAIN (the TX band) onto it, as the rig's CHANGE | 14+ | done, `10c0340` (addition 47) |
+| C44 | IC-9700 satellite mode (16 5A) polled and switched off (25 / 26 / 07 01 / 0C answer FA while it is on) | 14+ | done, `e622d47` (addition 48) |
+| C45 | IC-9700: SUB read from its band stacking register (1A 01 band 01) with no band selected (the display no longer flashes every few seconds) | 14+ | done, `05666f4` (addition 49) |
+| C46 | IC-9700: receiver settings (ATT, P.AMP, AGC, ...) per receiver, set with the receiver selected first (the rig has no receiver byte) | 14+ | done, `92d7106` (addition 50) |
+| C47 | IC-9700: a SUB read answered after SUB changed band dropped (the rig refuses one band on both receivers; a stale answer showed it) | 14+ | done, `92d7106` (addition 51) |
+| C48 | PTT released at a high SWR; the IC-9700 S meter kept while SUB is selected | 14+ | done, `78d62d3` (addition 52) |
+| C49 | DATA1 MOD to LAN as well as DATA OFF MOD, both put back at the disconnect; the IC-705's WLAN input | 14+ | done, `6631f3b` (addition 53) |
+| C50 | Memory reads with the group byte (1A 00 group channel; the IC-705 and IC-9700 read nothing without it) | 14+ | done, `e4e9655` (addition 54) |
+| C51 | The duplex offset set (0D, three BCD bytes, the 100 Hz digit first) | 14+ | done, `3bbf5a1` (addition 55) |
+| C52 | The filter width read again once the mode is known and on a filter change (the AM passband showed the narrow SSB one until a poll) | 14+ | done, `ee794fa` (addition 56) |
+| C53 | Band stacking registers 1-3 read one by one (the BAND key long press lists them) | 14+ | done, `9b406fd` (addition 57) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`

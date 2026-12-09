@@ -34,7 +34,7 @@ Every feature is checked against fakerig (`make test`, and by hand). On the radi
 |---|---|---|---|
 | IC-7851 | MAIN + SUB (Command29) | MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes, Remote: standby and on | VSC (16 4C, from its CI-V manual), the latest changes (below) |
 | IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch, SUB's audio on the right channel (2ch codec) and the CW decoder (the picture above) | Remote, the latest changes (below) |
-| IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+ with the duplex TX frequency while keyed, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (Freq Get while selected, the band exchange while not): new, not yet confirmed; the latest changes (below) |
+| IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+ with the duplex TX frequency while keyed, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (03 / 04 while selected; while not, once by selecting SUB at connect, then quietly from its band stacking register, addition 49): confirmed on the rig; the latest changes (below) |
 | IC-705 | one | the one-receiver layout, BAND keys keeping each band's mode (band stacking register) | the latest changes (below) |
 | X6100 (x6100_trx / wfserver) | one | main functions | the 100 kHz spans and 5 W on its battery: need x6100_trx rebuilt |
 
@@ -59,11 +59,16 @@ See `docs/GAPS.md` for every control against the core, and the core work done fo
   (the IC-785x rig file polls MAIN's only).
 - **IC-9700** (two bands, no Command29): the rig answers frequency and mode commands
   (25 / 26) for the MAIN band only. While SUB is selected its frequency and mode are read
-  straight; while MAIN is selected, every few seconds and never in TX, SUB is selected a
-  moment, read and MAIN selected again (the rig's display shows it; **Option > SUB band
-  read** turns it off). If the rig does not change bands the read is given up for the
-  connection and SUB shows dashes rather than a wrong frequency. SUB is tuned from wfba2
-  while it is selected. DUP- / DUP+ show as such, not as SPLIT; while transmitting with
+  straight (03 / 04). While MAIN is selected SUB is read once at connect by selecting it a
+  moment (its band is not known before), then every second from its band's stacking
+  register (1A 01 band 01: SUB's frequency and mode as they are, libx6100_app addition
+  49), which selects no band and does not change the rig's display; never in TX.
+  **Option > SUB band read** turns both off (SUB is then not read while MAIN is selected).
+  If the rig does not change bands at the first read it is given up for the connection
+  and SUB shows dashes rather than a wrong frequency. SUB is not read from the rig's
+  broadcasts: the rig broadcasts changes on the selected band only, so SUB tuned on the
+  front panel while MAIN is selected would never show. SUB is tuned from wfba2 while it is
+  selected. DUP- / DUP+ show as such, not as SPLIT; while transmitting with
   duplex the frequency shows the TX side, the receiver's minus / plus the duplex offset
   read from the rig (430.075 with DUP+ 1.6 MHz: 431.675), as the rig's own display.
   MAIN and SUB are never on one band (the rig refuses it): a BAND key for the band the
