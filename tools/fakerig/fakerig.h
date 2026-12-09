@@ -131,3 +131,8 @@ bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, si
 
 // A scope fixed edge (range 1.., edge 1-4): false if none
 bool fakerig_fixed_edge(struct fakerig *f, int range, int edge, uint64_t *low, uint64_t *high);
+
+// Test hook: CI-V bytes as a client sends them (FE FE ... FD, one or more frames) handled
+// at once, the rig's answers into out (at most max bytes) instead of onto the network;
+// how many bytes it answered. No client needs to be logged in
+size_t fakerig_civ_exchange(struct fakerig *f, const uint8_t *in, size_t n, uint8_t *out, size_t max);

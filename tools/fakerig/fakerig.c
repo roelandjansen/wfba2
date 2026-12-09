@@ -187,6 +187,15 @@ struct fakerig {
 	uint32_t rand_state;
 	int unknown_logged;
 	int scope_gap_pct;	/* scope rows: the last part zero (the X6100 at its widest span) */
+
+	//
+	// IC-9700 firmware rules (refusals, framing; a CI-V study of firmware E1.50), and the
+	// test hook's capture of the CI-V answers in place of the network
+	//
+	bool ic9700;
+	uint8_t *cap;
+	size_t cap_max;
+	size_t cap_n;
 };
 
 //
@@ -600,6 +609,14 @@ static void civ_send(struct fakerig *f, const uint8_t *frame, size_t len)
 {
 	uint8_t p[0x15 + 1024];
 
+	// The test hook: the answers into its buffer, not onto the network
+	if (f->cap != NULL) {
+		if (f->cap_n + len <= f->cap_max) {
+			memcpy(f->cap + f->cap_n, frame, len);
+			f->cap_n += len;
+		}
+		return;
+	}
 	if (!f->stats.civ_open || len > 1024)
 		return;
 	hdr(f, ST_CIV, p, 0x15 + len, 0);
@@ -610,11 +627,12 @@ static void civ_send(struct fakerig *f, const uint8_t *frame, size_t len)
 	send_raw(f, ST_CIV, p, 0x15 + len, true);
 }
 
-// FE FE to civ [29 rx] cmd... data... FD
+// FE FE to civ [29 rx] cmd... data... FD. (An IC-9700 sends a data byte of FA or above as
+// FF and its low nibble, in D-STAR data (22) and 1A E6 only: neither is modelled here)
 static void civ_reply(struct fakerig *f, uint8_t to, int prefix_rx, const uint8_t *cmd, size_t n,
 		const uint8_t *d, size_t dl)
 {
-	uint8_t fr[64];
+	uint8_t fr[160];
 	size_t k = 0;
 
 	if (n + dl + 8 > sizeof(fr))
@@ -708,6 +726,16 @@ static int bsr_of(const struct fakerig *f, uint64_t hz)
 
 // After a command: when the selected receiver left its band, that band's latest register
 // takes what it held there (as the rig does; another receiver selected is no band change)
+// A band stacking register code some band of the rig file has
+static bool bsr_known(const struct fakerig *f, int code)
+{
+	for (size_t i = 0; i < f->def.n_bands && i < RIG_MAX_BANDS; i++) {
+		if (f->def.bands[i].bsr == code)
+			return true;
+	}
+	return false;
+}
+
 static void bsr_follow(struct fakerig *f, const struct rx_state *was, int was_selected)
 {
 	const int from = bsr_of(f, was->freq);
@@ -721,6 +749,93 @@ static void bsr_follow(struct fakerig *f, const struct rx_state *was, int was_se
 	f->bsr[from].filter = was->filter;
 }
 
+
+//
+// IC-9700 firmware rules (a CI-V study of firmware E1.50: radio, emulator and the firmware
+// read), ahead of the rig file: true when the command was answered (or dropped) here
+//
+
+static bool sat_on(struct fakerig *f)
+{
+	const struct value *v = value_find(f, cmd_index(f, "Satellite Mode"), -1);
+
+	return v != NULL && v->len >= 1 && v->d[0] != 0;
+}
+
+static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size_t len)
+{
+	const uint8_t c = p[0];
+	const uint8_t z = 0x00;
+
+	// No table entry: commands F0 and up are ignored (no reply), 00 and 01 (the rig's own
+	// broadcasts) never answered, above 28 and 12 / 1D refused
+	if (c >= 0xf0 || c == 0x00 || c == 0x01)
+		return true;
+	if (c > 0x28 || c == 0x12 || c == 0x1d) {
+		civ_ack(f, from, false);
+		return true;
+	}
+
+	// 27 13 (single / dual scope on the IC-705 / 7610) is an empty placeholder: 00 only,
+	// always reads 00
+	if (c == 0x27 && len >= 2 && p[1] == 0x13) {
+		if (len == 2)
+			civ_reply(f, from, -1, p, 2, &z, 1);
+		else
+			civ_ack(f, from, len == 3 && p[2] == 0x00);
+		return true;
+	}
+
+	// 1A 05 0129 (CI-V Link / Unlink): read only (unlinked, 00)
+	if (c == 0x1a && len >= 4 && p[1] == 0x05 && p[2] == 0x01 && p[3] == 0x29) {
+		if (len == 4)
+			civ_reply(f, from, -1, p, 4, &z, 1);
+		else
+			civ_ack(f, from, false);
+		return true;
+	}
+
+	// 1A 00 group channel: groups 01-03 (MemGroups), channels 0001-0107 (0100-0105 the
+	// program scan edges, 0106-0107 the call channels); 1A 07 channel: the satellite
+	// memories 0001-0099. Every channel here is blank: FF as its select byte
+	if (c == 0x1a && len >= 4 && (p[1] == 0x00 || p[1] == 0x07)) {
+		const bool sat = p[1] == 0x07;
+		const size_t at = sat ? 2 : 3;
+		const int group = sat ? 1 : unbcd1(p[2]);
+		const int ch = len >= at + 2 ? unbcd2(p + at) : 0;
+		const int groups = f->def.mem_groups > 0 ? f->def.mem_groups : 1;
+		const int last = sat ? 99 : f->def.memories;	/* the rig file's SatMemories=99 is not read */
+		const uint8_t blank = 0xff;
+
+		if (group < 1 || group > groups || ch < 1 || ch > last) {
+			civ_ack(f, from, false);
+			return true;
+		}
+		if (len > at + 2)
+			civ_ack(f, from, true);		/* a write: taken, kept blank here */
+		else
+			civ_reply(f, from, -1, p, at + 2, &blank, 1);
+		return true;
+	}
+
+	// Satellite mode (16 5A 01): 25, 26, 07 01 and 0C refused, 0F reads 00; 16 5A itself
+	// is refused while transmitting
+	if (c == 0x16 && len >= 3 && p[1] == 0x5a && f->transmit) {
+		civ_ack(f, from, false);
+		return true;
+	}
+	if (sat_on(f)) {
+		if (c == 0x25 || c == 0x26 || c == 0x0c || (c == 0x07 && len >= 2 && p[1] == 0x01)) {
+			civ_ack(f, from, false);
+			return true;
+		}
+		if (c == 0x0f && len == 1) {
+			civ_reply(f, from, -1, p, 1, &z, 1);
+			return true;
+		}
+	}
+	return false;
+}
 static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, size_t len)
 {
 	int prefix = -1;
@@ -731,7 +846,7 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 	const struct rig_cmd *c;
 	enum kind k;
 	int rx;
-	uint8_t out[C_VALUE_MAX + 8];
+	uint8_t out[64];	/* a value, a memory channel, an IC-9700 band stacking register (47) */
 
 	f->stats.civ_frames_in++;
 	if (len == 0)
@@ -759,6 +874,8 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		return;
 	}
 	if (f->stats.standby)
+		return;
+	if (f->ic9700 && ic9700_rules(f, from, p, len))
 		return;
 
 	if (f->def.has_command29 && len >= 2 && p[0] == 0x29) {
@@ -1104,7 +1221,8 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		uint8_t filter;
 		size_t n = 0;
 
-		if (band < 1 || band >= C_BSR_CODES || dl > 2) {
+		// A band code no band of the rig file has (an IC-9700: 00 and 04) is refused
+		if (band < 1 || band >= C_BSR_CODES || dl > 2 || !bsr_known(f, band)) {
 			civ_ack(f, from, false);
 			return;
 		}
@@ -1143,6 +1261,12 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		out[n++] = 0x00;
 		out[n++] = 0x08;
 		out[n++] = 0x85;
+		// An IC-9700 answers 47 bytes (band, register and the memory content fields, guide
+		// p.15): the rest as an empty register (no offset, blank call signs)
+		while (f->ic9700 && n < 47) {
+			out[n] = n >= 23 ? (uint8_t)' ' : 0x00;
+			n++;
+		}
 		civ_reply(f, from, -1, c->bytes, c->n, out, n);
 		return;
 	}
@@ -1285,13 +1409,16 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 	}
 }
 
-// One UDP payload of CI-V: split on FD, check FE FE and the address
+// One UDP payload of CI-V: split on FD, check FE FE and the address. An IC-9700 syncs on
+// one FE (the count is not checked), takes a frame of 0x80 bytes at most and drops one
+// shorter than 4 bytes at its FD
 static void handle_civ_data(struct fakerig *f, const uint8_t *b, size_t len)
 {
 	size_t start = 0;
 
 	for (size_t i = 0; i < len; i++) {
 		size_t n;
+		size_t pre;
 
 		if (b[i] != 0xfd)
 			continue;
@@ -1299,12 +1426,17 @@ static void handle_civ_data(struct fakerig *f, const uint8_t *b, size_t len)
 		while (i - start >= 3 && b[start] == 0xfe && b[start + 1] == 0xfe && b[start + 2] == 0xfe)
 			start++;
 		n = i + 1 - start;
-		if (n >= 5 && b[start] == 0xfe && b[start + 1] == 0xfe &&
-				(b[start + 2] == (uint8_t)f->def.civ_address || b[start + 2] == 0x00)) {
+		pre = f->ic9700 && n >= 1 && b[start] == 0xfe && (n < 2 || b[start + 1] != 0xfe) ? 1 : 2;
+		if (f->ic9700 && (n < 4 || n > 0x80)) {
+			start = i + 1;
+			continue;
+		}
+		if (n >= pre + 3 && b[start] == 0xfe && b[start + pre - 1] == 0xfe &&
+				(b[start + pre] == (uint8_t)f->def.civ_address || b[start + pre] == 0x00)) {
 			const struct rx_state was = f->rx[f->selected];
 			const int was_selected = f->selected;
 
-			handle_command(f, b[start + 3], b + start + 4, n - 5);
+			handle_command(f, b[start + pre + 1], b + start + pre + 2, n - pre - 3);
 			bsr_follow(f, &was, was_selected);
 		}
 		start = i + 1;
@@ -1850,6 +1982,7 @@ int fakerig_open(struct fakerig **out, const struct fakerig_opts *o, char *err, 
 	}
 	for (size_t i = 0; i < f->def.n_cmds; i++)
 		f->kind[i] = kind_of(f->def.cmds[i].type);
+	f->ic9700 = strcmp(f->def.model, "IC-9700") == 0;	/* its firmware's refusals and framing */
 
 	for (int i = 0; i < FAKERIG_STREAMS; i++) {
 		const uint16_t port = o->port != 0 ? (uint16_t)(o->port + i) : 0;
@@ -2148,4 +2281,19 @@ void fakerig_set_dual_watch(struct fakerig *f, bool on)
 	if (!on && group_rig(f))
 		f->selected = 0;	/* MAIN alone */
 	pthread_mutex_unlock(&f->lock);
+}
+
+size_t fakerig_civ_exchange(struct fakerig *f, const uint8_t *in, size_t n, uint8_t *out, size_t max)
+{
+	size_t got;
+
+	pthread_mutex_lock(&f->lock);
+	f->cap = out;
+	f->cap_max = max;
+	f->cap_n = 0;
+	handle_civ_data(f, in, n);
+	got = f->cap_n;
+	f->cap = NULL;
+	pthread_mutex_unlock(&f->lock);
+	return got;
 }

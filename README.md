@@ -316,7 +316,12 @@ RS-BA1 / wfview UDP protocol and answers every CI-V command of a wfview rig file
 frequency, mode, both receivers, the VFO buttons, meters, transmit and both scopes are
 modelled, with a few memory channels and the CW and voice memories it would key or
 play, and it sends RX audio (noise, CW "CQ" on MAIN at its CW pitch, a tone on SUB).
-As an IC-9700 it answers 25 / 26 for the MAIN band, as the real rig.
+As an IC-9700 it answers 25 / 26 for the MAIN band, as the real rig, and keeps to its
+firmware's rules (a CI-V study of firmware E1.50): commands with no table entry refused
+(above 28, 12, 1D) or ignored (F0 and up, 00 / 01), one FE enough to sync, frames over
+0x80 bytes dropped, 07 D1 refused with dual watch off, satellite mode's refusals, band codes
+00 / 04 refused, memory groups 01-03 and satellite memories 01-99, 1A 05 0129 read only,
+27 13 an empty placeholder. `make test` checks each rule byte for byte.
 
 ```
 build/release/fakerig --rig IC-785x

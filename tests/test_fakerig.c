@@ -1071,6 +1071,175 @@ static void test_dw_reconnect(void)
 	rig_stop(&r);
 }
 
+
+//
+// IC-9700 firmware rules in fakerig (a CI-V study of firmware E1.50): raw CI-V through the
+// test hook, frame by frame. The rig is A2, the controller E0
+//
+
+#define C_9700		0xa2
+
+// The rig's answer to one frame: its bytes in out, how many
+static size_t civ9700(struct fakerig *f, const uint8_t *body, size_t n, uint8_t *out, size_t max)
+{
+	uint8_t in[256];
+
+	in[0] = 0xfe;
+	in[1] = 0xfe;
+	in[2] = C_9700;
+	in[3] = 0xe0;
+	memcpy(in + 4, body, n);
+	in[4 + n] = 0xfd;
+	return fakerig_civ_exchange(f, in, n + 5, out, max);
+}
+
+// FE FE E0 A2 FA FD (or FB)
+static bool is_ack(const uint8_t *a, size_t n, uint8_t code)
+{
+	return n == 6 && a[0] == 0xfe && a[1] == 0xfe && a[2] == 0xe0 && a[3] == C_9700 && a[4] == code &&
+		a[5] == 0xfd;
+}
+
+#define FA(f, ...) do { \
+		const uint8_t b_[] = { __VA_ARGS__ }; \
+		uint8_t o_[256]; \
+		const size_t n_ = civ9700((f), b_, sizeof(b_), o_, sizeof(o_)); \
+		CHECK(is_ack(o_, n_, 0xfa)); \
+	} while (0)
+
+#define FB(f, ...) do { \
+		const uint8_t b_[] = { __VA_ARGS__ }; \
+		uint8_t o_[256]; \
+		const size_t n_ = civ9700((f), b_, sizeof(b_), o_, sizeof(o_)); \
+		CHECK(is_ack(o_, n_, 0xfb)); \
+	} while (0)
+
+#define SILENT(f, ...) do { \
+		const uint8_t b_[] = { __VA_ARGS__ }; \
+		uint8_t o_[256]; \
+		CHECK(civ9700((f), b_, sizeof(b_), o_, sizeof(o_)) == 0); \
+	} while (0)
+
+// The answer is exactly FE FE E0 A2, these bytes, FD
+#define ANSWER(f, body, ...) do { \
+		const uint8_t b_[] = body; \
+		const uint8_t w_[] = { 0xfe, 0xfe, 0xe0, C_9700, __VA_ARGS__, 0xfd }; \
+		uint8_t o_[256]; \
+		const size_t n_ = civ9700((f), b_, sizeof(b_), o_, sizeof(o_)); \
+		CHECK(n_ == sizeof(w_) && memcmp(o_, w_, sizeof(w_)) == 0); \
+	} while (0)
+
+#define B(...) { __VA_ARGS__ }
+
+static void test_9700_rules(void)
+{
+	struct fakerig_opts o;
+	struct fakerig *f = NULL;
+	struct fakerig_stats st;
+	char err[256];
+	uint8_t out[256];
+	size_t n;
+
+	memset(&o, 0, sizeof(o));
+	o.rig_path = C_RIG_DIR "/IC-9700.rig";
+	if (fakerig_open(&f, &o, err, sizeof(err)) != 0) {
+		fprintf(stderr, "test_9700_rules: %s\n", err);
+		G_FAILS++;
+		return;
+	}
+
+	// No table entry: above 28, 12 and 1D refused; F0 and up ignored; 00 / 01 never answered
+	FA(f, 0x30);
+	FA(f, 0x28 + 1);
+	FA(f, 0x12);
+	FA(f, 0x1d);
+	SILENT(f, 0xf0);
+	SILENT(f, 0xff, 0x01);
+	SILENT(f, 0x00, 0x00, 0x00, 0x50, 0x45, 0x01);
+	SILENT(f, 0x01, 0x05, 0x01);
+
+	// One FE syncs, several do too
+	{
+		const uint8_t one[] = { 0xfe, C_9700, 0xe0, 0x27, 0x13, 0xfd };
+		const uint8_t many[] = { 0xfe, 0xfe, 0xfe, 0xfe, 0xfe, C_9700, 0xe0, 0x27, 0x13, 0xfd };
+
+		n = fakerig_civ_exchange(f, one, sizeof(one), out, sizeof(out));
+		CHECK(n == 8 && out[4] == 0x27 && out[5] == 0x13 && out[6] == 0x00);
+		n = fakerig_civ_exchange(f, many, sizeof(many), out, sizeof(out));
+		CHECK(n == 8 && out[4] == 0x27 && out[5] == 0x13);
+	}
+
+	// A frame over 0x80 bytes and one under 4 at its FD are dropped
+	{
+		uint8_t big[0x81];
+		const uint8_t tiny[] = { 0xfe, C_9700, 0xfd };
+
+		memset(big, 0x00, sizeof(big));
+		big[0] = 0xfe;
+		big[1] = 0xfe;
+		big[2] = C_9700;
+		big[3] = 0xe0;
+		big[4] = 0x14;
+		big[5] = 0x01;
+		big[sizeof(big) - 1] = 0xfd;
+		CHECK(fakerig_civ_exchange(f, big, sizeof(big), out, sizeof(out)) == 0);
+		big[0x7f] = 0xfd;	/* 0x80 bytes: taken (refused: 14 01 with a long value) */
+		CHECK(fakerig_civ_exchange(f, big, 0x80, out, sizeof(out)) > 0);
+		CHECK(fakerig_civ_exchange(f, tiny, sizeof(tiny), out, sizeof(out)) == 0);
+	}
+
+	// 07 D1 refused while dual watch (16 59) is off
+	FB(f, 0x16, 0x59, 0x00);
+	FA(f, 0x07, 0xd1);
+	FB(f, 0x16, 0x59, 0x01);
+	FB(f, 0x07, 0xd1);
+
+	// SUB (selected) onto MAIN's band: refused, nothing swapped
+	FA(f, 0x05, 0x00, 0x00, 0x60, 0x45, 0x01);
+	fakerig_get_stats(f, &st);
+	CHECK(st.freq_hz[0] == 145500000 && st.freq_hz[1] == 435000000);
+	FB(f, 0x07, 0xd0);
+
+	// Satellite mode on: 25, 26, 07 01, 0C refused, 0F reads 00; 16 5A refused in TX
+	FB(f, 0x16, 0x5a, 0x01);
+	FA(f, 0x25, 0x00);
+	FA(f, 0x26, 0x00);
+	FA(f, 0x07, 0x01);
+	FA(f, 0x0c);
+	ANSWER(f, B(0x0f), 0x0f, 0x00);
+	fakerig_set_transmit(f, true);
+	FA(f, 0x16, 0x5a, 0x00);
+	fakerig_set_transmit(f, false);
+	FB(f, 0x16, 0x5a, 0x00);
+	n = civ9700(f, (const uint8_t[]){ 0x25, 0x00 }, 2, out, sizeof(out));
+	CHECK(n > 6 && out[4] == 0x25);
+
+	// 1A 01: band codes 00 and 04 refused; a register answers 47 bytes
+	FA(f, 0x1a, 0x01, 0x00, 0x01);
+	FA(f, 0x1a, 0x01, 0x04, 0x01);
+	n = civ9700(f, (const uint8_t[]){ 0x1a, 0x01, 0x01, 0x01 }, 4, out, sizeof(out));
+	CHECK(n == 4 + 2 + 47 + 1 && out[6] == 0x01 && out[7] == 0x01);
+
+	// 1A 00: groups 01-03, channels 0001-0107, a blank channel FF; 1A 07: 0001-0099
+	ANSWER(f, B(0x1a, 0x00, 0x01, 0x01, 0x07), 0x1a, 0x00, 0x01, 0x01, 0x07, 0xff);
+	ANSWER(f, B(0x1a, 0x00, 0x03, 0x00, 0x01), 0x1a, 0x00, 0x03, 0x00, 0x01, 0xff);
+	FA(f, 0x1a, 0x00, 0x04, 0x00, 0x01);
+	FA(f, 0x1a, 0x00, 0x00, 0x00, 0x01);
+	FA(f, 0x1a, 0x00, 0x01, 0x01, 0x08);
+	ANSWER(f, B(0x1a, 0x07, 0x00, 0x99), 0x1a, 0x07, 0x00, 0x99, 0xff);
+	FA(f, 0x1a, 0x07, 0x01, 0x00);
+	FA(f, 0x1a, 0x07, 0x00, 0x00);
+
+	// 1A 05 0129 (CI-V Link / Unlink) read only; 27 13 accepts 00 only, reads 00
+	ANSWER(f, B(0x1a, 0x05, 0x01, 0x29), 0x1a, 0x05, 0x01, 0x29, 0x00);
+	FA(f, 0x1a, 0x05, 0x01, 0x29, 0x01);
+	ANSWER(f, B(0x27, 0x13), 0x27, 0x13, 0x00);
+	FB(f, 0x27, 0x13, 0x00);
+	FA(f, 0x27, 0x13, 0x01);
+
+	fakerig_close(f);
+}
+
 int main(void)
 {
 	// RX audio through SDL without a sound card
@@ -1079,6 +1248,7 @@ int main(void)
 	test_refused();
 	test_9700();
 	test_dw_reconnect();
+	test_9700_rules();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_fakerig: %d failed\n", G_FAILS);
