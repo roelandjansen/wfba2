@@ -486,6 +486,13 @@ bool link_poll(struct link_view *out)
 	G_LINK.last_tx_notices = info.tx_notices;
 	if (out->connected) {
 		session_get_state(G_LINK.s, &out->radio);
+		// libx6100_app addition 63: the D-STAR call signs as read (read only for now), on
+		// the log when they change, for a check against the rig's own screen
+		if ((out->radio.dv.my_valid || out->radio.dv.tx_valid || out->radio.dv.msg_valid) &&
+				memcmp(&out->radio.dv, &G_LINK.last_radio_state.dv, sizeof(out->radio.dv)) != 0)
+			log_msg("%s: DV MY \"%s\" /%s UR \"%s\" R1 \"%s\" R2 \"%s\" MSG \"%s\"", G_LINK.label,
+				out->radio.dv.my, out->radio.dv.my_note, out->radio.dv.ur, out->radio.dv.r1,
+				out->radio.dv.r2, out->radio.dv.msg);
 		G_LINK.last_radio_state = out->radio;
 		// A two-receiver rig on a one-channel RX codec: the rig mixes MAIN and SUB into
 		// it, so SUB's AF and MUTE do nothing and MAIN's act on both (IC-7760,
