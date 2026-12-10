@@ -233,6 +233,8 @@ struct ui_main {
 	time_t clock_sec;		/* the second shown */
 	lv_obj_t *net;			/* rx latency / rtt / loss (wfview's line), left of the clock */
 	int32_t net_w;
+	int32_t bar_w;		/* the status bar's width (the window's), 0 the design width */
+	bool net_shown;		/* the network figures shown: the status text stops before them */
 };
 
 static struct ui_main G_UI;
@@ -1867,6 +1869,8 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	G_UI.clock_sec = keep.clock_sec;
 	G_UI.net = keep.net;
 	G_UI.net_w = keep.net_w;
+	G_UI.bar_w = keep.bar_w;
+	G_UI.net_shown = keep.net_shown;
 	G_UI.meter_arc = keep.meter_arc;
 	G_UI.one_hz = keep.one_hz;
 
@@ -1918,6 +1922,8 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	ui_button_set_led(G_UI.btn_1hz, G_UI.one_hz);
 }
 
+static void status_width(void);	/* below */
+
 void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev)
 {
 	lv_obj_t *root = lv_obj_get_parent(page);
@@ -1944,7 +1950,7 @@ void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev)
 	G_UI.net_w = ui_digits_width(UI_F_TEXT, "latency 0000 ms | rtt 000 ms | loss 00000 / 0000000");
 	G_UI.net = ui_digits(G_UI.statusbar, UI_MAIN_W - G_UI.clock_w - G_UI.net_w - 32, 3, G_UI.net_w, UI_F_TEXT,
 		UI_C_STATUS_TEXT);
-	lv_obj_set_width(G_UI.status, UI_MAIN_W - G_UI.clock_w - G_UI.net_w - 48);
+	status_width();
 	build_menu_catcher(root);
 
 	// Two receivers until a rig says otherwise
@@ -1952,6 +1958,16 @@ void ui_main_create(lv_obj_t *page, const struct ui_main_events *ev)
 	ui_main_update(NULL);
 }
 
+
+// The status text up to the network figures while they show, else up to the clock
+// (2026-12-10: "Connecting to IC9700: IC-9700 busy (no client), retrying" was cut short
+// beside empty network figures)
+static void status_width(void)
+{
+	const int32_t w = G_UI.bar_w > 0 ? G_UI.bar_w : UI_MAIN_W;
+
+	lv_obj_set_width(G_UI.status, w - G_UI.clock_w - (G_UI.net_shown ? G_UI.net_w + 48 : 24));
+}
 void ui_main_fit(int32_t w, int32_t h)
 {
 	// The page (the RS-BA1 body) in the middle; the bars as wide as the window, the
@@ -1963,7 +1979,8 @@ void ui_main_fit(int32_t w, int32_t h)
 	lv_obj_set_width(G_UI.statusbar, w);
 	lv_obj_set_x(G_UI.clock, w - G_UI.clock_w - 8);
 	lv_obj_set_x(G_UI.net, w - G_UI.clock_w - G_UI.net_w - 32);
-	lv_obj_set_width(G_UI.status, w - G_UI.clock_w - G_UI.net_w - 48);
+	G_UI.bar_w = w;
+	status_width();
 	lv_obj_set_size(G_UI.menu_catcher, w, h - C_MENU_H);
 }
 
@@ -2336,6 +2353,10 @@ void ui_main_update(const struct link_view *v)
 		else
 			t[0] = '\0';
 		ui_digits_set(G_UI.net, t);
+		if ((t[0] != '\0') != G_UI.net_shown) {
+			G_UI.net_shown = t[0] != '\0';
+			status_width();
+		}
 	}
 	const int active = connected && st->rx_selected.valid ? st->rx_selected.value : 0;
 	const uint32_t step[2] = { v != NULL ? v->step_hz[0] : 100, v != NULL ? v->step_hz[1] : 100 };
