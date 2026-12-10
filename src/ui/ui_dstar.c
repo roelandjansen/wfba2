@@ -37,17 +37,17 @@ static const struct {
 	const char *key;
 	const char *hint;
 	enum dv_route kind;
-	enum dstar_list list;
+	enum dv_list list;
 } C_ROWS[] = {
-	{ "REFLECTOR", "LINK", "REF030 C", DV_LINK, DSTAR_REF },
-	{ "REPEATER", "ROUTE", "PI1ALK B", DV_REPEATER, DSTAR_RPT },
-	{ "CALL", "CALL", "PA3XYZ", DV_CALL, DSTAR_CALL },
+	{ "REFLECTOR", "LINK", "REF030 C", DV_LINK, DV_LIST_REF },
+	{ "REPEATER", "ROUTE", "PI1ALK B", DV_REPEATER, DV_LIST_RPT },
+	{ "CALL", "CALL", "PA3XYZ", DV_CALL, DV_LIST_CALL },
 };
 #define C_N_ROWS	(sizeof(C_ROWS) / sizeof(C_ROWS[0]))
 
 // The book: kept apart from the window, which comes and goes
 static struct {
-	struct dstar_book *book;
+	struct dv_book *book;
 	void (*changed)(void);
 	uint32_t seq;			/* changes with the book */
 	char learned[3][DV_FIELD + 1];	/* UR / R1 / R2 last learned from */
@@ -183,7 +183,7 @@ static void on_row_key(lv_event_t *e)
 		} else {
 			dv_field(f, t);
 		}
-		if (dstar_add(G_BOOK.book, C_ROWS[row].list, f))
+		if (dv_book_add(G_BOOK.book, C_ROWS[row].list, f))
 			book_changed();
 	}
 }
@@ -209,12 +209,12 @@ static void on_field_focus(lv_event_t *e)
 
 static void fill_lists(void)
 {
-	char opts[DSTAR_BOOK_N * (DV_FIELD + 1) + 4];
+	char opts[DV_BOOK_N * (DV_FIELD + 1) + 4];
 
 	if (G_BOOK.book == NULL)
 		return;
 	for (size_t row = 0; row < C_N_ROWS; row++) {
-		const enum dstar_list l = C_ROWS[row].list;
+		const enum dv_list l = C_ROWS[row].list;
 		size_t n = 0;
 
 		opts[0] = '\0';
@@ -406,7 +406,7 @@ void ui_dstar_place(int x, int y, int w, int h)
 	ui_sdl_set_size(G.disp, w, h);
 }
 
-void ui_dstar_book(struct dstar_book *book, void (*changed)(void))
+void ui_dstar_book(struct dv_book *book, void (*changed)(void))
 {
 	G_BOOK.book = book;
 	G_BOOK.changed = changed;
@@ -445,7 +445,7 @@ void ui_dstar_update(const struct link_view *v)
 		snprintf(G_BOOK.learned[0], sizeof(G_BOOK.learned[0]), "%s", v->radio.dv.ur);
 		snprintf(G_BOOK.learned[1], sizeof(G_BOOK.learned[1]), "%s", v->radio.dv.r1);
 		snprintf(G_BOOK.learned[2], sizeof(G_BOOK.learned[2]), "%s", v->radio.dv.r2);
-		if (dstar_learn(G_BOOK.book, v->radio.dv.ur, v->radio.dv.r1, v->radio.dv.r2))
+		if (dv_book_learn(G_BOOK.book, v->radio.dv.ur, v->radio.dv.r1, v->radio.dv.r2))
 			book_changed();
 	}
 	if (!G.open)

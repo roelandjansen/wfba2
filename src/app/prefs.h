@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "app/dstar.h"
+#include "core/dv.h"
 #include "app/memopad.h"
 
 #define PREFS_KEYER_N		8
@@ -102,7 +102,7 @@ struct prefs {
 	//
 	// The D-STAR book: repeaters, reflectors and calls learned (dstar_rpt, dstar_ref, dstar_call)
 	//
-	struct dstar_book dstar;
+	struct dv_book dstar;
 
 	//
 	// CW keyer memories M1-M8

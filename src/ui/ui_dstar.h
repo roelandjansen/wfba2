@@ -13,7 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "app/dstar.h"
+#include "core/dv.h"
 #include "app/link.h"
 
 #define UI_DSTAR_W	560
@@ -35,7 +35,7 @@ void ui_dstar_place(int x, int y, int w, int h);	/* w, h 0: the design size */
 // The book the lists come from (kept by the caller, in wfba2.conf), changed: stored
 //
 
-void ui_dstar_book(struct dstar_book *book, void (*changed)(void));
+void ui_dstar_book(struct dv_book *book, void (*changed)(void));
 
 //
 // Every pass of the main loop: the book learns from what the rig transmits with, the
