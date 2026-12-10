@@ -23,9 +23,11 @@ window, the arc meters, resizable windows, the one-receiver layout, a clock and 
 network figures in the status bar, Remote (the rig from standby on and back), BAND keys
 on the rig's band stacking registers, a tuning step per receiver and tuning by a click on
 a frequency digit, and memo pads kept by wfba2 (MP-W / MP-R). A few keys stay disabled
-because the rig has no command for them (GROUP down / up except on the IC-705 and IC-905,
-whose memory groups 00-99 they step; VSC where the rig file lacks it, so far
-all but the IC-785x). TPF and APF are dim outside RTTY and CW, VSC outside SSB, AM and FM,
+because the rig has no command for them (VSC where the rig file lacks it, so far all but
+the IC-785x). GROUP down / up steps the memory groups 00-99 on the IC-705 and IC-905 and
+browses the other bands' memories on the IC-9700 (a channel picked there takes its band
+first); it stays disabled on rigs without groups.
+TPF and APF are dim outside RTTY and CW, VSC outside SSB, AM and FM,
 as on the rig.
 
 Every feature is checked against fakerig (`make test`, and by hand). On the radios

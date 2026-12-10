@@ -2513,11 +2513,11 @@ void ui_main_update(const struct link_view *v)
 	}
 
 	//
-	// GROUP: the memory group the channels come from (addition 60), its keys only on a rig
-	// with Memory Group (IC-705, IC-905; the IC-9700's groups follow the band)
+	// GROUP: the memory group the channels come from (addition 60), its keys on a rig with
+	// groups: IC-705 / 905 (Memory Group), IC-9700 (a group per band: browsed, addition 62)
 	//
 	{
-		const bool has = connected && link_has_command("Memory Group");
+		const bool has = connected && link_memory_groups() > 1;	/* addition 62: the IC-9700 browses */
 		char g[16];
 
 		for (int i = 0; i < 2; i++)

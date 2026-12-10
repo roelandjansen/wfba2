@@ -1398,3 +1398,10 @@ int link_memory_group_step(int dir)
 	}
 	return rc;
 }
+
+int link_memory_groups(void)
+{
+	const struct rig_def *def = rig_def_now();
+
+	return def != NULL ? def->mem_groups : 0;
+}
