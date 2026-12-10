@@ -956,9 +956,15 @@ int link_band_reg_go(int main_sub, const struct radio_band_stack *b)
 {
 	const struct band_mode m = { b->mode_num >= 0, b->mode_num, b->data, b->filter };
 
+	int rc;
+
 	if (G_LINK.s == NULL || !b->valid || main_sub < 0 || main_sub > 1)
 		return -1;
-	return band_go(main_sub, b->freq_hz, &m);
+	rc = band_go(main_sub, b->freq_hz, &m);
+	// libx6100_app addition 61: its tone and duplex too, after the frequency and mode
+	if (rc == 0)
+		(void)session_band_stack_apply(G_LINK.s, (uint8_t)main_sub, b);
+	return rc;
 }
 
 // Addition 39: the band stacking register answer for the BAND key waiting, or after

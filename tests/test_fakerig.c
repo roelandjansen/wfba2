@@ -1168,6 +1168,73 @@ static void test_705_group(void)
 	link_wait();
 	rig_stop(&r);
 }
+
+//
+// A band stacking register picked from the list brings its tone and duplex (libx6100_app
+// addition 61): the 2 m register read with TONE 77.0 and DUP+, the rig changed after, the
+// pick sets them back
+//
+
+static bool wait_rig_bytes(struct rig_thread *r, const char *type, const uint8_t *want, size_t n)
+{
+	for (int i = 0; i < 100; i++) {
+		if (p_rig_bytes(r, type, want, n))
+			return true;
+		sleep_ms(50);
+	}
+	return false;
+}
+
+static void test_9700_reg_tone(void)
+{
+	static const uint8_t C_TONE_ON[] = { 0x01 };
+	static const uint8_t C_TONE_OFF[] = { 0x00 };
+	static const uint8_t C_T770[] = { 0x00, 0x07, 0x70 };
+	static const uint8_t C_T885[] = { 0x00, 0x08, 0x85 };
+	static const uint8_t C_DUP_PLUS[] = { 0x12 };
+	static const uint8_t C_SIMPLEX[] = { 0x10 };
+	struct rig_thread r;
+	struct conn c;
+	struct link_view v;
+	struct radio_band_stack regs[3];
+	int bsr;
+	int n = 0;
+
+	if (rig_start_file(&r, "user", "pass", C_RIG_DIR "/IC-9700.rig") != 0) {
+		G_FAILS++;
+		return;
+	}
+	G_RIG_FOR_VALUES = &r;
+	c = rig_conn(&r, "user", "pass");
+	CHECK(link_open(&c, C_RIG_DIR, false) == 0);
+	CHECK(wait_view(p_ready, NULL, 10.0, &v));
+
+	fakerig_set_value(r.f, "Tone Squelch Type", -1, C_TONE_ON, 1);
+	fakerig_set_value(r.f, "Tone Frequency", -1, C_T770, 3);
+	fakerig_set_value(r.f, "Split/Duplex", -1, C_DUP_PLUS, 1);
+	bsr = link_band_regs_read("144");
+	CHECK(bsr > 0);
+	for (int i = 0; i < 100 && n == 0; i++) {
+		n = link_band_regs(bsr, regs);
+		if (n == 0)
+			sleep_ms(50);
+	}
+	CHECK(n > 0 && regs[0].valid);
+	CHECK(regs[0].tone_valid && regs[0].tone_mode == 1 && regs[0].tone_tenths == 770);
+	CHECK(regs[0].dup_valid && regs[0].duplex == 2 && regs[0].offset_hz == 600000);
+
+	fakerig_set_value(r.f, "Tone Squelch Type", -1, C_TONE_OFF, 1);
+	fakerig_set_value(r.f, "Tone Frequency", -1, C_T885, 3);
+	fakerig_set_value(r.f, "Split/Duplex", -1, C_SIMPLEX, 1);
+	CHECK(link_band_reg_go(0, &regs[0]) == 0);
+	CHECK(wait_rig_bytes(&r, "Tone Squelch Type", C_TONE_ON, 1));
+	CHECK(wait_rig_bytes(&r, "Tone Frequency", C_T770, 3));
+	CHECK(wait_rig_bytes(&r, "Split/Duplex", C_DUP_PLUS, 1));
+
+	link_close();
+	link_wait();
+	rig_stop(&r);
+}
 //
 // IC-9700 firmware rules in fakerig (a CI-V study of firmware E1.50): raw CI-V through the
 // test hook, frame by frame. The rig is A2, the controller E0
@@ -1310,11 +1377,11 @@ static void test_9700_rules(void)
 	n = civ9700(f, (const uint8_t[]){ 0x25, 0x00 }, 2, out, sizeof(out));
 	CHECK(n > 6 && out[4] == 0x25);
 
-	// 1A 01: band codes 00 and 04 refused; a register answers 47 bytes
+	// 1A 01: band codes 00 and 04 refused; a register answers band, register and 47 bytes
 	FA(f, 0x1a, 0x01, 0x00, 0x01);
 	FA(f, 0x1a, 0x01, 0x04, 0x01);
 	n = civ9700(f, (const uint8_t[]){ 0x1a, 0x01, 0x01, 0x01 }, 4, out, sizeof(out));
-	CHECK(n == 4 + 2 + 47 + 1 && out[6] == 0x01 && out[7] == 0x01);
+	CHECK(n == 4 + 2 + 2 + 47 + 1 && out[6] == 0x01 && out[7] == 0x01);	/* band, register, 47 field bytes */
 
 	// 1A 00: groups 01-03, channels 0001-0107, a blank channel FF; 1A 07: 0001-0099
 	ANSWER(f, B(0x1a, 0x00, 0x01, 0x01, 0x07), 0x1a, 0x00, 0x01, 0x01, 0x07, 0xff);
@@ -1347,6 +1414,7 @@ int main(void)
 	test_9700_rules();
 	test_9700_gateway();
 	test_705_group();
+	test_9700_reg_tone();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_fakerig: %d failed\n", G_FAILS);

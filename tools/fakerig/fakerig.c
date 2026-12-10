@@ -1277,11 +1277,43 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		out[n++] = 0x00;
 		out[n++] = 0x08;
 		out[n++] = 0x85;
-		// An IC-9700 answers 47 bytes (band, register and the memory content fields, guide
-		// p.15): the rest as an empty register (no offset, blank call signs)
-		while (f->ic9700 && n < 47) {
-			out[n] = n >= 23 ? (uint8_t)' ' : 0x00;
-			n++;
+		// An IC-9700 answers band and register and then its memory fields from the
+		// frequency on, 47 bytes (MemFormat f-v: i data, j duplex / tone mode, m, n tone, o
+		// TSQL, p q DTCS, r, s offset, t u v call signs; libx6100_app addition 61): from
+		// the rig's present tone and duplex settings, the band's offset, blank call signs
+		if (f->ic9700) {
+			const struct value *vt = value_find(f, cmd_index(f, "Tone Squelch Type"), -1);
+			const struct value *vd = value_find(f, cmd_index(f, "Split/Duplex"), -1);
+			const struct value *tone = value_find(f, cmd_index(f, "Tone Frequency"), -1);
+			const struct value *tsql = value_find(f, cmd_index(f, "TSQL Frequency"), -1);
+			const int dup = vd != NULL && vd->len >= 1 ? (vd->d[0] == 0x12 ? 2 : vd->d[0] == 0x11 ? 1 : 0) : 0;
+			const uint64_t u = band_offset(f, hz) / 100u;
+
+			n = 9;	/* after the filter */
+			out[n++] = bcd1(data);
+			out[n++] = (uint8_t)((dup << 4) | (vt != NULL && vt->len >= 1 ? unbcd1(vt->d[0]) & 0x0f : 0));
+			out[n++] = 0x00;
+			for (int t = 0; t < 2; t++) {
+				const struct value *tv = t == 0 ? tone : tsql;
+
+				if (tv != NULL && tv->len >= 3) {
+					memcpy(out + n, tv->d, 3);
+				} else {
+					out[n] = 0x00;
+					out[n + 1] = 0x08;
+					out[n + 2] = 0x85;
+				}
+				n += 3;
+			}
+			out[n++] = 0x00;
+			out[n++] = 0x00;
+			out[n++] = 0x23;
+			out[n++] = 0x00;
+			out[n++] = (uint8_t)((u % 10u) | ((u / 10u % 10u) << 4));
+			out[n++] = (uint8_t)((u / 100u % 10u) | ((u / 1000u % 10u) << 4));
+			out[n++] = (uint8_t)((u / 10000u % 10u) | ((u / 100000u % 10u) << 4));
+			while (n < 2 + 47)
+				out[n++] = ' ';
 		}
 		civ_reply(f, from, -1, c->bytes, c->n, out, n);
 		return;

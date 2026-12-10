@@ -219,8 +219,10 @@ to see what a rig answers.
 - **BAND keys**: a click goes to the band, where this receiver was on it in this session
   (else the rig's latest band stacking register, else the band's default). A long press
   lists the band's three stacking registers as the rig's BAND STACKING REGISTER screen
-  (`1  144.300.000  USB`); a click on one goes there (frequency and mode; the rig keeps
-  duplex and tone per band). The rig's registers are read, not written.
+  (`1  144.300.000  USB`); a click on one goes there: its frequency and mode, then its tone
+  mode, tone and TSQL, and on the IC-9700 / 705 / 905 its duplex and offset (libx6100_app
+  addition 61; wfview takes frequency and mode only). A plain BAND key leaves those to the
+  rig, which keeps them per band. The rig's registers are read, not written.
 - **Scope(MAIN)** / **Scope(SUB)** (toolbar, or `--scope main|sub|both`): the spectrum
   scope of that receiver in a window of its own, as RS-BA1's: spectrum above,
   waterfall below. With one window open the radio shows that receiver's scope, with
