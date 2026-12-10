@@ -462,6 +462,22 @@ static size_t default_value(const struct fakerig *f, const char *type, const uin
 		out[2] = (uint8_t)((u / 10000u % 10u) | ((u / 100000u % 10u) << 4));
 		return 3;
 	}
+	{
+		// D-STAR (libx6100_app additions 63, 64): a station on a local repeater, as the
+		// IC-9700 trace answered (MY 8 + note 4, UR / R1 / R2 3 x 8, the message 20)
+		static const struct { const char *type; const char *text; } C_DV[] = {
+			{ "DV MY Call", "PA0FAK  RIG " },
+			{ "DV TX Call", "CQCQCQ  PI1FAK B        " },
+			{ "DV TX Message", "fakerig D-STAR      " },
+		};
+
+		for (size_t i = 0; i < sizeof(C_DV) / sizeof(C_DV[0]); i++) {
+			if (strcmp(type, C_DV[i].type) == 0) {
+				memcpy(out, C_DV[i].text, strlen(C_DV[i].text));
+				return strlen(C_DV[i].text);
+			}
+		}
+	}
 	if (strcmp(type, "DTCS Code/Polarity") == 0) {
 		// 023, TX and RX normal
 		out[0] = 0x00;

@@ -37,6 +37,7 @@
 #include "ui/ui_audio.h"
 #include "ui/ui_connect.h"
 #include "ui/ui_cwdec.h"
+#include "ui/ui_dstar.h"
 #include "ui/ui_main.h"
 #include "ui/ui_panels.h"
 #include "ui/ui_scope.h"
@@ -72,6 +73,7 @@ struct prog {
 	size_t n_closed;
 	bool scope_toggle[2];
 	bool cwdec_toggle;	/* the CW decoder window: open or close it in the main loop */
+	bool dstar_toggle;	/* the D-STAR window: open or close it in the main loop */
 	bool ascope_toggle;	/* the audio scope window: open or close it in the main loop */
 };
 
@@ -180,6 +182,52 @@ static void remember_scope(int ms, bool open)
 		}
 	}
 	w->open = open;
+}
+
+//
+// The D-STAR window: as the CW decoder window
+//
+
+static void remember_dstar(bool open)
+{
+	struct prefs_win *w = &G.prefs.win[PREFS_WIN_DSTAR];
+	int x;
+	int y;
+	int width;
+	int height;
+
+	if (ui_dstar_position(&x, &y)) {
+		w->valid = true;
+		w->x = x;
+		w->y = y;
+		if (ui_dstar_size(&width, &height)) {
+			w->w = width;
+			w->h = height;
+		}
+	}
+	w->open = open;
+}
+
+static void dstar_toggle_now(void)
+{
+	const struct prefs_win *w = &G.prefs.win[PREFS_WIN_DSTAR];
+
+	if (ui_dstar_is_open()) {
+		remember_dstar(false);
+		ui_dstar_close();
+		return;
+	}
+	if (!ui_dstar_open()) {
+		ui_main_set_status("Could not open the D-STAR window");
+		return;
+	}
+	if (w->valid)
+		ui_dstar_place(w->x, w->y, w->w, w->h);
+}
+
+static void on_dstar_toggle(void)
+{
+	G.dstar_toggle = true;
 }
 
 //
@@ -312,6 +360,7 @@ static void remember_windows(void)
 	for (int ms = 0; ms < 2; ms++)
 		remember_scope(ms, ui_scope_is_open(ms));
 	remember_cwdec(ui_cwdec_is_open());
+	remember_dstar(ui_dstar_is_open());
 	remember_ascope(ui_ascope_is_open());
 }
 
@@ -339,6 +388,11 @@ static void handle_windows(void)
 			ui_main_set_ascope_open(false);
 			continue;
 		}
+		if (ui_dstar_window(G.closed[i])) {	/* the D-STAR window's close button */
+			remember_dstar(false);
+			ui_dstar_close();
+			continue;
+		}
 		if (ui_cwdec_window(G.closed[i])) {	/* the CW decoder window's close button */
 			remember_cwdec(false);
 			ui_cwdec_close();
@@ -356,6 +410,10 @@ static void handle_windows(void)
 	if (G.ascope_toggle) {
 		G.ascope_toggle = false;
 		ascope_toggle_now();
+	}
+	if (G.dstar_toggle) {
+		G.dstar_toggle = false;
+		dstar_toggle_now();
 	}
 	if (G.cwdec_toggle) {
 		G.cwdec_toggle = false;
@@ -547,7 +605,7 @@ static const struct ui_main_events C_MAIN_EVENTS = {
 	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle,
 	on_voice_toggle, on_keyer_toggle, on_setmode_toggle, on_memory_toggle,
 	on_local_audio_changed, on_meter_changed, on_band_exchange_changed, on_keyer_text, on_cwdec_toggle,
-	on_ascope_toggle,
+	on_ascope_toggle, on_dstar_toggle,
 	on_memo_pad
 };
 
@@ -567,6 +625,7 @@ static void poll_timer(lv_timer_t *t)
 	ui_panels_update(&v);
 	rxtap_pump(v.connected ? link_session() : NULL);	/* the pass's RX audio for the decoder and the audio scope */
 	ui_cwdec_update(&v);	/* the decoder fed every 50 ms */
+	ui_dstar_update(&v);	/* the D-STAR book learns, the window */
 	ui_ascope_update(&v);
 	ui_audio_update();
 	ui_scope_set_update(&v);
@@ -785,6 +844,8 @@ int main(int argc, char *argv[])
 	G.scope_toggle[0] = G_START_SCOPE[0];
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
+	G.dstar_toggle = G.prefs.win[PREFS_WIN_DSTAR].open;
+	ui_dstar_book(&G.prefs.dstar, prefs_store);
 	G.ascope_toggle = G.prefs.win[PREFS_WIN_ASCOPE].open;
 	lv_timer_create(poll_timer, C_POLL_MS, NULL);
 	while (!G.quit) {

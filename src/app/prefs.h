@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "app/dstar.h"
 #include "app/memopad.h"
 
 #define PREFS_KEYER_N		8
@@ -22,6 +23,7 @@ enum prefs_window {
 	PREFS_WIN_SCOPE_SUB,
 	PREFS_WIN_CWDEC,	/* the CW decoder window */
 	PREFS_WIN_ASCOPE,	/* the audio scope window */
+	PREFS_WIN_DSTAR,	/* the D-STAR window */
 	PREFS_WIN_COUNT
 };
 
@@ -96,6 +98,11 @@ struct prefs_ascope {
 };
 
 struct prefs {
+
+	//
+	// The D-STAR book: repeaters, reflectors and calls learned (dstar_rpt, dstar_ref, dstar_call)
+	//
+	struct dstar_book dstar;
 
 	//
 	// CW keyer memories M1-M8

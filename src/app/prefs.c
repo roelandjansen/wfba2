@@ -17,7 +17,7 @@
 
 #include "app/paths.h"
 
-static const char *const C_WIN_KEYS[PREFS_WIN_COUNT] = { "main", "scope_main", "scope_sub", "cwdec", "ascope" };
+static const char *const C_WIN_KEYS[PREFS_WIN_COUNT] = { "main", "scope_main", "scope_sub", "cwdec", "ascope", "dstar" };
 
 void prefs_scope_defaults(struct prefs_scope *s)
 {
@@ -183,6 +183,14 @@ int prefs_load(struct prefs *p, const char *path)
 				memset(&p->memopad.pad[i], 0, sizeof(p->memopad.pad[i]));
 			continue;
 		}
+		if (strncmp(line, "dstar_", 6) == 0) {
+			static const char *const C_KEYS[DSTAR_LISTS] = { "dstar_rpt", "dstar_ref", "dstar_call" };
+
+			for (int l = 0; l < DSTAR_LISTS; l++)
+				if (strcmp(line, C_KEYS[l]) == 0)
+					dstar_parse(&p->dstar, (enum dstar_list)l, eq + 1);
+			continue;
+		}
 		if (strcmp(line, "audio_out") == 0 || strcmp(line, "audio_in") == 0) {
 			char *dst = line[6] == 'o' ? p->audio_out : p->audio_in;
 
@@ -238,6 +246,16 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "scope_wf_peak=%d\n", p->scope.wf_peak_grid);
 	fprintf(f, "scope_wf_marker_autohide=%d\n", p->scope.wf_marker_autohide ? 1 : 0);
 	fprintf(f, "scope_avg_main=%d\nscope_avg_sub=%d\n", p->scope.avg[0], p->scope.avg[1]);
+	{
+		static const char *const C_KEYS[DSTAR_LISTS] = { "dstar_rpt", "dstar_ref", "dstar_call" };
+		char t[DSTAR_BOOK_N * (DV_FIELD + 1) + 1];
+
+		for (int l = 0; l < DSTAR_LISTS; l++) {
+			dstar_format(&p->dstar, (enum dstar_list)l, t, sizeof(t));
+			if (t[0] != '\0')
+				fprintf(f, "%s=%s\n", C_KEYS[l], t);
+		}
+	}
 	fprintf(f, "audio_out=%s\n", p->audio_out);
 	fprintf(f, "audio_in=%s\n", p->audio_in);
 	fprintf(f, "af_main=%d\naf_sub=%d\n", p->af[0], p->af[1]);

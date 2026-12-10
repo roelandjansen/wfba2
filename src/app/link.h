@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "app/conns.h"
+#include "core/dv.h"
 #include "app/controls.h"
 #include "core/session.h"
 #include "platform/native/audio_sdl.h"
@@ -208,6 +209,11 @@ int link_memory_recall(int channel);
 int link_memory_clear(int channel);
 int link_memory_group_step(int dir);		/* addition 60: GROUP down (-1) / up (+1); the channels read again */
 int link_memory_groups(void);			/* the rig's memory groups (MemGroups), 0 none */
+
+// D-STAR (libx6100_app additions 63, 64): a route (core/dv.h) from the local repeater the
+// rig has in R1, set as UR / R1 / R2. 0, -1 not connected or no repeater in R1 yet, -2 the
+// target does not fit (a call, "PI1ALK B", "REF030 C"), else the core's error
+int link_dv_route(enum dv_route kind, const char *target);
 
 //
 // Scope fixed edges (UI thread): the rig file's edge ranges (1..count, their ends in

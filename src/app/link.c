@@ -1412,3 +1412,17 @@ int link_memory_groups(void)
 
 	return def != NULL ? def->mem_groups : 0;
 }
+
+int link_dv_route(enum dv_route kind, const char *target)
+{
+	const struct radio_state *st = &G_LINK.last_radio_state;
+	struct dv_calls c;
+	char gw[DV_FIELD + 1];
+
+	if (G_LINK.s == NULL || !st->dv.tx_valid || !dv_gateway_of(st->dv.r1, gw))
+		return -1;
+	if (dv_route_make(kind, st->dv.r1, target, &c) != 0)
+		return -2;
+	log_msg("%s: DV %s: UR \"%s\" R1 \"%s\" R2 \"%s\"", G_LINK.label, dv_route_name(kind), c.ur, c.r1, c.r2);
+	return session_set_dv_tx(G_LINK.s, c.ur, c.r1, c.r2);
+}

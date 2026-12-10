@@ -259,6 +259,18 @@ to see what a rig answers.
   The decoder is x6100_trx's (libx6100_app addition 36); it can put a stray character
   before the first letter after silence. **Voice** (toolbar): plays the rig's voice TX
   memories T1-T8, **STOP** stops.
+- **D-STAR** (View > D-STAR; IC-9700, IC-705, IC-905): what the rig transmits with, as its
+  DV screen shows it: MY and its note, UR, R1 and R2 in fixed cells, the route they make
+  (Local CQ, Gateway CQ, Reflector REF030 C, Repeater PI1ALK B, Echo, ...) and the TX
+  message (libx6100_app additions 63, 64). Keys set a route from the local repeater the rig
+  has in R1 (pick it on the rig, DR): **LOCAL CQ** (UR CQCQCQ, R2 blank), **GW CQ** (R2 the
+  repeater's gateway, `PI1UTR G`), **ECHO**, **INFO**, **UNLINK**, and with a target typed
+  or picked from "used before": **LINK** a reflector (`REF030 C` sets UR `REF030CL`),
+  **ROUTE** to another repeater (`PI1ALK B` sets UR `/PI1ALKB`), **CALL** a station. The
+  key of the route in use is lit. Repeaters, reflectors and calls used, from the rig's
+  own DR mode or from here, are learned (wfba2.conf: `dstar_rpt`, `dstar_ref`,
+  `dstar_call`, 12 each, newest first). Only UR / R1 / R2 are set; MY and the message stay
+  the rig's.
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before

@@ -58,6 +58,7 @@ struct ui_main_events {
 	const char *(*keyer_text)(int i);
 	void (*cwdec_toggle)(void);
 	void (*ascope_toggle)(void);	/* toolbar Scope(Audio): the audio scope window opened or closed */
+	void (*dstar_toggle)(void);	/* View > D-STAR: the D-STAR window opened or closed */
 
 	//
 	// MP-W (write true) / MP-R: the memo pads, for MAIN (0) or SUB (1), the selected receiver

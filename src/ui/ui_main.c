@@ -29,6 +29,7 @@
 #include "ui/ui_ascope.h"
 #include "ui/ui_audio.h"
 #include "ui/ui_cwdec.h"
+#include "ui/ui_dstar.h"
 #include "ui/ui_panels.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
@@ -743,6 +744,7 @@ static void ev_voice(void) { if (G_UI.ev->voice_toggle != NULL) G_UI.ev->voice_t
 static void ev_keyer(void) { if (G_UI.ev->keyer_toggle != NULL) G_UI.ev->keyer_toggle(); }
 static void ev_setmode(void) { if (G_UI.ev->setmode_toggle != NULL) G_UI.ev->setmode_toggle(); }
 static void ev_cwdec(void) { if (G_UI.ev->cwdec_toggle != NULL) G_UI.ev->cwdec_toggle(); }
+static void ev_dstar(void) { if (G_UI.ev->dstar_toggle != NULL) G_UI.ev->dstar_toggle(); }
 static void ev_ascope(void) { if (G_UI.ev->ascope_toggle != NULL) G_UI.ev->ascope_toggle(); }
 static void ev_mic_set(void) { on_mic_set(NULL); }
 static bool is_connected(void) { return G_UI.connected; }
@@ -780,6 +782,7 @@ static const struct menu_item C_MENU_VIEW[] = {
 	{ "Voice", NULL, NULL, ui_panels_voice_open, ev_voice },
 	{ "CW Keyer", NULL, NULL, ui_panels_keyer_open, ev_keyer },
 	{ "CW Decoder", NULL, NULL, ui_cwdec_is_open, ev_cwdec },
+	{ "D-STAR", NULL, NULL, ui_dstar_is_open, ev_dstar },
 	{ "Set Mode", NULL, NULL, ui_panels_setmode_open, ev_setmode },
 };
 

@@ -1132,7 +1132,7 @@ static bool p_one_ready(const struct link_view *v, const void *arg)
 
 static bool p_rig_bytes(struct rig_thread *r, const char *type, const uint8_t *want, size_t n)
 {
-	uint8_t got[8];
+	uint8_t got[32];
 	size_t len = 0;
 
 	return fakerig_value(r->f, type, -1, got, sizeof(got), &len) && len == n && memcmp(got, want, n) == 0;
@@ -1230,6 +1230,54 @@ static void test_9700_reg_tone(void)
 	CHECK(wait_rig_bytes(&r, "Tone Squelch Type", C_TONE_ON, 1));
 	CHECK(wait_rig_bytes(&r, "Tone Frequency", C_T770, 3));
 	CHECK(wait_rig_bytes(&r, "Split/Duplex", C_DUP_PLUS, 1));
+
+	link_close();
+	link_wait();
+	rig_stop(&r);
+}
+
+//
+// D-STAR routes on a fake IC-9700 (libx6100_app additions 63, 64): the call signs read,
+// gateway CQ and a reflector link set from the repeater in R1, read back
+//
+
+static bool p_dv_read(const struct link_view *v, const void *arg)
+{
+	(void)arg;
+	return v->connected && v->radio.dv.tx_valid && v->radio.dv.my_valid;
+}
+
+static bool p_dv_ur(const struct link_view *v, const void *arg)
+{
+	return v->connected && v->radio.dv.tx_valid && strcmp(v->radio.dv.ur, (const char *)arg) == 0;
+}
+
+static void test_9700_dv(void)
+{
+	static const uint8_t C_GW[] = "CQCQCQ  PI1FAK BPI1FAK G";
+	static const uint8_t C_LINK[] = "REF030CLPI1FAK BPI1FAK G";
+	struct rig_thread r;
+	struct conn c;
+	struct link_view v;
+
+	if (rig_start_file(&r, "user", "pass", C_RIG_DIR "/IC-9700.rig") != 0) {
+		G_FAILS++;
+		return;
+	}
+	G_RIG_FOR_VALUES = &r;
+	c = rig_conn(&r, "user", "pass");
+	CHECK(link_open(&c, C_RIG_DIR, false) == 0);
+	CHECK(wait_view(p_ready, NULL, 10.0, &v));
+	CHECK(wait_view(p_dv_read, NULL, 10.0, &v));
+	CHECK(strcmp(v.radio.dv.my, "PA0FAK  ") == 0 && strcmp(v.radio.dv.r1, "PI1FAK B") == 0);
+
+	CHECK(link_dv_route(DV_GATEWAY, NULL) == 0);
+	CHECK(wait_rig_bytes(&r, "DV TX Call", C_GW, 24));
+	CHECK(wait_view(p_dv_ur, "CQCQCQ  ", 5.0, &v) && strcmp(v.radio.dv.r2, "PI1FAK G") == 0);
+	CHECK(link_dv_route(DV_LINK, "REF030 C") == 0);
+	CHECK(wait_rig_bytes(&r, "DV TX Call", C_LINK, 24));
+	CHECK(wait_view(p_dv_ur, "REF030CL", 5.0, &v));
+	CHECK(link_dv_route(DV_LINK, "REF030") == -2);		/* no module */
 
 	link_close();
 	link_wait();
@@ -1415,6 +1463,7 @@ int main(void)
 	test_9700_gateway();
 	test_705_group();
 	test_9700_reg_tone();
+	test_9700_dv();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_fakerig: %d failed\n", G_FAILS);
