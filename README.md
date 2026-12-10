@@ -14,6 +14,12 @@ Phil Taylor (M0VSE), GPLv3).
 *wfba2 on an IC-7760: MAIN in CW with the arc meters, the MAIN scope (FIX) and the SUB
 scope (SCROLL-F), and the CW decoder reading MAIN.*
 
+![wfba2 on an IC-9700 in DV: the main window, the MAIN scope, the audio scope on TX and the D-STAR window](docs/wfba2-ic9700.png)
+
+*wfba2 on an IC-9700 on a 2560x1440 display: MAIN in DV on 70 cm with DUP-, the MAIN scope
+(CENTER), the audio scope showing the TX audio, and the D-STAR window with an echo test
+via the local repeater's gateway.*
+
 ## Status
 
 All of `docs/PLAN.md`: the main window with its receiver controls and TX, the Connect
