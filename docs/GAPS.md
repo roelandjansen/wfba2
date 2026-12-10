@@ -36,7 +36,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | TS-100 | client step | yes | done (a step per receiver in wfba2: each TS steps its own; the session step set before each tune) |
 | RIT / dTX | RIT Status, RIT TX Status, RIT Frequency | yes | done |
 | DUAL-W / SPLIT | VFO Dual Watch, Split/Duplex | yes | done |
-| MEMO / GROUP | Memory Mode, Memory Contents | yes (additions 18, 19) | MEMO done (the channel selected from wfba2 and its name); GROUP 1 (one group on these rigs) |
+| MEMO / GROUP | Memory Mode, Memory Contents | yes (additions 18, 19) | MEMO done (the channel selected from wfba2 and its name); GROUP the group the channels come from (1 on rigs without groups; IC-705 / 905 00-99, the IC-9700 its band's) |
 | TBW | SSB TX Bandwidth | yes | done |
 | TX / RX lamp | Transceiver Status | yes | done |
 
@@ -90,7 +90,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | M=S, CHANGE | VFO Equal MS, VFO Swap M/S | commands without value | done |
 | XFC | XFC Status | yes | done (on / off) |
 | RIT dial, CLEAR | RIT Frequency | yes | done (10 Hz a step) |
-| MW, M-CLR, MEMO down / up | Memory Write, Memory Clear, Memory Mode | yes (in order after the select, addition 19) | done; GROUP down / up disabled (one group) |
+| MW, M-CLR, MEMO down / up | Memory Write, Memory Clear, Memory Mode | yes (in order after the select, addition 19) | done; GROUP down / up on rigs with Memory Group (08 A0: IC-705, IC-905; addition 60), disabled on the others (the IC-9700's groups follow the band) |
 | MP-W, MP-R (memo pad) | none | missing | done in wfba2: 5 memo pads kept in wfba2.conf, MP-W writes the selected receiver's frequency and mode, MP-R recalls newest first (no CI-V command for the rig's own) |
 | Band keys 1.8 ... 50 | rig file bands | yes | done (the rig's band stacking register, addition 39; without one the last frequency and mode per band in wfba2, FT8 first) |
 | GENE | the rig file's Gen band | yes | done (as the band keys: 9.600 MHz first, then the last general coverage frequency) |
@@ -203,6 +203,7 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C53 | Band stacking registers 1-3 read one by one (the BAND key long press lists them) | 14+ | done, `9b406fd` (addition 57) |
 | C54 | The service block 1A D0-E7 never sent (All Reset, the MAC address write, the calibration record), whatever a rig file says; IC-9700.rig notes on what not to use | 14+ | done, `597c913` (addition 58) |
 | C55 | A rig that refuses (FA) what it always answers told from the refusals (IC-9700 DV gateway terminal / access point mode, the ID query too); the recurring Scope On/Off held meanwhile; shown in the status bar | 14+ | done, `e15b6a7`, `710e45e` (addition 59) |
+| C56 | Memory group down / up (Memory Group, 08 A0, set only) on the IC-705 / 905, the channels read from the group; refusals not counted while keyed (addition 59) | 14+ | done, `2bedcb3` (addition 60), `ff783f1` |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`

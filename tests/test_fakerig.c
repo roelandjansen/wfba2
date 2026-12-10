@@ -1113,6 +1113,61 @@ static void test_9700_gateway(void)
 	link_wait();
 	rig_stop(&r);
 }
+
+//
+// GROUP up on an IC-705 (libx6100_app addition 60): Memory Group set to 00 01 on the rig,
+// the group shown as 1
+//
+
+static bool p_mem_group(const struct link_view *v, const void *arg)
+{
+	return v->connected && v->radio.mem_group.valid && v->radio.mem_group.value == *(const int *)arg;
+}
+
+static bool p_one_ready(const struct link_view *v, const void *arg)
+{
+	(void)arg;
+	return v->connected && v->radio.rig_valid && v->radio.rx[0].freq_valid[0];
+}
+
+static bool p_rig_bytes(struct rig_thread *r, const char *type, const uint8_t *want, size_t n)
+{
+	uint8_t got[8];
+	size_t len = 0;
+
+	return fakerig_value(r->f, type, -1, got, sizeof(got), &len) && len == n && memcmp(got, want, n) == 0;
+}
+
+static void test_705_group(void)
+{
+	static const uint8_t C_G01[] = { 0x00, 0x01 };
+	struct rig_thread r;
+	struct conn c;
+	struct link_view v;
+	bool set = false;
+
+	if (rig_start_file(&r, "user", "pass", C_RIG_DIR "/IC-705.rig") != 0) {
+		G_FAILS++;
+		return;
+	}
+	G_RIG_FOR_VALUES = &r;
+	c = rig_conn(&r, "user", "pass");
+	CHECK(link_open(&c, C_RIG_DIR, false) == 0);
+	CHECK(wait_view(p_one_ready, NULL, 10.0, &v));
+	CHECK(link_has_command("Memory Group"));
+	CHECK(link_memory_group_step(1) == 0);
+	CHECK(wait_view(p_mem_group, &(const int){ 1 }, 5.0, &v));
+	for (int i = 0; i < 100 && !set; i++) {
+		set = p_rig_bytes(&r, "Memory Group", C_G01, sizeof(C_G01));
+		if (!set)
+			sleep_ms(50);
+	}
+	CHECK(set);
+
+	link_close();
+	link_wait();
+	rig_stop(&r);
+}
 //
 // IC-9700 firmware rules in fakerig (a CI-V study of firmware E1.50): raw CI-V through the
 // test hook, frame by frame. The rig is A2, the controller E0
@@ -1291,6 +1346,7 @@ int main(void)
 	test_dw_reconnect();
 	test_9700_rules();
 	test_9700_gateway();
+	test_705_group();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_fakerig: %d failed\n", G_FAILS);

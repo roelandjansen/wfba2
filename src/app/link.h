@@ -206,6 +206,7 @@ int link_memory_select(int channel);
 int link_memory_write(int channel);
 int link_memory_recall(int channel);
 int link_memory_clear(int channel);
+int link_memory_group_step(int dir);		/* addition 60: GROUP down (-1) / up (+1); the channels read again */
 
 //
 // Scope fixed edges (UI thread): the rig file's edge ranges (1..count, their ends in

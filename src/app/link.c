@@ -1376,3 +1376,19 @@ bool link_att_na(int main_sub)
 	rx = &G_LINK.last_radio_state.rx[link_rx_index(&G_LINK.last_radio_state, main_sub)];
 	return rx->freq_valid[0] && rx->freq_hz[0] > def->att_max_hz;
 }
+
+// GROUP down / up (libx6100_app addition 60): rigs with Memory Group (IC-705, IC-905); the
+// table empties for the new group, so its channels are read again
+int link_memory_group_step(int dir)
+{
+	int rc;
+
+	if (G_LINK.s == NULL)
+		return -1;
+	rc = session_memory_group_step(G_LINK.s, dir);
+	if (rc == 0) {
+		log_msg("%s: memory group %s", G_LINK.label, dir < 0 ? "down" : "up");
+		link_memory_read_all();
+	}
+	return rc;
+}

@@ -217,6 +217,7 @@ struct ui_main {
 	size_t n_mode_keys;
 	int active;			/* the selected receiver: 0 MAIN, 1 SUB */
 	int mem_channel;		/* the rig's memory channel, 0 unknown */
+	lv_obj_t *btn_group[2];	/* GROUP down / up: rigs with Memory Group (addition 60) */
 	bool connected;
 
 	//
@@ -317,6 +318,12 @@ static void on_memo_step(lv_event_t *e)
 		ch = first;
 	link_memory_select(ch);
 	link_memory_read(ch);
+}
+
+// GROUP down / up (libx6100_app addition 60): the IC-705 / 905's memory groups 00-99
+static void on_group_step(lv_event_t *e)
+{
+	link_memory_group_step((int)(intptr_t)lv_event_get_user_data(e));
 }
 
 // MP-W (user data 1) / MP-R (0): the memo pads of the selected receiver
@@ -1733,8 +1740,10 @@ static void build_lower(lv_obj_t *body)
 	ui_text(p, 116, 106, "GROUP", UI_F_TEXT, UI_C_PANEL_TITLE);
 	ui_button_on_click(ui_button(p, 12, 124, 34, 22, LV_SYMBOL_DOWN, false), on_memo_step, (void *)(intptr_t)-1);
 	ui_button_on_click(ui_button(p, 52, 124, 34, 22, LV_SYMBOL_UP, false), on_memo_step, (void *)(intptr_t)1);
-	later(ui_button(p, 106, 124, 34, 22, LV_SYMBOL_DOWN, false));
-	later(ui_button(p, 146, 124, 34, 22, LV_SYMBOL_UP, false));
+	G_UI.btn_group[0] = ui_button(p, 106, 124, 34, 22, LV_SYMBOL_DOWN, false);	/* addition 60 */
+	ui_button_on_click(G_UI.btn_group[0], on_group_step, (void *)(intptr_t)-1);
+	G_UI.btn_group[1] = ui_button(p, 146, 124, 34, 22, LV_SYMBOL_UP, false);
+	ui_button_on_click(G_UI.btn_group[1], on_group_step, (void *)(intptr_t)1);
 	ui_text(p, 12, 148, "DOWN   UP", UI_F_SMALL, UI_C_PANEL_TITLE);
 	ui_text(p, 106, 148, "DOWN   UP", UI_F_SMALL, UI_C_PANEL_TITLE);
 	ui_button_on_click(ui_button(p, 12, 172, 72, 22, "MW", false), on_mw, NULL);
@@ -2501,6 +2510,25 @@ void ui_main_update(const struct link_view *v)
 			snprintf(memo, sizeof(memo), "%d: %s", G_UI.mem_channel, m.name);
 		set_label(G_UI.rx[0].memo, memo);
 		set_label(G_UI.rx[1].memo, memo);
+	}
+
+	//
+	// GROUP: the memory group the channels come from (addition 60), its keys only on a rig
+	// with Memory Group (IC-705, IC-905; the IC-9700's groups follow the band)
+	//
+	{
+		const bool has = connected && link_has_command("Memory Group");
+		char g[16];
+
+		for (int i = 0; i < 2; i++)
+			if (lv_obj_has_state(G_UI.btn_group[i], LV_STATE_DISABLED) == has)
+				lv_obj_set_state(G_UI.btn_group[i], LV_STATE_DISABLED, !has);
+		if (connected && st->mem_group.valid)
+			snprintf(g, sizeof(g), "%d:", st->mem_group.value);
+		else
+			snprintf(g, sizeof(g), "1:");
+		set_label(G_UI.rx[0].group_val, g);
+		set_label(G_UI.rx[1].group_val, g);
 	}
 
 	//
