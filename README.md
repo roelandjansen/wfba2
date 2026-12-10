@@ -259,7 +259,8 @@ to see what a rig answers.
   The decoder is x6100_trx's (libx6100_app addition 36); it can put a stray character
   before the first letter after silence. **Voice** (toolbar): plays the rig's voice TX
   memories T1-T8, **STOP** stops.
-- **D-STAR** (View > D-STAR; IC-9700, IC-705, IC-905): what the rig transmits with, as its
+- **D-STAR** (toolbar D-STAR, also View > D-STAR; IC-9700, IC-705, IC-905; the tile only on rigs
+  with D-STAR, lit while the window is open): what the rig transmits with, as its
   DV screen shows it: MY and its note, UR, R1 and R2 in fixed cells, the route they make
   (Local CQ, Gateway CQ, Reflector REF030 C, Repeater PI1ALK B, Echo, ...) and the TX
   message (libx6100_app additions 63, 64). Keys set a route from the local repeater the rig

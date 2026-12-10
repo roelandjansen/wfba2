@@ -108,6 +108,8 @@ struct ui_main {
 	bool power_on_sent;		/* switched on from Remote: "switching on" until the rig answers */
 	lv_obj_t *tool_scope_tile[2];
 	lv_obj_t *tool_ascope_tile;	/* Scope(Audio) */
+	lv_obj_t *tool_dstar_tile;	/* D-STAR: rigs with D-STAR call signs (2026-12-10) */
+	lv_obj_t *tool_dstar_cap;
 	bool scope_open[2];		/* the scope windows, for View */
 
 	// Menu bar: the titles, the open menu (-1 none) and the click catcher under it
@@ -745,6 +747,7 @@ static void ev_keyer(void) { if (G_UI.ev->keyer_toggle != NULL) G_UI.ev->keyer_t
 static void ev_setmode(void) { if (G_UI.ev->setmode_toggle != NULL) G_UI.ev->setmode_toggle(); }
 static void ev_cwdec(void) { if (G_UI.ev->cwdec_toggle != NULL) G_UI.ev->cwdec_toggle(); }
 static void ev_dstar(void) { if (G_UI.ev->dstar_toggle != NULL) G_UI.ev->dstar_toggle(); }
+static void on_dstar_tool(lv_event_t *e) { (void)e; ev_dstar(); }
 static void ev_ascope(void) { if (G_UI.ev->ascope_toggle != NULL) G_UI.ev->ascope_toggle(); }
 static void ev_mic_set(void) { on_mic_set(NULL); }
 static bool is_connected(void) { return G_UI.connected; }
@@ -1064,6 +1067,9 @@ static void build_toolbar(lv_obj_t *scr)
 	G_UI.tool_scope_tile[1] = tool(bar, 478, LV_SYMBOL_IMAGE, "Scope(SUB)", NULL, &G_UI.tool_scope_cap[1]);
 	lv_obj_add_event_cb(G_UI.tool_scope_tile[1], on_scope, LV_EVENT_CLICKED, (void *)(intptr_t)1);
 	G_UI.tool_ascope_tile = tool(bar, 556, LV_SYMBOL_VOLUME_MAX, "Scope(Audio)", on_ascope, &G_UI.tool_ascope_cap);
+	G_UI.tool_dstar_tile = tool(bar, 634, LV_SYMBOL_SHUFFLE, "D-STAR", on_dstar_tool, &G_UI.tool_dstar_cap);
+	lv_obj_add_flag(G_UI.tool_dstar_tile, LV_OBJ_FLAG_HIDDEN);	/* shown for a rig with D-STAR */
+	lv_obj_add_flag(G_UI.tool_dstar_cap, LV_OBJ_FLAG_HIDDEN);
 	G_UI.tool_tail[0] = tool(bar, 634, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, &G_UI.tool_tail_cap[0]);
 	G_UI.tool_tail[1] = tool(bar, 712, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, &G_UI.tool_tail_cap[1]);
 	G_UI.tool_tail[2] = tool(bar, 790, LV_SYMBOL_CLOSE, "Exit", on_quit, &G_UI.tool_tail_cap[2]);
@@ -1843,6 +1849,8 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	memcpy(G_UI.tool_scope_cap, keep.tool_scope_cap, sizeof(G_UI.tool_scope_cap));
 	G_UI.tool_ascope_tile = keep.tool_ascope_tile;
 	G_UI.tool_ascope_cap = keep.tool_ascope_cap;
+	G_UI.tool_dstar_tile = keep.tool_dstar_tile;
+	G_UI.tool_dstar_cap = keep.tool_dstar_cap;
 	memcpy(G_UI.tool_tail, keep.tool_tail, sizeof(G_UI.tool_tail));
 	memcpy(G_UI.tool_tail_cap, keep.tool_tail_cap, sizeof(G_UI.tool_tail_cap));
 	memcpy(G_UI.scope_open, keep.scope_open, sizeof(G_UI.scope_open));
@@ -1889,11 +1897,22 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	lv_obj_update_flag(G_UI.tool_scope_cap[1], LV_OBJ_FLAG_HIDDEN, single);
 	lv_obj_set_x(G_UI.tool_ascope_tile, 556 - (single ? 78 : 0) + 10);
 	lv_obj_set_x(G_UI.tool_ascope_cap, 556 - (single ? 78 : 0) - 5);
-	for (int i = 0; i < 3; i++) {
-		const int32_t x = 634 + i * 78 - (single ? 78 : 0);
+	// D-STAR (2026-12-10): a tile after Scope(Audio) on a rig with D-STAR call signs, the
+	// tiles after it one along
+	{
+		const bool dv = def != NULL && rigfile_cmd(def, "DV TX Call") != NULL;
+		const int32_t x = 634 - (single ? 78 : 0);
 
-		lv_obj_set_x(G_UI.tool_tail[i], x + 10);	/* as tool(): the tile 10 in, the caption 5 out */
-		lv_obj_set_x(G_UI.tool_tail_cap[i], x - 5);
+		lv_obj_update_flag(G_UI.tool_dstar_tile, LV_OBJ_FLAG_HIDDEN, !dv);
+		lv_obj_update_flag(G_UI.tool_dstar_cap, LV_OBJ_FLAG_HIDDEN, !dv);
+		lv_obj_set_x(G_UI.tool_dstar_tile, x + 10);
+		lv_obj_set_x(G_UI.tool_dstar_cap, x - 5);
+		for (int i = 0; i < 3; i++) {
+			const int32_t xt = x + (dv ? 78 : 0) + i * 78;
+
+			lv_obj_set_x(G_UI.tool_tail[i], xt + 10);
+			lv_obj_set_x(G_UI.tool_tail_cap[i], xt - 5);
+		}
 	}
 	ui_main_set_meter_arc(G_UI.meter_arc);
 	ui_button_set_led(G_UI.btn_1hz, G_UI.one_hz);
@@ -2513,6 +2532,19 @@ void ui_main_update(const struct link_view *v)
 			snprintf(memo, sizeof(memo), "%d: %s", G_UI.mem_channel, m.name);
 		set_label(G_UI.rx[0].memo, memo);
 		set_label(G_UI.rx[1].memo, memo);
+	}
+
+	// The D-STAR tile lit while its window is open, as Scope(Audio)'s (set on a change only)
+	{
+		static int lit = -1;
+		const int dv_open = ui_dstar_is_open() ? 1 : 0;
+
+		if (G_UI.tool_dstar_tile != NULL && dv_open != lit) {
+			lit = dv_open;
+			lv_obj_set_style_bg_color(G_UI.tool_dstar_tile, lv_color_hex(dv_open ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
+			lv_obj_set_style_bg_grad_color(G_UI.tool_dstar_tile,
+				lv_color_hex(dv_open ? 0x0c3a78 : UI_C_TOOL_TILE2), 0);
+		}
 	}
 
 	//
