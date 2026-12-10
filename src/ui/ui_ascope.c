@@ -65,7 +65,8 @@ static struct {
 	//
 	// Widgets
 	//
-	lv_obj_t *btn_rx[2];		/* MAIN / SUB, with one pane */
+	lv_obj_t *btn_rx[3];		/* MAIN / SUB, with one pane; TX (2026-12-10) */
+	bool tx_view;			/* the TX audio shown: TX picked, or keyed from wfba2 */
 	lv_obj_t *btn_span;
 	lv_obj_t *btn_avg;
 	lv_obj_t *btn_ref;
@@ -179,8 +180,9 @@ static void show_settings(void)
 	char t[32];
 	char k[16];
 
-	for (int i = 0; i < 2; i++)
-		ui_button_set_led(G.btn_rx[i], s->rx == i);
+	// The source in view lit: TX while keyed from wfba2 too (2026-12-10)
+	for (int i = 0; i < 3; i++)
+		ui_button_set_led(G.btn_rx[i], G.tx_view ? i == 2 : s->rx == i);
 	khz_text(span_hz(&G.pane[0]), k, sizeof(k));
 	snprintf(t, sizeof(t), "SPAN %s", k);
 	button_text(G.btn_span, t);
@@ -400,7 +402,7 @@ static void layout(void)
 	lv_obj_set_pos(G.note, C_PAD, C_HEAD_H + G.spec_h / 2 - 8);
 	lv_obj_set_width(G.note, (int)G.w - 2 * C_PAD);
 	for (int i = 0; i < 2; i++)
-		lv_obj_update_flag(G.btn_rx[i], LV_OBJ_FLAG_HIDDEN, G.dual);
+		lv_obj_update_flag(G.btn_rx[i], LV_OBJ_FLAG_HIDDEN, G.dual);	/* MAIN / SUB; TX stays */
 }
 
 static void ascope_fit(lv_display_t *disp, int32_t w, int32_t h, void *user)
@@ -526,15 +528,16 @@ static void build(lv_obj_t *scr)
 {
 	G.btn_rx[0] = ui_button(scr, C_PAD, 6, 60, 22, "MAIN", true);
 	G.btn_rx[1] = ui_button(scr, C_PAD + 64, 6, 60, 22, "SUB", true);
-	for (int i = 0; i < 2; i++)
+	G.btn_rx[2] = ui_button(scr, C_PAD + 128, 6, 48, 22, "TX", true);	/* libx6100_app addition 66 */
+	for (int i = 0; i < 3; i++)
 		ui_button_on_click(G.btn_rx[i], on_rx, (void *)(intptr_t)i);
-	G.btn_span = ui_button(scr, 144, 6, 86, 22, "SPAN", false);
+	G.btn_span = ui_button(scr, 196, 6, 86, 22, "SPAN", false);
 	ui_button_on_click(G.btn_span, on_span, NULL);
-	G.btn_avg = ui_button(scr, 234, 6, 70, 22, "AVG", false);
+	G.btn_avg = ui_button(scr, 286, 6, 70, 22, "AVG", false);
 	ui_button_on_click(G.btn_avg, on_avg, NULL);
-	G.btn_ref = ui_button(scr, 308, 6, 86, 22, "REF", false);
+	G.btn_ref = ui_button(scr, 360, 6, 86, 22, "REF", false);
 	ui_button_on_click(G.btn_ref, on_ref, NULL);
-	G.btn_range = ui_button(scr, 398, 6, 86, 22, "RANGE", false);
+	G.btn_range = ui_button(scr, 450, 6, 86, 22, "RANGE", false);
 	ui_button_on_click(G.btn_range, on_range, NULL);
 
 	for (int n = 0; n < 2; n++)
@@ -673,17 +676,26 @@ static void update_pane(struct pane *p, uint32_t rate)
 void ui_ascope_update(const struct link_view *v)
 {
 	const bool two = v->connected && v->radio.receivers > 1;
-	const bool dw = two && v->radio.dual_watch.valid && v->radio.dual_watch.value != 0 && !v->radio.sub_off;
-	const uint32_t rate = v->connected ? rxtap_rate() : 0;
+	// The TX audio (libx6100_app addition 66, 2026-12-10): while keyed from wfba2 by itself,
+	// back at the unkey; with TX picked, the mic (and what goes out when keyed) all along
+	const bool tx_view = v->connected && (v->ptt || set()->rx == RXTAP_TX);
+	const bool dw = !tx_view && two && v->radio.dual_watch.valid && v->radio.dual_watch.value != 0 &&
+		!v->radio.sub_off;
+	const uint32_t rate = v->connected ? (tx_view ? rxtap_tx_rate() : rxtap_rate()) : 0;
 	const float *pcm;
 
 	if (!G.open)
 		return;
 
-	// One receiver: MAIN only. Dual watch on a two-receiver rig: MAIN and SUB side by
-	// side; else the receiver chosen
-	if (!two && set()->rx != 0) {
+	// One receiver: MAIN only (or TX). Dual watch on a two-receiver rig: MAIN and SUB side
+	// by side; else the source chosen
+	if (!two && set()->rx == 1) {
 		set()->rx = 0;
+		show_settings();
+	}
+	if (tx_view != G.tx_view) {
+		G.tx_view = tx_view;
+		restart_panes();
 		show_settings();
 	}
 	if (dw != G.dual) {
@@ -696,9 +708,13 @@ void ui_ascope_update(const struct link_view *v)
 	if (G.dual) {
 		G.pane[0].rx = 0;
 		G.pane[1].rx = 1;
-	} else if (G.pane[0].rx != set()->rx) {
-		G.pane[0].rx = set()->rx;
-		restart_panes();
+	} else {
+		const int src = tx_view ? RXTAP_TX : set()->rx;
+
+		if (G.pane[0].rx != src) {
+			G.pane[0].rx = src;
+			restart_panes();
+		}
 	}
 
 	update_pane(&G.pane[0], rate);
@@ -709,7 +725,7 @@ void ui_ascope_update(const struct link_view *v)
 	if (!v->connected)
 		lv_label_set_text(G.note, "not connected");
 	else if (rate == 0)
-		lv_label_set_text(G.note, "no RX audio");
+		lv_label_set_text(G.note, tx_view ? "no microphone (Option > Audio)" : "no RX audio");
 	else if (G.dual && rxtap_get(1, &pcm) == 0 && G.pane[1].fft.frames == 0)
 		lv_label_set_text(G.note, "SUB: no audio of its own (a 2ch RX codec in Connect Set)");
 	else

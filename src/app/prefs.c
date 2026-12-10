@@ -133,7 +133,7 @@ static bool parse_misc(struct prefs *p, const char *key, const char *v)
 		p->mute[0] = n == 1;
 	else if (strcmp(key, "mute_sub") == 0 && (n == 0 || n == 1))
 		p->mute[1] = n == 1;
-	else if (strcmp(key, "ascope_rx") == 0 && (n == 0 || n == 1))
+	else if (strcmp(key, "ascope_rx") == 0 && n >= 0 && n <= 2)	/* 2: TX */
 		p->ascope.rx = (int)n;
 	else if (strcmp(key, "ascope_span") == 0 && n >= 1000 && n <= 24000)
 		p->ascope.span_hz = (int)n;

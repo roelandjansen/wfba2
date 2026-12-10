@@ -275,7 +275,10 @@ to see what a rig answers.
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before
-  AF and MUTE, as the CW decoder (SUB needs a 2ch RX codec). Header: MAIN / SUB, **SPAN**
+  AF and MUTE, as the CW decoder (SUB needs a 2ch RX codec). **TX** shows the TX audio
+  instead (libx6100_app addition 66): while keyed as it goes to the rig (MIC gain, TEST TONE),
+  while not the microphone with its gain, a check without transmitting; keyed from wfba2
+  the scope shows TX by itself and goes back at the unkey. Header: MAIN / SUB / TX, **SPAN**
   (1k-24k: 18k / 24k for WFM at 48 kHz; at most half the sample rate, shown whole once
   before going round; the rig's own LAN audio may end lower, WFM near 5.3 kHz on the
   rig tested), **AVG** (OFF / 2 / 4 / 8), **REF** (the top,
