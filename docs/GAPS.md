@@ -49,7 +49,7 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | TUNE | `tx_tune` | yes | done |
 | ANT | Antenna | per receiver | done (selected receiver) |
 | MONI | Monitor Status | yes | done |
-| BK-IN | Break-In Status | yes | done (OFF, BKIN, F-BKIN) |
+| BK-IN | Break-In Status | yes (range from the rig file; the IC-9700 file raised to 2, libx6100_app e6fc9f4) | done (OFF, BKIN, F-BKIN; OFF and BKIN where the rig file stops at 1: IC-7300, 905 and older rigs) |
 | P.AMP, ATT, IP+, AGC, NB, NR | as above, IP Plus Status | per receiver | done (selected receiver) |
 | COMP | Compressor Status, Compressor Level | yes | done (the level in Set Mode) |
 | TBW | SSB TX Bandwidth | yes | done |
@@ -94,6 +94,8 @@ wfba2 column: **done** when the main window shows the rig's value and sets it
 | MP-W, MP-R (memo pad) | none | missing | done in wfba2: 5 memo pads kept in wfba2.conf, MP-W writes the selected receiver's frequency and mode, MP-R recalls newest first (no CI-V command for the rig's own) |
 | Band keys 1.8 ... 50 | rig file bands | yes | done (the rig's band stacking register, addition 39; without one the last frequency and mode per band in wfba2, FT8 first) |
 | GENE | the rig file's Gen band | yes | done (as the band keys: 9.600 MHz first, then the last general coverage frequency) |
+| F-INP | Selected / Main Freq set | yes | done (a pad as the rig's: 1 2 3 / 4 5 6 / 7 8 9 / . 0 ENT, MHz, or the keyboard; under XFC with two receivers, in SIGNALING with one) |
+| Mouse wheel | none (wfba2 input) | n.a. | done: tunes over the dials and the LCD halves; steps any slider about 1 % a notch; scrolls the Memory table three rows |
 
 ## Scope windows (per receiver)
 
