@@ -488,11 +488,21 @@ bool link_poll(struct link_view *out)
 		session_get_state(G_LINK.s, &out->radio);
 		// libx6100_app addition 63: the D-STAR call signs as read (read only for now), on
 		// the log when they change, for a check against the rig's own screen
-		if ((out->radio.dv.my_valid || out->radio.dv.tx_valid || out->radio.dv.msg_valid) &&
-				memcmp(&out->radio.dv, &G_LINK.last_radio_state.dv, sizeof(out->radio.dv)) != 0)
-			log_msg("%s: DV MY \"%s\" /%s UR \"%s\" R1 \"%s\" R2 \"%s\" MSG \"%s\"", G_LINK.label,
-				out->radio.dv.my, out->radio.dv.my_note, out->radio.dv.ur, out->radio.dv.r1,
-				out->radio.dv.r2, out->radio.dv.msg);
+		// (the TX fields only: the received ones, addition 69, change with every read)
+		{
+			const struct radio_state *ns = &out->radio;
+			const struct radio_state *os = &G_LINK.last_radio_state;
+
+			if ((ns->dv.my_valid || ns->dv.tx_valid || ns->dv.msg_valid) && (strcmp(ns->dv.my, os->dv.my) != 0 ||
+					strcmp(ns->dv.my_note, os->dv.my_note) != 0 || strcmp(ns->dv.ur, os->dv.ur) != 0 ||
+					strcmp(ns->dv.r1, os->dv.r1) != 0 || strcmp(ns->dv.r2, os->dv.r2) != 0 || strcmp(ns->dv.msg, os->dv.msg) != 0))
+				log_msg("%s: DV MY \"%s\" /%s UR \"%s\" R1 \"%s\" R2 \"%s\" MSG \"%s\"", G_LINK.label,
+					ns->dv.my, ns->dv.my_note, ns->dv.ur, ns->dv.r1, ns->dv.r2, ns->dv.msg);
+			// Addition 69: a new station heard, once
+			if (ns->dv.rx_valid && ns->dv.rx_seq != os->dv.rx_seq)
+				log_msg("%s: DV heard \"%s\" /%s UR \"%s\" R1 \"%s\" R2 \"%s\"", G_LINK.label,
+					ns->dv.rx_call, ns->dv.rx_note, ns->dv.rx_ur, ns->dv.rx_r1, ns->dv.rx_r2);
+		}
 		G_LINK.last_radio_state = out->radio;
 		// A two-receiver rig on a one-channel RX codec: the rig mixes MAIN and SUB into
 		// it, so SUB's AF and MUTE do nothing and MAIN's act on both (IC-7760,
