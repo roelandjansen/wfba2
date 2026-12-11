@@ -1292,7 +1292,7 @@ static void test_9700_dv(void)
 	CHECK(wait_view(p_dv_heard, "PA3XYZ  ", 10.0, &v));
 	CHECK(strcmp(v.radio.dv.rx_note, "9700") == 0 && strcmp(v.radio.dv.rx_ur, "CQCQCQ  ") == 0);
 	CHECK(strcmp(v.radio.dv.rx_r1, "PI1FAK B") == 0 && strcmp(v.radio.dv.rx_r2, "PI1FAK G") == 0);
-	CHECK(strncmp(v.radio.dv.rx_msg, "hello", 5) == 0 && v.radio.dv.rx_status.value == 1);
+	CHECK(strncmp(v.radio.dv.rx_msg, "hello", 5) == 0 && v.radio.dv.rx_status.value == 0x50);
 	CHECK(!v.radio.refusing.valid || v.radio.refusing.value == 0);
 
 	link_close();

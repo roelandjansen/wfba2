@@ -475,11 +475,11 @@ static void set_usable(bool on)
 }
 
 // The receive panel (libx6100_app addition 69): green border while the rig receives DV (the
-// status byte's low bit, to be checked on the rig), the age once it stops
+// status byte not 00: the IC-9700 shows 50, 00 idle), the age once it stops
 static void update_rx(const struct link_view *v, bool on)
 {
 	const bool heard = on && v->radio.dv.rx_valid && v->radio.dv.rx_seq != 0;
-	const bool busy = on && v->radio.dv.rx_status.valid && (v->radio.dv.rx_status.value & 0x01) != 0;
+	const bool busy = on && v->radio.dv.rx_status.valid && v->radio.dv.rx_status.value != 0;	/* IC-9700: 50 receiving */
 	char t[96];
 
 	show_field(G.rx_cell[0], v->radio.dv.rx_call, heard);

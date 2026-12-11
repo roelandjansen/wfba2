@@ -154,7 +154,7 @@ static void console_line(struct fakerig *f, char *line)
 		if (strcmp(a, "off") == 0) {
 			fakerig_set_dv_heard(f, "", "", false);
 		} else {
-			snprintf(calls, sizeof(calls), "%-8.8s9700CQCQCQ  PI1FAK BPI1FAK G", a);
+			snprintf(calls, sizeof(calls), "%-8.8s9700CQCQCQ  PI1FAK GPI1FAK B", a);
 			fakerig_set_dv_heard(f, calls, "fakerig heard you", b == NULL || strcmp(b, "idle") != 0);
 		}
 	} else if (strcmp(cmd, "gap") == 0 && a != NULL) {

@@ -812,7 +812,8 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 	}
 
 	// 20 00 / 01 / 02 with 02 (libx6100_app addition 69): what is received in DV, answered
-	// with the 02 echoed (as the read was guessed; the rig's own layout is to be checked);
+	// with the 02 echoed, two flag bytes before the call signs and the status 50 / 00, as the
+	// IC-9700 answers (trace 2026-12-11);
 	// refused outside DV
 	if (c == 0x20 && len >= 2 && p[1] <= 0x02) {
 		uint8_t d[40];
@@ -823,15 +824,17 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 			return true;
 		}
 		if (p[1] == 0x00) {
-			memset(d, ' ', 36);
-			memcpy(d, f->dvrx_call, strlen(f->dvrx_call));
-			n = 36;
+			d[0] = 0x00;	/* two flag bytes, as the IC-9700 (trace 2026-12-11) */
+			d[1] = 0x00;
+			memset(d + 2, ' ', 36);
+			memcpy(d + 2, f->dvrx_call, strlen(f->dvrx_call));
+			n = 38;
 		} else if (p[1] == 0x01) {
 			memset(d, ' ', 20);
 			memcpy(d, f->dvrx_msg, strlen(f->dvrx_msg));
 			n = 20;
 		} else {
-			d[0] = f->dvrx_busy ? 0x01 : 0x00;
+			d[0] = f->dvrx_busy ? 0x50 : 0x00;	/* IC-9700: 50 receiving, 00 idle */
 			n = 1;
 		}
 		civ_reply(f, from, -1, p, 3, d, n);

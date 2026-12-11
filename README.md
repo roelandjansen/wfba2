@@ -289,8 +289,8 @@ to see what a rig answers.
   the rig's. **RECEIVED** (libx6100_app addition 69): the station heard in DV, read from the
   rig while MAIN is in DV (it sends none of it over the LAN on its own): FROM and the UR it
   called in cells, its note, R1 / R2 and its message, nothing scrolling; a green frame and
-  "receiving" while the rig receives DV, then "heard 0m12s ago". The layout is a first
-  reading of the rig's answer: `--trace` logs it raw (`rig: DV RX call ... raw ...`).
+  "receiving" while the rig receives DV, then "heard 0m12s ago". Decoded as the IC-9700
+  answers (traces 2026-12-11; `--trace` logs it raw: `rig: DV RX call ... raw ...`).
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before
