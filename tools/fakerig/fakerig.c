@@ -841,6 +841,46 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 		return true;
 	}
 
+	// 20 03 02 00 / 20 04 02 (libx6100_app addition 70): the D-PRS position and GPS message of
+	// the station heard, laid out as Icom's CI-V reference has them (a station in Utrecht,
+	// JO22NC); FF when nothing heard; refused outside DV
+	if (c == 0x20 && len >= 2 && (p[1] == 0x03 || p[1] == 0x04)) {
+		static const uint8_t C_POS[] = {
+			0x52, 0x05, 0x12, 0x30, 0x01, 0x00, 0x05, 0x07, 0x45, 0x60, 0x01,
+			0x00, 0x01, 0x23, 0x00, 0x00, 0x90, 0x00, 0x01, 0x05,
+			0x20, 0x26, 0x12, 0x11, 0x21, 0x59, 0x51, 0x05, 0x02, 0x03, 0x00 };
+		const bool heard = f->dvrx_call[0] != '\0';
+		uint8_t d[64];
+		size_t n = 0;
+		char call[10];
+
+		if ((p[1] == 0x03 && (len != 4 || p[2] != 0x02 || p[3] != 0x00)) || (p[1] == 0x04 && (len != 3 || p[2] != 0x02)) ||
+				f->rx[f->selected].mode != 17) {
+			civ_ack(f, from, false);
+			return true;
+		}
+		snprintf(call, sizeof(call), "%.*s-7", (int)strcspn(f->dvrx_call, " ") < 6 ? (int)strcspn(f->dvrx_call, " ") : 6,
+			f->dvrx_call);
+		if (!heard) {
+			d[0] = 0xff;
+			n = 1;
+		} else if (p[1] == 0x03) {
+			memset(d, ' ', 9);
+			memcpy(d, call, strlen(call));
+			d[9] = '/';
+			d[10] = '>';
+			memcpy(d + 11, C_POS, sizeof(C_POS));
+			n = 11 + sizeof(C_POS);
+		} else {
+			memset(d, ' ', 9);
+			memcpy(d, call, strlen(call));
+			memcpy(d + 9, "fakerig mobile", 14);
+			n = 23;
+		}
+		civ_reply(f, from, -1, p, p[1] == 0x03 ? 4 : 3, d, n);
+		return true;
+	}
+
 	// 27 13 (single / dual scope on the IC-705 / 7610) is an empty placeholder: 00 only,
 	// always reads 00
 	if (c == 0x27 && len >= 2 && p[1] == 0x13) {

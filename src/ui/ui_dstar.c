@@ -20,7 +20,7 @@
 #define C_ROW_STEP	36
 #define C_AMBER		0xffb000
 #define C_RX_Y		340	/* the receive panel (2026-12-11) */
-#define C_RX_H		108
+#define C_RX_H		152	/* + the GPS lines (addition 70) */
 #define C_GREEN		0x4caf50
 #define C_CELL_FONT	UI_F_MODE
 
@@ -89,6 +89,8 @@ static struct {
 	lv_obj_t *rx_rpt;
 	lv_obj_t *rx_msg;
 	lv_obj_t *rx_age;
+	lv_obj_t *rx_gps;		/* addition 70: locator, position, altitude, course / speed, time */
+	lv_obj_t *rx_gps_msg;		/* its GPS message */
 	uint32_t rx_seq;
 	uint32_t rx_from;		/* lv_tick_get() last heard */
 
@@ -344,6 +346,12 @@ static void build(lv_obj_t *scr)
 		G.rx_msg = ui_text(G.rx_box, 10, 78, "", UI_F_MODE, UI_C_LCD_TEXT);
 		lv_obj_set_width(G.rx_msg, UI_DSTAR_W - 2 * C_PAD - 20);
 		lv_label_set_long_mode(G.rx_msg, LV_LABEL_LONG_CLIP);
+		G.rx_gps = ui_text(G.rx_box, 10, 108, "", UI_F_TEXT, UI_C_LCD_DIM);
+		G.rx_gps_msg = ui_text(G.rx_box, 10, 128, "", UI_F_TEXT, UI_C_LCD_DIM);
+		lv_obj_set_width(G.rx_gps, UI_DSTAR_W - 2 * C_PAD - 20);
+		lv_obj_set_width(G.rx_gps_msg, UI_DSTAR_W - 2 * C_PAD - 20);
+		lv_label_set_long_mode(G.rx_gps, LV_LABEL_LONG_CLIP);
+		lv_label_set_long_mode(G.rx_gps_msg, LV_LABEL_LONG_CLIP);
 	}
 	fill_lists();
 }
@@ -474,6 +482,52 @@ static void set_usable(bool on)
 		lv_obj_set_state(G.row_key[row], LV_STATE_DISABLED, !on);
 }
 
+// One coordinate as the rig shows it: degrees, minutes to 0.001, the hemisphere letter
+static void coord(char *out, size_t size, double v, int deg_digits, char pos, char neg)
+{
+	const char h = v < 0.0 ? neg : pos;
+	const double a = v < 0.0 ? -v : v;
+	const int thou = (int)(a * 60000.0 + 0.5);	/* minutes in 0.001 */
+
+	snprintf(out, size, "%0*d %02d.%03d%c", deg_digits, thou / 60000, thou / 1000 % 60, thou % 1000, h);
+}
+
+// The GPS / D-PRS lines (libx6100_app addition 70): the position a caller sends, its message
+static void update_gps(const struct link_view *v, bool on)
+{
+	char t[128];
+	char lat[24];
+	char lon[24];
+	char alt[24] = "";
+	char move[40] = "";
+	char when[16] = "";
+
+	if (on && v->radio.dv.gps_valid) {
+		coord(lat, sizeof(lat), v->radio.dv.gps_lat, 2, 'N', 'S');
+		coord(lon, sizeof(lon), v->radio.dv.gps_lon, 3, 'E', 'W');
+		if (v->radio.dv.gps_alt_valid)
+			snprintf(alt, sizeof(alt), "  %.0f m", v->radio.dv.gps_alt_m);
+		if (v->radio.dv.gps_course >= 0 && v->radio.dv.gps_speed_tenths >= 0)
+			snprintf(move, sizeof(move), "  %03d deg %d.%d km/h", v->radio.dv.gps_course,
+				v->radio.dv.gps_speed_tenths / 10, v->radio.dv.gps_speed_tenths % 10);
+		if (strlen(v->radio.dv.gps_time) >= 19)
+			snprintf(when, sizeof(when), "  %.8sZ", v->radio.dv.gps_time + 11);
+		snprintf(t, sizeof(t), "GPS  %s  %s %s%s%s%s", v->radio.dv.gps_locator, lat, lon, alt, move, when);
+	} else {
+		t[0] = '\0';
+	}
+	if (strcmp(lv_label_get_text(G.rx_gps), t) != 0)
+		lv_label_set_text(G.rx_gps, t);
+	if (on && (v->radio.dv.gps_valid || v->radio.dv.gps_msg_valid))
+		snprintf(t, sizeof(t), "%s%s%s", v->radio.dv.gps_valid ? v->radio.dv.gps_call : v->radio.dv.gps_msg_call,
+			v->radio.dv.gps_msg_valid && v->radio.dv.gps_msg[0] != '\0' ? ":  " : "",
+			v->radio.dv.gps_msg_valid ? v->radio.dv.gps_msg : "");
+	else
+		t[0] = '\0';
+	if (strcmp(lv_label_get_text(G.rx_gps_msg), t) != 0)
+		lv_label_set_text(G.rx_gps_msg, t);
+}
+
 // The receive panel (libx6100_app addition 69): green border while the rig receives DV (the
 // status: a voice call or a signal, bits 6 and 4; BK, EMR and packet loss named), the age after
 static void update_rx(const struct link_view *v, bool on)
@@ -515,6 +569,7 @@ static void update_rx(const struct link_view *v, bool on)
 		lv_label_set_text(G.rx_age, t);
 	lv_obj_set_style_border_color(G.rx_box, lv_color_hex(busy ? C_GREEN : UI_C_PANEL_BORDER), 0);
 	lv_obj_set_style_border_width(G.rx_box, busy ? 2 : 1, 0);
+	update_gps(v, on);
 }
 
 void ui_dstar_update(const struct link_view *v)

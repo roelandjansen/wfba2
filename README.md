@@ -291,7 +291,9 @@ to see what a rig answers.
   called in cells, its note, R1 / R2 and its message, nothing scrolling; a green frame and
   "receiving" (with BK, EMR or packet loss) while the rig receives a call, then "heard 0m12s ago".
   Decoded as Icom's CI-V reference has it and the IC-9700 answers (traces 2026-12-11;
-  `--trace` logs it raw: `rig: DV RX call ... raw ...`).
+  `--trace` logs it raw: `rig: DV RX call ... raw ...`). Under it the GPS / D-PRS position the
+  caller sends (libx6100_app addition 70): locator, latitude / longitude as the rig shows
+  them, altitude, course and speed, the time it was sent (UTC), and its GPS message.
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before
@@ -394,7 +396,7 @@ Then connect wfba2 to `127.0.0.1`, control port `50001` (any login unless `--use
 `freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `dup +|-|off` (duplex as set on the rig),
 `dw on|off`, `gw term|ap|off` (IC-9700: its DV gateway in terminal mode, some commands refused
 and no scope, or access point mode, every command refused), `heard CALL [idle]` / `heard off`
-(a D-STAR station heard, answered to 20 00-02 in DV), `gap PERCENT`
+(a D-STAR station heard, answered to 20 00-04 in DV, with a position in Utrecht), `gap PERCENT`
 (the last PERCENT % of each scope row empty, as a span wider than the data), `status`,
 `values`, `quit` (`status` includes the scope state: on, single or dual, REF, HOLD,
 mode; `values` lists every value set or stored, per receiver).

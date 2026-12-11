@@ -1253,6 +1253,13 @@ static bool p_dv_ur(const struct link_view *v, const void *arg)
 }
 
 // Addition 69: the caller heard in DV, as read with 20 00 / 01 / 02
+// Addition 70: the D-PRS position of the station heard
+static bool p_dv_gps(const struct link_view *v, const void *arg)
+{
+	return v->connected && v->radio.dv.gps_valid && strcmp(v->radio.dv.gps_locator, (const char *)arg) == 0 &&
+		v->radio.dv.gps_msg_valid;
+}
+
 static bool p_dv_heard(const struct link_view *v, const void *arg)
 {
 	return v->connected && v->radio.dv.rx_valid && strcmp(v->radio.dv.rx_call, (const char *)arg) == 0 &&
@@ -1294,6 +1301,9 @@ static void test_9700_dv(void)
 	CHECK(strcmp(v.radio.dv.rx_r1, "PI1FAK B") == 0 && strcmp(v.radio.dv.rx_r2, "PI1FAK G") == 0);
 	CHECK(strncmp(v.radio.dv.rx_msg, "hello", 5) == 0 && v.radio.dv.rx_status.value == 0x50);
 	CHECK(!v.radio.refusing.valid || v.radio.refusing.value == 0);
+	CHECK(wait_view(p_dv_gps, "JO22NC", 10.0, &v));
+	CHECK(strcmp(v.radio.dv.gps_call, "PA3XYZ-7") == 0 && v.radio.dv.gps_course == 90 && v.radio.dv.gps_speed_tenths == 105);
+	CHECK(strcmp(v.radio.dv.gps_msg, "fakerig mobile") == 0);
 
 	link_close();
 	link_wait();
