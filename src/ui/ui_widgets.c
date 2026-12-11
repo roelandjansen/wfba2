@@ -182,6 +182,7 @@ lv_obj_t *ui_slider(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t v
 	lv_obj_set_pos(s, x, y);
 	lv_obj_set_size(s, w, 4);
 	lv_slider_set_range(s, 0, 255);
+	lv_obj_set_ext_click_area(s, 8);	/* 4 high: the wheel (and a click) finds it near */
 	lv_slider_set_value(s, value, LV_ANIM_OFF);
 	lv_obj_set_style_bg_color(s, lv_color_hex(0x8c8c8c), LV_PART_MAIN);
 	lv_obj_set_style_bg_opa(s, LV_OPA_COVER, LV_PART_MAIN);

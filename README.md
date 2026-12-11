@@ -176,6 +176,9 @@ to see what a rig answers.
 - **Connect** (toolbar): connects with the values last used, or disconnects. RX audio
   plays on the output device picked in **Option > Audio** (the default output unless
   one is picked).
+- **Mouse wheel on sliders and lists**: over any slider (RF GAIN, AF, SQL, RF POWER,
+  the PBT and notch sliders, MIC SET, ...) a notch steps it by about 1 % of its range,
+  as a drag would; over the Memory table it scrolls three rows a notch.
 - **Tuning**: the big dial tunes MAIN, the small dial lower right tunes SUB (drag them
   round with the mouse); the mouse wheel over a dial, or over the MAIN or SUB half of
   the display, tunes that receiver. A click on a frequency digit's upper half adds one

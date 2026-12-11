@@ -129,6 +129,8 @@ static void handle_wheel(void)
 
 		ui_sdl_to_design(G.wheel[i].win, &G.wheel[i].x, &G.wheel[i].y);
 
+		if (ui_sdl_wheel_widget(G.wheel[i].win, G.wheel[i].dy))
+			continue;
 		if (scope >= 0)
 			ui_scope_wheel(scope, G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
 		else if (G.wheel[i].win == G.main_win && !ui_connect_is_open() && !ui_panels_keyer_open() && !ui_panels_voice_open() &&

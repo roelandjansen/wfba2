@@ -44,6 +44,14 @@ void ui_sdl_process(void);
 // event's (window coordinates) converted
 void ui_sdl_to_design(uint32_t window_id, int32_t *x, int32_t *y);
 
+// The wheel over a widget under the pointer: a slider steps, a table scrolls; true when
+// it was one
+bool ui_sdl_wheel_widget(uint32_t window_id, int dy);
+
+// A slider the wheel stepped in the last second: not set from the rig yet (its echo
+// would pull it back)
+bool ui_sdl_wheel_recent(const lv_obj_t *o);
+
 // The window of a display: its size, a new size (0 x 0: the design size)
 void ui_sdl_get_size(lv_display_t *disp, int *w, int *h);
 void ui_sdl_set_size(lv_display_t *disp, int w, int h);

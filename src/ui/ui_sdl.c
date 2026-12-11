@@ -604,6 +604,57 @@ void ui_sdl_to_design(uint32_t window_id, int32_t *x, int32_t *y)
 			(int)ex, (int)ey, (int)*x, (int)*y, in != NULL ? "pointer" : "converted");
 }
 
+// The wheel over a slider steps it (about 1 % of its range a notch, as a drag would:
+// VALUE_CHANGED); over a table it scrolls three rows (2026-12-11)
+static lv_obj_t *G_WHEELED;		/* the slider last stepped, and when */
+static uint32_t G_WHEELED_AT;
+
+bool ui_sdl_wheel_recent(const lv_obj_t *o)
+{
+	return o != NULL && o == G_WHEELED && lv_tick_elaps(G_WHEELED_AT) < 1000;
+}
+
+bool ui_sdl_wheel_widget(uint32_t window_id, int dy)
+{
+	lv_indev_t *in = pointer_of(window_id);
+	lv_display_t *disp = in != NULL ? lv_indev_get_display(in) : NULL;
+	lv_obj_t *o = NULL;
+	lv_point_t p;
+
+	if (disp == NULL)
+		return false;
+	lv_indev_get_point(in, &p);
+	o = lv_indev_search_obj(lv_display_get_layer_top(disp), &p);
+	if (o == NULL)
+		o = lv_indev_search_obj(lv_display_get_screen_active(disp), &p);
+	for (; o != NULL; o = lv_obj_get_parent(o)) {
+		if (lv_obj_has_state(o, LV_STATE_DISABLED))
+			return false;
+		if (lv_obj_check_type(o, &lv_slider_class)) {
+			const int32_t lo = lv_slider_get_min_value(o);
+			const int32_t hi = lv_slider_get_max_value(o);
+			const int32_t step = (hi - lo + 99) / 100 > 0 ? (hi - lo + 99) / 100 : 1;
+			int32_t v = lv_slider_get_value(o) + dy * step;
+
+			v = v < lo ? lo : v > hi ? hi : v;
+			if (v != lv_slider_get_value(o)) {
+				lv_slider_set_value(o, v, LV_ANIM_OFF);
+				G_WHEELED = o;
+				G_WHEELED_AT = lv_tick_get();
+				lv_obj_send_event(o, LV_EVENT_VALUE_CHANGED, NULL);
+			}
+			return true;
+		}
+		if (lv_obj_check_type(o, &lv_table_class)) {
+			const int32_t row = lv_font_get_line_height(lv_obj_get_style_text_font(o, LV_PART_ITEMS)) + 6;
+
+			lv_obj_scroll_by_bounded(o, 0, dy * 3 * row, LV_ANIM_OFF);
+			return true;
+		}
+	}
+	return false;
+}
+
 void ui_sdl_get_size(lv_display_t *disp, int *w, int *h)
 {
 	SDL_Window *win = window_of(disp);

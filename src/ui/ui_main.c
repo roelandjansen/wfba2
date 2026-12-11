@@ -455,7 +455,8 @@ static void update_binds(const struct radio_state *st)
 
 		if (b->slider) {
 			// Not while the slider is held: the rig's echo would pull it back
-			if (have && !lv_obj_has_state(b->obj, LV_STATE_PRESSED) && lv_slider_get_value(b->obj) != v)
+			if (have && !lv_obj_has_state(b->obj, LV_STATE_PRESSED) && !ui_sdl_wheel_recent(b->obj) &&
+					lv_slider_get_value(b->obj) != v)
 				lv_slider_set_value(b->obj, v, LV_ANIM_OFF);
 		} else {
 			// SPLIT: 01; the duplex values (10-12) are no split
