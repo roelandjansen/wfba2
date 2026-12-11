@@ -129,6 +129,11 @@ void fakerig_set_dual_watch(struct fakerig *f, bool on);
 // FA, no scope), 2 access point mode (every command FA). Other rigs: not used
 void fakerig_set_gateway(struct fakerig *f, int mode);
 
+// A D-STAR station heard (libx6100_app addition 69): the 36-character call sign block of
+// 20 00 (caller 8, note 4, UR, R1, R2 8 each), its message (20), and whether it is still
+// being received (20 02 bit 0)
+void fakerig_set_dv_heard(struct fakerig *f, const char *calls, const char *msg, bool busy);
+
 // A memory channel (1-101): its frequency and name, false if empty
 bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, size_t size);
 

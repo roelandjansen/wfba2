@@ -19,6 +19,9 @@
 #define C_ROW_Y		190
 #define C_ROW_STEP	36
 #define C_AMBER		0xffb000
+#define C_RX_Y		340	/* the receive panel (2026-12-11) */
+#define C_RX_H		108
+#define C_GREEN		0x4caf50
 #define C_CELL_FONT	UI_F_MODE
 
 // The route keys, left to right
@@ -77,6 +80,17 @@ static struct {
 	lv_obj_t *dd[C_N_ROWS];
 	lv_obj_t *row_key[C_N_ROWS];
 	lv_obj_t *status;
+
+	// Received (libx6100_app addition 69): the caller and UR in cells, its note, RPT1 / RPT2,
+	// the message, when it was heard
+	lv_obj_t *rx_box;
+	lv_obj_t *rx_cell[2][DV_FIELD];	/* caller, UR */
+	lv_obj_t *rx_note;
+	lv_obj_t *rx_rpt;
+	lv_obj_t *rx_msg;
+	lv_obj_t *rx_age;
+	uint32_t rx_seq;
+	uint32_t rx_from;		/* lv_tick_get() last heard */
 
 	uint32_t seq_shown;		/* the book as the drop-downs have it */
 	bool usable;			/* connected, the rig sets UR / R1 / R2, a repeater in R1 */
@@ -299,6 +313,38 @@ static void build(lv_obj_t *scr)
 	}
 
 	G.status = ui_text(scr, C_PAD, C_ROW_Y + 3 * C_ROW_STEP + 4, "", UI_F_TEXT, UI_C_LCD_DIM);
+
+	// Received (libx6100_app addition 69): FROM and UR in cells as above, the note and
+	// RPT1 / RPT2 beside them, the message under them, how long ago at the top right
+	{
+		static const char *const C_RX_TAGS[2] = { "FROM", "UR" };
+
+		ui_text(scr, C_PAD, C_RX_Y - 18, "RECEIVED", UI_F_TEXT, UI_C_PANEL_TITLE);
+		G.rx_age = ui_text(scr, 0, C_RX_Y - 18, "", UI_F_TEXT, UI_C_LCD_DIM);
+		lv_obj_set_width(G.rx_age, 300);
+		lv_obj_set_style_text_align(G.rx_age, LV_TEXT_ALIGN_RIGHT, 0);
+		lv_obj_set_x(G.rx_age, UI_DSTAR_W - C_PAD - 300);
+		G.rx_box = ui_box(scr, C_PAD, C_RX_Y, UI_DSTAR_W - 2 * C_PAD, C_RX_H, UI_C_LCD_BG);
+		lv_obj_set_style_border_color(G.rx_box, lv_color_hex(UI_C_PANEL_BORDER), 0);
+		lv_obj_set_style_border_width(G.rx_box, 1, 0);
+		for (int f = 0; f < 2; f++) {
+			const int32_t y = 8 + f * 32;
+
+			ui_text(G.rx_box, 6, y + 6, C_RX_TAGS[f], UI_F_TEXT, UI_C_LCD_DIM);
+			for (int i = 0; i < DV_FIELD; i++) {
+				lv_obj_t *l = ui_text(G.rx_box, 46 + i * cw, y, "-", C_CELL_FONT, UI_C_LCD_TEXT);
+
+				lv_obj_set_width(l, cw);
+				lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+				G.rx_cell[f][i] = l;
+			}
+		}
+		G.rx_note = ui_text(G.rx_box, 276, 8, "", UI_F_MODE, UI_C_LCD_TEXT);
+		G.rx_rpt = ui_text(G.rx_box, 278, 42, "", UI_F_TEXT, UI_C_LCD_DIM);
+		G.rx_msg = ui_text(G.rx_box, 10, 78, "", UI_F_MODE, UI_C_LCD_TEXT);
+		lv_obj_set_width(G.rx_msg, UI_DSTAR_W - 2 * C_PAD - 20);
+		lv_label_set_long_mode(G.rx_msg, LV_LABEL_LONG_CLIP);
+	}
 	fill_lists();
 }
 
@@ -428,6 +474,47 @@ static void set_usable(bool on)
 		lv_obj_set_state(G.row_key[row], LV_STATE_DISABLED, !on);
 }
 
+// The receive panel (libx6100_app addition 69): green border while the rig receives DV (the
+// status byte's low bit, to be checked on the rig), the age once it stops
+static void update_rx(const struct link_view *v, bool on)
+{
+	const bool heard = on && v->radio.dv.rx_valid && v->radio.dv.rx_seq != 0;
+	const bool busy = on && v->radio.dv.rx_status.valid && (v->radio.dv.rx_status.value & 0x01) != 0;
+	char t[96];
+
+	show_field(G.rx_cell[0], v->radio.dv.rx_call, heard);
+	show_field(G.rx_cell[1], v->radio.dv.rx_ur, heard);
+	snprintf(t, sizeof(t), "%s%s", heard && v->radio.dv.rx_note[0] != '\0' && v->radio.dv.rx_note[0] != ' ' ? "/" : "",
+		heard ? v->radio.dv.rx_note : "");
+	if (strcmp(lv_label_get_text(G.rx_note), t) != 0)
+		lv_label_set_text(G.rx_note, t);
+	snprintf(t, sizeof(t), "%s%s%s%s", heard ? "R1 " : "", heard ? v->radio.dv.rx_r1 : "", heard ? "   R2 " : "",
+		heard ? v->radio.dv.rx_r2 : "");
+	if (strcmp(lv_label_get_text(G.rx_rpt), t) != 0)
+		lv_label_set_text(G.rx_rpt, t);
+	snprintf(t, sizeof(t), "%s", on && v->radio.dv.rx_msg_valid ? v->radio.dv.rx_msg : "");
+	if (strcmp(lv_label_get_text(G.rx_msg), t) != 0)
+		lv_label_set_text(G.rx_msg, t);
+
+	if (heard && (G.rx_seq != v->radio.dv.rx_seq || busy)) {
+		G.rx_seq = v->radio.dv.rx_seq;
+		G.rx_from = lv_tick_get();
+	}
+	if (!heard) {
+		snprintf(t, sizeof(t), "%s", on && link_can_read("DV RX Call") ? "nothing heard yet (read in DV)" : "");
+	} else if (busy) {
+		snprintf(t, sizeof(t), "receiving");
+	} else {
+		const uint32_t s = lv_tick_elaps(G.rx_from) / 1000u;
+
+		snprintf(t, sizeof(t), "heard %um%02us ago", (unsigned int)(s / 60u), (unsigned int)(s % 60u));
+	}
+	if (strcmp(lv_label_get_text(G.rx_age), t) != 0)
+		lv_label_set_text(G.rx_age, t);
+	lv_obj_set_style_border_color(G.rx_box, lv_color_hex(busy ? C_GREEN : UI_C_PANEL_BORDER), 0);
+	lv_obj_set_style_border_width(G.rx_box, busy ? 2 : 1, 0);
+}
+
 void ui_dstar_update(const struct link_view *v)
 {
 	const bool on = v->connected && v->radio.rig_valid;
@@ -493,4 +580,5 @@ void ui_dstar_update(const struct link_view *v)
 		!dv_gateway_of(v->radio.dv.r1, gw) ? "no repeater in R1: pick one on the rig" : "");
 	if (strcmp(lv_label_get_text(G.note), t) != 0)
 		lv_label_set_text(G.note, t);
+	update_rx(v, on);
 }

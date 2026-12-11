@@ -1341,6 +1341,15 @@ int link_power(bool on)
 	return session_power(G_LINK.s, on ? 1 : 0);
 }
 
+// A command the rig file can read (addition 69: the DV receive reads are read only)
+bool link_can_read(const char *type)
+{
+	const struct rig_def *def = rig_def_now();
+	const struct rig_cmd *c = def != NULL ? rigfile_cmd(def, type) : NULL;
+
+	return c != NULL && c->get;
+}
+
 bool link_has_command(const char *type)
 {
 	const struct rig_def *def = rig_def_now();

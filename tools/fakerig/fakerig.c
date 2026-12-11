@@ -194,6 +194,9 @@ struct fakerig {
 	//
 	bool ic9700;
 	int gateway;		/* DV gateway: 0 off, 1 terminal mode, 2 access point mode */
+	char dvrx_call[37];	/* DV received (20 00): caller 8, note 4, UR, R1, R2 (8 each); "" none heard */
+	char dvrx_msg[21];	/* 20 01 */
+	bool dvrx_busy;		/* 20 02 bit 0: receiving */
 	uint8_t *cap;
 	size_t cap_max;
 	size_t cap_n;
@@ -805,6 +808,33 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 			(c == 0x16 && len >= 2 && (p[1] == 0x22 || p[1] == 0x41 || p[1] == 0x4a)) ||
 			(c == 0x27 && len >= 2 && p[1] >= 0x10 && p[1] <= 0x1f))) {
 		civ_ack(f, from, false);
+		return true;
+	}
+
+	// 20 00 / 01 / 02 with 01 (libx6100_app addition 69): what is received in DV, answered
+	// with the 01 echoed (as the read was guessed; the rig's own layout is to be checked);
+	// refused outside DV
+	if (c == 0x20 && len >= 2 && p[1] <= 0x02) {
+		uint8_t d[40];
+		size_t n = 0;
+
+		if (len != 3 || p[2] != 0x01 || f->rx[f->selected].mode != 17) {	/* DV: register 17 (BCD on the wire) */
+			civ_ack(f, from, false);
+			return true;
+		}
+		if (p[1] == 0x00) {
+			memset(d, ' ', 36);
+			memcpy(d, f->dvrx_call, strlen(f->dvrx_call));
+			n = 36;
+		} else if (p[1] == 0x01) {
+			memset(d, ' ', 20);
+			memcpy(d, f->dvrx_msg, strlen(f->dvrx_msg));
+			n = 20;
+		} else {
+			d[0] = f->dvrx_busy ? 0x01 : 0x00;
+			n = 1;
+		}
+		civ_reply(f, from, -1, p, 3, d, n);
 		return true;
 	}
 
@@ -2369,4 +2399,12 @@ void fakerig_set_gateway(struct fakerig *f, int mode)
 		say(f, "DV gateway %s", mode == 2 ? "access point mode" : mode == 1 ? "terminal mode" : "off");
 	f->gateway = mode >= 0 && mode <= 2 ? mode : 0;
 	pthread_mutex_unlock(&f->lock);
+}
+
+void fakerig_set_dv_heard(struct fakerig *f, const char *calls, const char *msg, bool busy)
+{
+	snprintf(f->dvrx_call, sizeof(f->dvrx_call), "%s", calls);
+	snprintf(f->dvrx_msg, sizeof(f->dvrx_msg), "%s", msg);
+	f->dvrx_busy = busy;
+	say(f, "DV heard \"%s\" \"%s\"%s", f->dvrx_call, f->dvrx_msg, busy ? " (receiving)" : "");
 }

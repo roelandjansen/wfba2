@@ -17,7 +17,7 @@
 #include "app/link.h"
 
 #define UI_DSTAR_W	560
-#define UI_DSTAR_H	330
+#define UI_DSTAR_H	456	/* 330 + the receive panel (2026-12-11) */
 
 //
 // Window

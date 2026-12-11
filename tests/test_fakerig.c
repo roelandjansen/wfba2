@@ -1252,6 +1252,13 @@ static bool p_dv_ur(const struct link_view *v, const void *arg)
 	return v->connected && v->radio.dv.tx_valid && strcmp(v->radio.dv.ur, (const char *)arg) == 0;
 }
 
+// Addition 69: the caller heard in DV, as read with 20 00 / 01 / 02
+static bool p_dv_heard(const struct link_view *v, const void *arg)
+{
+	return v->connected && v->radio.dv.rx_valid && strcmp(v->radio.dv.rx_call, (const char *)arg) == 0 &&
+		v->radio.dv.rx_msg_valid && v->radio.dv.rx_status.valid;
+}
+
 static void test_9700_dv(void)
 {
 	static const uint8_t C_GW[] = "CQCQCQ  PI1FAK BPI1FAK G";
@@ -1278,6 +1285,15 @@ static void test_9700_dv(void)
 	CHECK(wait_rig_bytes(&r, "DV TX Call", C_LINK, 24));
 	CHECK(wait_view(p_dv_ur, "REF030CL", 5.0, &v));
 	CHECK(link_dv_route(DV_LINK, "REF030") == -2);		/* no module */
+
+	// Addition 69: a station heard while in DV (fakerig answers 20 xx in DV only)
+	fakerig_set_mode(r.f, 0, 17);
+	fakerig_set_dv_heard(r.f, "PA3XYZ  9700CQCQCQ  PI1FAK BPI1FAK G", "hello", true);
+	CHECK(wait_view(p_dv_heard, "PA3XYZ  ", 10.0, &v));
+	CHECK(strcmp(v.radio.dv.rx_note, "9700") == 0 && strcmp(v.radio.dv.rx_ur, "CQCQCQ  ") == 0);
+	CHECK(strcmp(v.radio.dv.rx_r1, "PI1FAK B") == 0 && strcmp(v.radio.dv.rx_r2, "PI1FAK G") == 0);
+	CHECK(strncmp(v.radio.dv.rx_msg, "hello", 5) == 0 && v.radio.dv.rx_status.value == 1);
+	CHECK(!v.radio.refusing.valid || v.radio.refusing.value == 0);
 
 	link_close();
 	link_wait();

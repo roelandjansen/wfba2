@@ -286,7 +286,11 @@ to see what a rig answers.
   key of the route in use is lit. Repeaters, reflectors and calls used, from the rig's
   own DR mode or from here, are learned (wfba2.conf: `dstar_rpt`, `dstar_ref`,
   `dstar_call`, 12 each, newest first). Only UR / R1 / R2 are set; MY and the message stay
-  the rig's.
+  the rig's. **RECEIVED** (libx6100_app addition 69): the station heard in DV, read from the
+  rig while MAIN is in DV (it sends none of it over the LAN on its own): FROM and the UR it
+  called in cells, its note, R1 / R2 and its message, nothing scrolling; a green frame and
+  "receiving" while the rig receives DV, then "heard 0m12s ago". The layout is a first
+  reading of the rig's answer: `--trace` logs it raw (`rig: DV RX call ... raw ...`).
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before
@@ -388,7 +392,8 @@ Then connect wfba2 to `127.0.0.1`, control port `50001` (any login unless `--use
 `--pass` are given). On fakerig's console, as if turned on the radio:
 `freq main|sub HZ`, `mode main|sub REG`, `select main|sub`, `tx on|off`, `dup +|-|off` (duplex as set on the rig),
 `dw on|off`, `gw term|ap|off` (IC-9700: its DV gateway in terminal mode, some commands refused
-and no scope, or access point mode, every command refused), `gap PERCENT`
+and no scope, or access point mode, every command refused), `heard CALL [idle]` / `heard off`
+(a D-STAR station heard, answered to 20 00-02 in DV), `gap PERCENT`
 (the last PERCENT % of each scope row empty, as a span wider than the data), `status`,
 `values`, `quit` (`status` includes the scope state: on, single or dual, REF, HOLD,
 mode; `values` lists every value set or stored, per receiver).

@@ -147,6 +147,16 @@ static void console_line(struct fakerig *f, char *line)
 		fakerig_set_value(f, "Split/Duplex", -1, &v, 1);
 	} else if (strcmp(cmd, "gw") == 0 && a != NULL) {
 		fakerig_set_gateway(f, strcmp(a, "term") == 0 ? 1 : strcmp(a, "ap") == 0 ? 2 : 0);
+	} else if (strcmp(cmd, "heard") == 0 && a != NULL) {
+		// A D-STAR station heard on the local repeater: heard CALL [idle], heard off
+		char calls[40];
+
+		if (strcmp(a, "off") == 0) {
+			fakerig_set_dv_heard(f, "", "", false);
+		} else {
+			snprintf(calls, sizeof(calls), "%-8.8s9700CQCQCQ  PI1FAK BPI1FAK G", a);
+			fakerig_set_dv_heard(f, calls, "fakerig heard you", b == NULL || strcmp(b, "idle") != 0);
+		}
 	} else if (strcmp(cmd, "gap") == 0 && a != NULL) {
 		fakerig_set_scope_gap(f, (int)strtol(a, NULL, 10));
 	} else if (strcmp(cmd, "values") == 0) {
@@ -156,7 +166,7 @@ static void console_line(struct fakerig *f, char *line)
 	} else if (strcmp(cmd, "quit") == 0) {
 		G_STOP = 1;
 	} else {
-		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, gap PERCENT, status, values, quit\n");
+		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, heard CALL [idle]|off, gap PERCENT, status, values, quit\n");
 		fflush(stdout);
 	}
 }
