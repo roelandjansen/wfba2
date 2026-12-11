@@ -1426,3 +1426,13 @@ int link_dv_route(enum dv_route kind, const char *target)
 	log_msg("%s: DV %s: UR \"%s\" R1 \"%s\" R2 \"%s\"", G_LINK.label, dv_route_name(kind), c.ur, c.r1, c.r2);
 	return session_set_dv_tx(G_LINK.s, c.ur, c.r1, c.r2);
 }
+
+int link_memory_write_raw(int channel, const uint8_t *raw, size_t len)
+{
+	if (G_LINK.s == NULL)
+		return -1;
+	if (raw == NULL)
+		return link_memory_clear(channel);
+	log_msg("%s: memory %d written (%zu bytes as read)", G_LINK.label, channel, len);
+	return session_memory_write_raw(G_LINK.s, channel, raw, len);
+}

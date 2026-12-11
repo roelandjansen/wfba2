@@ -143,7 +143,7 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | Voice | voice TX memories (28 00) | yes (addition 16: a libx6100_app rig file entry for the IC-7610, 785x, 7760) | done (T1-T8, STOP) |
 | CW Keyer | Send CW; keyer memories | Send CW yes (addition 16); the memories are kept by wfba2 | done (M1-M8, SEND, STOP, key speed) |
 | Set Mode | NR / NB / APF levels, DIGI-SEL shift, filter shape (per receiver); Compressor Level, Monitor Gain, Vox / Anti-Vox Gain | yes (VOX levels since addition 17) | done (a panel) |
-| Memory | Memory Contents (MemFormat), Memory Mode, Memory Write / to VFO / Clear | yes (additions 18, 19) | done (the channels in a table; READ ALL, RECALL, WRITE, CLEAR) |
+| Memory | Memory Contents (MemFormat), Memory Mode, Memory Write / to VFO / Clear | yes (additions 18, 19) | done (the channels in a table; READ ALL, RECALL, WRITE, CLEAR; move, insert, delete and WRITE BACK with every field as read, addition 68) |
 
 ## Core work (upstream in libx6100_app, with tests)
 
@@ -206,6 +206,7 @@ here: the setting is kept by wfba2 (in wfba2.conf), not the rig.
 | C56 | Memory group down / up (Memory Group, 08 A0, set only) on the IC-705 / 905, the channels read from the group; refusals not counted while keyed (addition 59) | 14+ | done, `2bedcb3` (addition 60), `ff783f1` |
 | C57 | A band stacking register decoded by the rig file's MemFormat (tone mode, tone, TSQL; IC-9700 / 705 / 905 also duplex and offset, and their own data byte); a register picked from the list sets them | 14+ | done, `ae46bab`, `76e4a4a` (addition 61) |
 | C58 | D-STAR: MY / UR / R1 / R2 / TX message read (1F 00-02), routes built from the rig's R1 (core/dv.c) and UR / R1 / R2 set; the D-STAR window | 14+ | done, `d5a84af`, `066a37f` (additions 63, 64) |
+| C59 | Memory Contents written back as read (raw bytes with a new channel number; an empty channel cleared), for the memory editor | 14+ | done, `235668c` (addition 68) |
 | C5 | Rig file entries not in wfview's IC-7610.rig: voice TX done (C12); keyer memories are kept by wfba2; memo pad if the rig has it | 6 | voice done; memo pad: no CI-V command, left out |
 
 All of these are shared C and build for libx6100_app's `native` target; the `android-arm64`

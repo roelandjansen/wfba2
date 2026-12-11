@@ -298,7 +298,13 @@ to see what a rig answers.
   anti-VOX gain for the rig, and the tone and TSQL frequencies (the CTCSS tones).
 - **Memory** (toolbar): the rig's memory channels in a table (read when it opens, or
   **READ ALL**); pick a row for **RECALL** (to the VFO), **WRITE** (the selected
-  receiver's VFO into it) or **CLEAR**. In the MEMORY panel of the main window **MEMO**
+  receiver's VFO into it) or **CLEAR**. The edit row rearranges the list: **▲** / **▼**
+  move the picked channel, **INSERT** puts an empty channel in before it (the last channel
+  must be empty), **DELETE** takes it out (the rest move up); changed rows get a * and
+  RECALL / WRITE / CLEAR wait. **WRITE BACK** writes the changed channels to the rig with
+  every field as read (tone, duplex, DV call signs, name), clears the ones now empty and
+  reads them all again; **UNDO** drops the edits. Editing needs every channel read
+  first. In the MEMORY panel of the main window **MEMO**
   down / up step through the channels, **MW** writes and **M-CLR** clears the one shown.
   **MP-W** / **MP-R** are memo pads kept by wfba2 (the rigs have no CI-V command for
   theirs), as the rig's: MP-W writes the selected receiver's frequency and mode to the

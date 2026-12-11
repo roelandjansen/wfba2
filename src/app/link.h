@@ -207,6 +207,8 @@ int link_memory_select(int channel);
 int link_memory_write(int channel);
 int link_memory_recall(int channel);
 int link_memory_clear(int channel);
+// A channel written with another's bytes as read (libx6100_app addition 68); raw NULL: cleared
+int link_memory_write_raw(int channel, const uint8_t *raw, size_t len);
 int link_memory_group_step(int dir);		/* addition 60: GROUP down (-1) / up (+1); the channels read again */
 int link_memory_groups(void);			/* the rig's memory groups (MemGroups), 0 none */
 

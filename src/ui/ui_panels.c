@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "app/memedit.h"
 #include "app/scale.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
@@ -72,6 +73,16 @@ struct panels {
 	int mem_pick;
 	uint32_t mem_seq_shown;
 	bool mem_have_range;
+
+	// The memory editor (2026-12-11): the list rearranged, then written back
+	struct memedit mem_edit;
+	bool mem_dirty;			/* the table again: an edit */
+	bool mem_writing;
+	int mem_written;
+	int mem_to_write;
+	char mem_note[64];		/* why an edit did not go, or the write back's progress */
+	lv_obj_t *mem_direct[3];	/* RECALL, WRITE, CLEAR: off while editing */
+	lv_obj_t *mem_edit_btn[6];	/* up, down, INSERT, DELETE, WRITE BACK, UNDO */
 };
 
 static struct panels G_P;
@@ -365,20 +376,37 @@ static void update_setmode(const struct link_view *v)
 //
 // Memory: the rig's channels in a table; a row picks a channel for RECALL (to the
 // VFO), WRITE (the selected receiver's VFO into it) and CLEAR. READ ALL reads every
-// channel again (a few a poll)
+// channel again (a few a poll). The edit row (2026-12-11) rearranges the list here: up /
+// down move the picked channel, INSERT puts an empty one in before it (the last must be
+// empty), DELETE takes it out (the rest one up); changed rows are marked with *. WRITE
+// BACK writes the changed channels to the rig as they were read (libx6100_app addition
+// 68: every field kept), one a pass, then reads them all again; UNDO drops the edits
 //
 
 #define C_MEM_ROWS_MAX	128
 
 static void mem_title(void)
 {
-	char t[64];
+	char t[96];
+	int n = 0;
 
-	if (G_P.mem_pick > 0)
+	if (G_P.mem_writing)
+		snprintf(t, sizeof(t), "MEMORY   writing %d of %d", G_P.mem_written, G_P.mem_to_write);
+	else if (G_P.mem_note[0] != '\0')
+		snprintf(t, sizeof(t), "MEMORY   %s", G_P.mem_note);
+	else if (G_P.mem_edit.active && (n = memedit_pending(&G_P.mem_edit)) > 0)
+		snprintf(t, sizeof(t), "MEMORY   channel %d   %d changed: WRITE BACK or UNDO", G_P.mem_pick, n);
+	else if (G_P.mem_pick > 0)
 		snprintf(t, sizeof(t), "MEMORY   channel %d", G_P.mem_pick);
 	else
 		snprintf(t, sizeof(t), "MEMORY");
 	lv_label_set_text(G_P.mem_title, t);
+}
+
+static void mem_editing(bool on)
+{
+	for (int i = 0; i < 3; i++)
+		lv_obj_set_state(G_P.mem_direct[i], LV_STATE_DISABLED, on);
 }
 
 static void on_mem_pick(lv_event_t *e)
@@ -391,6 +419,7 @@ static void on_mem_pick(lv_event_t *e)
 	if (row == LV_TABLE_CELL_NONE || row == 0 || (int)row > G_P.mem_count)
 		return;
 	G_P.mem_pick = G_P.mem_first + (int)row - 1;
+	G_P.mem_note[0] = '\0';
 	mem_title();
 }
 
@@ -421,6 +450,89 @@ static void on_mem_clear(lv_event_t *e)
 		link_memory_clear(G_P.mem_pick);
 }
 
+// The editor from the channels as read, at the first edit; false (and why) when it
+// cannot start
+static bool mem_edit_on(void)
+{
+	int first;
+	int count;
+
+	if (G_P.mem_writing)
+		return false;
+	if (G_P.mem_edit.active)
+		return true;
+	if (!link_memory_range(&first, &count) ||
+			!memedit_begin(&G_P.mem_edit, first, count > MEMEDIT_MAX ? MEMEDIT_MAX : count, link_memory_get)) {
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "READ ALL first: every channel read");
+		mem_title();
+		return false;
+	}
+	mem_editing(true);
+	return true;
+}
+
+static void on_mem_edit(lv_event_t *e)
+{
+	const int op = (int)(intptr_t)lv_event_get_user_data(e);
+	const int pos = G_P.mem_pick - G_P.mem_first;
+
+	G_P.mem_note[0] = '\0';
+	if (G_P.mem_pick <= 0) {
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "pick a channel first");
+		mem_title();
+		return;
+	}
+	if (!mem_edit_on())
+		return;
+	switch (op) {
+	case 0:
+	case 1:
+		G_P.mem_pick = G_P.mem_first + memedit_move(&G_P.mem_edit, pos, op == 0 ? -1 : 1);
+		lv_table_set_selected_cell(G_P.mem_table, (uint16_t)(G_P.mem_pick - G_P.mem_first + 1), 0);
+		break;
+	case 2:
+		if (!memedit_insert(&G_P.mem_edit, pos))
+			snprintf(G_P.mem_note, sizeof(G_P.mem_note), "INSERT: the last channel is used");
+		break;
+	default:
+		memedit_delete(&G_P.mem_edit, pos);
+		break;
+	}
+	G_P.mem_dirty = true;
+	mem_title();
+}
+
+static void on_mem_write_back(lv_event_t *e)
+{
+	(void)e;
+	if (!G_P.mem_edit.active || G_P.mem_writing)
+		return;
+	G_P.mem_to_write = memedit_pending(&G_P.mem_edit);
+	if (G_P.mem_to_write == 0) {
+		memedit_end(&G_P.mem_edit);
+		mem_editing(false);
+		G_P.mem_dirty = true;
+		mem_title();
+		return;
+	}
+	G_P.mem_written = 0;
+	G_P.mem_writing = true;
+	memedit_write_start(&G_P.mem_edit);
+	mem_title();
+}
+
+static void on_mem_undo(lv_event_t *e)
+{
+	(void)e;
+	if (G_P.mem_writing)
+		return;
+	memedit_end(&G_P.mem_edit);
+	mem_editing(false);
+	G_P.mem_note[0] = '\0';
+	G_P.mem_dirty = true;
+	mem_title();
+}
+
 static void on_mem_close(lv_event_t *e)
 {
 	(void)e;
@@ -436,7 +548,7 @@ static void build_memory(lv_obj_t *scr)
 	G_P.mem_title = ui_text(p, 14, 6, "MEMORY", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	t = lv_table_create(p);
 	lv_obj_set_pos(t, 10, 30);
-	lv_obj_set_size(t, C_KEYER_W - 20, 270);
+	lv_obj_set_size(t, C_KEYER_W - 20, 238);
 	lv_table_set_column_count(t, 4);
 	lv_table_set_column_width(t, 0, 56);
 	lv_table_set_column_width(t, 1, 140);
@@ -451,15 +563,48 @@ static void build_memory(lv_obj_t *scr)
 	lv_obj_add_event_cb(t, on_mem_pick, LV_EVENT_VALUE_CHANGED, NULL);
 	G_P.mem_table = t;
 
+	// The edit row
+	G_P.mem_edit_btn[0] = panel_button(p, 14, 278, 40, LV_SYMBOL_UP, on_mem_edit, (void *)(intptr_t)0);
+	G_P.mem_edit_btn[1] = panel_button(p, 58, 278, 40, LV_SYMBOL_DOWN, on_mem_edit, (void *)(intptr_t)1);
+	G_P.mem_edit_btn[2] = panel_button(p, 112, 278, 86, "INSERT", on_mem_edit, (void *)(intptr_t)2);
+	G_P.mem_edit_btn[3] = panel_button(p, 204, 278, 86, "DELETE", on_mem_edit, (void *)(intptr_t)3);
+	G_P.mem_edit_btn[4] = panel_button(p, 304, 278, 120, "WRITE BACK", on_mem_write_back, NULL);
+	G_P.mem_edit_btn[5] = panel_button(p, 430, 278, 80, "UNDO", on_mem_undo, NULL);
+
 	panel_button(p, 14, 312, 96, "READ ALL", on_mem_read_all, NULL);
-	panel_button(p, 124, 312, 96, "RECALL", on_mem_recall, NULL);
-	panel_button(p, 234, 312, 96, "WRITE", on_mem_write, NULL);
-	panel_button(p, 344, 312, 96, "CLEAR", on_mem_clear, NULL);
+	G_P.mem_direct[0] = panel_button(p, 124, 312, 96, "RECALL", on_mem_recall, NULL);
+	G_P.mem_direct[1] = panel_button(p, 234, 312, 96, "WRITE", on_mem_write, NULL);
+	G_P.mem_direct[2] = panel_button(p, 344, 312, 96, "CLEAR", on_mem_clear, NULL);
 	panel_button(p, 476, 312, 80, "CLOSE", on_mem_close, NULL);
 	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
 }
 
-// The table again when channels were read (or the rig is new)
+// Write back: one channel a pass; at the end every channel read again
+static void mem_write_step(void)
+{
+	const uint8_t *raw;
+	size_t len;
+	int channel;
+
+	if (!G_P.mem_writing)
+		return;
+	channel = memedit_write_next(&G_P.mem_edit, &raw, &len);
+	if (channel >= 0) {
+		link_memory_write_raw(channel, raw, len);
+		G_P.mem_written++;
+		mem_title();
+		return;
+	}
+	G_P.mem_writing = false;
+	memedit_end(&G_P.mem_edit);
+	mem_editing(false);
+	snprintf(G_P.mem_note, sizeof(G_P.mem_note), "%d written, reading back", G_P.mem_written);
+	link_memory_read_all();
+	G_P.mem_dirty = true;
+	mem_title();
+}
+
+// The table again when channels were read (or the rig is new), or edited
 static void update_memory(const struct link_view *v)
 {
 	const bool on = v != NULL && v->connected;
@@ -469,38 +614,50 @@ static void update_memory(const struct link_view *v)
 
 	if (lv_obj_has_flag(G_P.memory_panel, LV_OBJ_FLAG_HIDDEN))
 		return;
+	if (!on && G_P.mem_edit.active) {
+		G_P.mem_writing = false;
+		memedit_end(&G_P.mem_edit);	/* disconnected: the edits go */
+		mem_editing(false);
+	}
+	mem_write_step();
 	if (!on || !link_memory_range(&first, &count))
 		count = 0;
 	if (count > C_MEM_ROWS_MAX - 1)
 		count = C_MEM_ROWS_MAX - 1;
-	if (count == G_P.mem_count && first == G_P.mem_first && seq == G_P.mem_seq_shown && G_P.mem_have_range)
+	if (count == G_P.mem_count && first == G_P.mem_first && seq == G_P.mem_seq_shown && G_P.mem_have_range &&
+			!G_P.mem_dirty)
 		return;
 	G_P.mem_first = first;
 	G_P.mem_count = count;
 	G_P.mem_seq_shown = seq;
 	G_P.mem_have_range = true;
+	G_P.mem_dirty = false;
 	lv_table_set_row_count(G_P.mem_table, (uint32_t)count + 1);
 	for (int i = 0; i < count; i++) {
 		const uint32_t row = (uint32_t)i + 1;
-		struct radio_memory m;
+		const struct radio_memory *edited = memedit_shown(&G_P.mem_edit, i);
+		struct radio_memory read;
+		const struct radio_memory *m = edited;
 		char t[32];
 
-		snprintf(t, sizeof(t), "%d", first + i);
+		if (m == NULL && link_memory_get(first + i, &read))
+			m = &read;
+		snprintf(t, sizeof(t), "%d%s", first + i, memedit_changed(&G_P.mem_edit, i) ? "*" : "");
 		lv_table_set_cell_value(G_P.mem_table, row, 0, t);
-		if (!link_memory_get(first + i, &m)) {
+		if (m == NULL) {
 			lv_table_set_cell_value(G_P.mem_table, row, 1, "---");
 			lv_table_set_cell_value(G_P.mem_table, row, 2, "");
 			lv_table_set_cell_value(G_P.mem_table, row, 3, "");
-		} else if (m.empty) {
+		} else if (m->empty) {
 			lv_table_set_cell_value(G_P.mem_table, row, 1, "(empty)");
 			lv_table_set_cell_value(G_P.mem_table, row, 2, "");
 			lv_table_set_cell_value(G_P.mem_table, row, 3, "");
 		} else {
-			scale_freq_text(m.freq_hz, true, t, sizeof(t));
+			scale_freq_text(m->freq_hz, true, t, sizeof(t));
 			lv_table_set_cell_value(G_P.mem_table, row, 1, t);
 			lv_table_set_cell_value(G_P.mem_table, row, 2,
-				ctl_mode_name(link_session() != NULL ? session_rig_def(link_session()) : NULL, m.mode_reg));
-			lv_table_set_cell_value(G_P.mem_table, row, 3, m.name);
+				ctl_mode_name(link_session() != NULL ? session_rig_def(link_session()) : NULL, m->mode_reg));
+			lv_table_set_cell_value(G_P.mem_table, row, 3, m->name);
 		}
 	}
 }
