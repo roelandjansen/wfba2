@@ -106,7 +106,7 @@ static void test_next(void)
 	set(&st.split, 0x10);
 	CHECK(ctl_next(&st, &G_DEF, CTL_SPLIT, 0, &v) && v == 1);
 
-	// BK-IN: OFF, SEMI, FULL on the IC-7610 (Max 2); OFF, SEMI on the IC-9700 (Max 1):
+	// BK-IN: OFF, SEMI, FULL on the IC-7610 (Max 2); OFF, SEMI where the file says Max 1 (IC-7300):
 	// FULL was refused there and the key stuck on SEMI
 	CHECK(ctl_next(&st, &G_DEF, CTL_BKIN, 0, &v) && v == 1);
 	set(&st.break_in, 1);
@@ -114,16 +114,21 @@ static void test_next(void)
 	set(&st.break_in, 2);
 	CHECK(ctl_next(&st, &G_DEF, CTL_BKIN, 0, &v) && v == 0);
 	{
-		static struct rig_def d97;
+		static struct rig_def d73;
 		char err[128];
 
-		CHECK(rigfile_load(&d97, "third_party/libx6100_app/rigs/IC-9700.rig", err, sizeof(err)) == 0);
+		CHECK(rigfile_load(&d73, "third_party/libx6100_app/rigs/IC-7300.rig", err, sizeof(err)) == 0);
 		set(&st.break_in, 1);
-		CHECK(ctl_next(&st, &d97, CTL_BKIN, 0, &v) && v == 0);
+		CHECK(ctl_next(&st, &d73, CTL_BKIN, 0, &v) && v == 0);
 		set(&st.break_in, 0);
-		CHECK(ctl_next(&st, &d97, CTL_BKIN, 0, &v) && v == 1);
+		CHECK(ctl_next(&st, &d73, CTL_BKIN, 0, &v) && v == 1);
 		set(&st.break_in, 2);	/* FULL set on the rig: OFF next */
-		CHECK(ctl_next(&st, &d97, CTL_BKIN, 0, &v) && v == 0);
+		CHECK(ctl_next(&st, &d73, CTL_BKIN, 0, &v) && v == 0);
+
+		// The IC-9700 has OFF, BK-IN and F-BKIN (its file raised to Max 2)
+		CHECK(rigfile_load(&d73, "third_party/libx6100_app/rigs/IC-9700.rig", err, sizeof(err)) == 0);
+		set(&st.break_in, 1);
+		CHECK(ctl_next(&st, &d73, CTL_BKIN, 0, &v) && v == 2);
 		set(&st.break_in, 0);
 	}
 

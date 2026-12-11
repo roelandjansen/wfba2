@@ -182,6 +182,10 @@ struct ui_main {
 	lv_obj_t *entry_title;
 	lv_obj_t *entry_text;
 	bool entry_offset;		/* the offset, else the split TX frequency */
+	lv_obj_t *finp_panel;		/* F-INP: a frequency typed on a pad (2026-12-11) */
+	lv_obj_t *finp_title;
+	lv_obj_t *finp_text;
+	lv_obj_t *btn_finp;
 	bool long_pressed;		/* a long press on SPLIT / DUP: no click after it */
 	lv_obj_t *reg_panel;		/* a band's three stacking registers (2026-12-08) */
 	lv_obj_t *reg_title;
@@ -1195,6 +1199,97 @@ static void build_entry_panel(lv_obj_t *body)
 }
 
 //
+// F-INP (2026-12-11): the selected receiver's frequency typed in MHz on a pad laid out as
+// the rig's (1 2 3 / 4 5 6 / 7 8 9 / . 0 ENT), or on the keyboard (Enter). No point: MHz
+// ("145" ENT 145.000 MHz). The title row has backspace and close
+//
+
+static void finp_close(void)
+{
+	lv_obj_add_flag(G_UI.finp_panel, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_state(G_UI.btn_finp, LV_STATE_CHECKED);
+}
+
+static void on_finp_set(lv_event_t *e)
+{
+	uint64_t hz = 0;
+
+	(void)e;
+	if (!scale_parse_mhz(lv_textarea_get_text(G_UI.finp_text), &hz) || hz == 0) {
+		ui_main_set_status("F-INP: type MHz, e.g. 145.5 or 14.074");
+		return;
+	}
+	if (link_set_freq(G_UI.active, hz) != 0)
+		ui_main_set_status("F-INP: frequency not set");
+	finp_close();
+}
+
+static void on_finp_key(lv_event_t *e)
+{
+	const char *k = lv_event_get_user_data(e);
+
+	if (strcmp(k, "ENT") == 0) {
+		on_finp_set(e);
+		return;
+	}
+	if (strcmp(k, LV_SYMBOL_BACKSPACE) == 0)
+		lv_textarea_delete_char(G_UI.finp_text);
+	else if (k[0] != '.' || strchr(lv_textarea_get_text(G_UI.finp_text), '.') == NULL)
+		lv_textarea_add_text(G_UI.finp_text, k);
+}
+
+static void on_finp_close(lv_event_t *e)
+{
+	(void)e;
+	finp_close();
+}
+
+static void on_finp(lv_event_t *e)
+{
+	(void)e;
+	if (!lv_obj_has_flag(G_UI.finp_panel, LV_OBJ_FLAG_HIDDEN)) {
+		finp_close();
+		return;
+	}
+	lv_label_set_text(G_UI.finp_title, G_UI.single ? "F-INP (MHz)" : G_UI.active == 0 ? "F-INP MAIN (MHz)" :
+		"F-INP SUB (MHz)");
+	lv_textarea_set_text(G_UI.finp_text, "");
+	lv_obj_remove_flag(G_UI.finp_panel, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_move_foreground(G_UI.finp_panel);
+	lv_obj_add_state(G_UI.btn_finp, LV_STATE_CHECKED);
+	lv_group_focus_obj(G_UI.finp_text);
+	lv_obj_add_state(G_UI.finp_text, LV_STATE_FOCUSED);
+}
+
+static void build_finp_panel(lv_obj_t *body)
+{
+	static const char *const C_KEYS[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "ENT" };
+	lv_obj_t *p = ui_panel(body, 300, 140, 212, 254, NULL);
+	lv_obj_t *b;
+
+	G_UI.finp_panel = p;
+	G_UI.finp_title = ui_text(p, 14, 10, "", UI_F_SMALL, UI_C_PANEL_TITLE);
+	b = ui_button(p, 128, 6, 32, 20, LV_SYMBOL_BACKSPACE, false);
+	ui_button_on_click(b, on_finp_key, (void *)(uintptr_t)LV_SYMBOL_BACKSPACE);
+	b = ui_button(p, 166, 6, 32, 20, LV_SYMBOL_CLOSE, false);
+	ui_button_on_click(b, on_finp_close, NULL);
+	G_UI.finp_text = lv_textarea_create(p);
+	lv_obj_set_pos(G_UI.finp_text, 14, 32);
+	lv_obj_set_size(G_UI.finp_text, 184, 34);
+	lv_textarea_set_one_line(G_UI.finp_text, true);
+	lv_textarea_set_accepted_chars(G_UI.finp_text, "0123456789.");
+	lv_textarea_set_max_length(G_UI.finp_text, 11);	/* 1300.000000 */
+	lv_obj_set_style_text_font(G_UI.finp_text, UI_F_BUTTON, 0);
+	lv_obj_set_style_text_align(G_UI.finp_text, LV_TEXT_ALIGN_RIGHT, 0);
+	lv_obj_add_event_cb(G_UI.finp_text, on_finp_set, LV_EVENT_READY, NULL);
+	for (int i = 0; i < 12; i++) {
+		b = ui_button(p, 14 + (i % 3) * 64, 78 + (i / 3) * 42, 56, 34, C_KEYS[i], false);
+		ui_button_on_click(b, on_finp_key, (void *)(uintptr_t)C_KEYS[i]);
+	}
+	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+}
+
+//
 // A band's three stacking registers (2026-12-08, core addition 57): a long press on a
 // BAND key reads them and lists them as the rig's BAND STACKING REGISTER screen; a click
 // on one goes there (frequency and mode; the rig keeps duplex and tone per band)
@@ -1785,6 +1880,8 @@ static void build_lower(lv_obj_t *body)
 		ui_button_on_click(ui_button(p, 10, 40, 76, 22, "M=S", false), on_command, key("VFO Equal MS"));
 		ui_button_on_click(ui_button(p, 116, 40, 76, 22, "CHANGE", false), on_command, key("VFO Swap M/S"));
 		bind(ui_button(p, 10, 82, 50, 22, "XFC", true), CTL_XFC, B_RIG);
+		G_UI.btn_finp = ui_button(p, 10, 114, 50, 22, "F-INP", true);	/* 2026-12-11 */
+		ui_button_on_click(G_UI.btn_finp, on_finp, NULL);
 	}
 	G_UI.btn_1hz = ui_button(p, 10, 146, 50, 22, "1Hz", true);
 	ui_button_on_click(G_UI.btn_1hz, on_1hz, NULL);
@@ -1813,6 +1910,8 @@ static void build_lower(lv_obj_t *body)
 		G_UI.btn_tone = ui_button(p, 14, 44, 80, 22, "TON/DSQ", true);
 		ui_button_on_click(G_UI.btn_tone, on_tone, NULL);
 		G_UI.btn_vsc = bind(ui_button(p, 104, 44, 80, 22, "VSC", true), CTL_VSC, B_ACTIVE);
+		G_UI.btn_finp = ui_button(p, 14, 72, 80, 22, "F-INP", true);	/* 2026-12-11 */
+		ui_button_on_click(G_UI.btn_finp, on_finp, NULL);
 	} else {
 		ui_button_on_click(ui_button(p, 38, 70, 50, 22, "TS", false), on_ts, (void *)(intptr_t)1);
 	}
@@ -1892,6 +1991,7 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	build_lower(G_UI.body);
 	build_mic_panel(G_UI.body);
 	build_entry_panel(G_UI.body);
+	build_finp_panel(G_UI.body);
 	build_reg_panel(G_UI.body);
 	G_BUILD_DEF = NULL;
 

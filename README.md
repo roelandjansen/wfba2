@@ -179,6 +179,10 @@ to see what a rig answers.
 - **Mouse wheel on sliders and lists**: over any slider (RF GAIN, AF, SQL, RF POWER,
   the PBT and notch sliders, MIC SET, ...) a notch steps it by about 1 % of its range,
   as a drag would; over the Memory table it scrolls three rows a notch.
+- **F-INP**: a frequency typed in for the selected receiver, on a pad laid out as the rig's
+  (1 2 3 / 4 5 6 / 7 8 9 / . 0 ENT) or on the keyboard (Enter). MHz: `145` ENT is
+  145.000 MHz, `14.074` ENT 14.074 MHz; backspace and close in the pad's title row. The
+  key sits under XFC (two receivers) or in SIGNALING (one receiver).
 - **Tuning**: the big dial tunes MAIN, the small dial lower right tunes SUB (drag them
   round with the mouse); the mouse wheel over a dial, or over the MAIN or SUB half of
   the display, tunes that receiver. A click on a frequency digit's upper half adds one
@@ -189,6 +193,8 @@ to see what a rig answers.
 - **Receiver controls**: the LCD shows each receiver's own BW, SFT, ANT, P.AMP, ATT,
   NOTCH, AGC, NB and NR, and its S meter. The left column (ANT, P.AMP, ATT, IP+, AGC,
   NB, NR) acts on the selected receiver; TUNER, MONI, BK-IN, COMP and TBW on the rig.
+  BK-IN steps OFF, BK-IN, F-BKIN, or OFF and BK-IN where the rig file goes no further
+  (IC-7300, 905 and older rigs).
   ATT is greyed out where the rig has none (the IC-705 above 4 m: the rig file's
   AttenuatorMaxHz). In WFM the BW tag shows 200k and the filter WIDE, and FILTER does
   nothing (one fixed filter there).
