@@ -811,14 +811,14 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 		return true;
 	}
 
-	// 20 00 / 01 / 02 with 01 (libx6100_app addition 69): what is received in DV, answered
-	// with the 01 echoed (as the read was guessed; the rig's own layout is to be checked);
+	// 20 00 / 01 / 02 with 02 (libx6100_app addition 69): what is received in DV, answered
+	// with the 02 echoed (as the read was guessed; the rig's own layout is to be checked);
 	// refused outside DV
 	if (c == 0x20 && len >= 2 && p[1] <= 0x02) {
 		uint8_t d[40];
 		size_t n = 0;
 
-		if (len != 3 || p[2] != 0x01 || f->rx[f->selected].mode != 17) {	/* DV: register 17 (BCD on the wire) */
+		if (len != 3 || p[2] != 0x02 || f->rx[f->selected].mode != 17) {	/* DV: register 17 (BCD on the wire) */
 			civ_ack(f, from, false);
 			return true;
 		}
