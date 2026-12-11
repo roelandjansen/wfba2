@@ -196,7 +196,16 @@ bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_
 		*next = next_in(C_AGC, 3, have ? cur : 3);
 		return true;
 	}
-	case CTL_BKIN:
+	case CTL_BKIN: {
+		// OFF, SEMI, FULL up to the rig file's Max: the IC-9700, 7300, 905 and others
+		// list 0-1, the core refused FULL (2) and the key stuck on SEMI (2026-12-11)
+		static const int C_THREE[] = { 0, 1, 2 };
+		const struct rig_cmd *c = def != NULL ? rigfile_cmd(def, "Break-In Status") : NULL;
+		const size_t n = c != NULL && c->max == 1 ? 2 : 3;
+
+		*next = next_in(C_THREE, n, have ? cur : 0);	/* FULL set on the rig: OFF next */
+		return true;
+	}
 	case CTL_TBW: {
 		static const int C_THREE[] = { 0, 1, 2 };
 

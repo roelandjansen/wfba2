@@ -106,6 +106,27 @@ static void test_next(void)
 	set(&st.split, 0x10);
 	CHECK(ctl_next(&st, &G_DEF, CTL_SPLIT, 0, &v) && v == 1);
 
+	// BK-IN: OFF, SEMI, FULL on the IC-7610 (Max 2); OFF, SEMI on the IC-9700 (Max 1):
+	// FULL was refused there and the key stuck on SEMI
+	CHECK(ctl_next(&st, &G_DEF, CTL_BKIN, 0, &v) && v == 1);
+	set(&st.break_in, 1);
+	CHECK(ctl_next(&st, &G_DEF, CTL_BKIN, 0, &v) && v == 2);
+	set(&st.break_in, 2);
+	CHECK(ctl_next(&st, &G_DEF, CTL_BKIN, 0, &v) && v == 0);
+	{
+		static struct rig_def d97;
+		char err[128];
+
+		CHECK(rigfile_load(&d97, "third_party/libx6100_app/rigs/IC-9700.rig", err, sizeof(err)) == 0);
+		set(&st.break_in, 1);
+		CHECK(ctl_next(&st, &d97, CTL_BKIN, 0, &v) && v == 0);
+		set(&st.break_in, 0);
+		CHECK(ctl_next(&st, &d97, CTL_BKIN, 0, &v) && v == 1);
+		set(&st.break_in, 2);	/* FULL set on the rig: OFF next */
+		CHECK(ctl_next(&st, &d97, CTL_BKIN, 0, &v) && v == 0);
+		set(&st.break_in, 0);
+	}
+
 	// ATT on a rig with other steps (X6100: 0 and 20 dB): its own list
 	{
 		struct rig_def x;
