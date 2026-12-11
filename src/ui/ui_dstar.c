@@ -475,11 +475,12 @@ static void set_usable(bool on)
 }
 
 // The receive panel (libx6100_app addition 69): green border while the rig receives DV (the
-// status byte not 00: the IC-9700 shows 50, 00 idle), the age once it stops
+// status: a voice call or a signal, bits 6 and 4; BK, EMR and packet loss named), the age after
 static void update_rx(const struct link_view *v, bool on)
 {
 	const bool heard = on && v->radio.dv.rx_valid && v->radio.dv.rx_seq != 0;
-	const bool busy = on && v->radio.dv.rx_status.valid && v->radio.dv.rx_status.value != 0;	/* IC-9700: 50 receiving */
+	const int st = on && v->radio.dv.rx_status.valid ? v->radio.dv.rx_status.value : 0;
+	const bool busy = (st & (RADIO_DV_RX_VOICE | RADIO_DV_RX_SIGNAL)) != 0;
 	char t[96];
 
 	show_field(G.rx_cell[0], v->radio.dv.rx_call, heard);
@@ -503,7 +504,8 @@ static void update_rx(const struct link_view *v, bool on)
 	if (!heard) {
 		snprintf(t, sizeof(t), "%s", on && link_can_read("DV RX Call") ? "nothing heard yet (read in DV)" : "");
 	} else if (busy) {
-		snprintf(t, sizeof(t), "receiving");
+		snprintf(t, sizeof(t), "receiving%s%s%s", (st & RADIO_DV_RX_BK) != 0 ? "  BK" : "",
+			(st & RADIO_DV_RX_EMR) != 0 ? "  EMR" : "", (st & RADIO_DV_RX_LOSS) != 0 ? "  packet loss" : "");
 	} else {
 		const uint32_t s = lv_tick_elaps(G.rx_from) / 1000u;
 
