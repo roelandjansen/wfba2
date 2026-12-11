@@ -848,6 +848,7 @@ int main(int argc, char *argv[])
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
 	G.dstar_toggle = G.prefs.win[PREFS_WIN_DSTAR].open;
 	ui_dstar_book(&G.prefs.dstar, prefs_store);
+	ui_dstar_my_locator(G.prefs.my_locator);
 	G.ascope_toggle = G.prefs.win[PREFS_WIN_ASCOPE].open;
 	lv_timer_create(poll_timer, C_POLL_MS, NULL);
 	while (!G.quit) {

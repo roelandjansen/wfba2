@@ -881,6 +881,22 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 		return true;
 	}
 
+	// 23 00 (GPS Position, libx6100_app addition 71): the rig's own position, a manual
+	// position in Amsterdam (52 22.056N 004 54.246E, JO22KI), no altitude, course or speed
+	if (c == 0x23 && len >= 2 && p[1] == 0x00) {
+		static const uint8_t C_MY[] = {
+			0x52, 0x22, 0x05, 0x60, 0x01, 0x00, 0x04, 0x54, 0x24, 0x60, 0x01,
+			0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+			0x20, 0x26, 0x12, 0x11, 0x22, 0x00, 0x00 };
+
+		if (len != 2) {
+			civ_ack(f, from, false);
+			return true;
+		}
+		civ_reply(f, from, -1, p, 2, C_MY, sizeof(C_MY));
+		return true;
+	}
+
 	// 27 13 (single / dual scope on the IC-705 / 7610) is an empty placeholder: 00 only,
 	// always reads 00
 	if (c == 0x27 && len >= 2 && p[1] == 0x13) {

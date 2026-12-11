@@ -183,6 +183,10 @@ int prefs_load(struct prefs *p, const char *path)
 				memset(&p->memopad.pad[i], 0, sizeof(p->memopad.pad[i]));
 			continue;
 		}
+		if (strcmp(line, "my_locator") == 0) {
+			snprintf(p->my_locator, sizeof(p->my_locator), "%s", eq + 1);
+			continue;
+		}
 		if (strncmp(line, "dstar_", 6) == 0) {
 			static const char *const C_KEYS[DV_LISTS] = { "dstar_rpt", "dstar_ref", "dstar_call" };
 
@@ -246,6 +250,8 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "scope_wf_peak=%d\n", p->scope.wf_peak_grid);
 	fprintf(f, "scope_wf_marker_autohide=%d\n", p->scope.wf_marker_autohide ? 1 : 0);
 	fprintf(f, "scope_avg_main=%d\nscope_avg_sub=%d\n", p->scope.avg[0], p->scope.avg[1]);
+	if (p->my_locator[0] != '\0')
+		fprintf(f, "my_locator=%s\n", p->my_locator);
 	{
 		static const char *const C_KEYS[DV_LISTS] = { "dstar_rpt", "dstar_ref", "dstar_call" };
 		char t[DV_BOOK_N * (DV_FIELD + 1) + 1];

@@ -37,6 +37,9 @@ void ui_dstar_place(int x, int y, int w, int h);	/* w, h 0: the design size */
 
 void ui_dstar_book(struct dv_book *book, void (*changed)(void));
 
+// The station's locator (prefs my_locator), for distances when the rig gives no position
+void ui_dstar_my_locator(const char *loc);
+
 //
 // Every pass of the main loop: the book learns from what the rig transmits with, the
 // window up to date

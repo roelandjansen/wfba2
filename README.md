@@ -293,7 +293,10 @@ to see what a rig answers.
   Decoded as Icom's CI-V reference has it and the IC-9700 answers (traces 2026-12-11;
   `--trace` logs it raw: `rig: DV RX call ... raw ...`). Under it the GPS / D-PRS position the
   caller sends (libx6100_app addition 70): locator, latitude / longitude as the rig shows
-  them, altitude, course and speed, the time it was sent (UTC), and its GPS message.
+  them, altitude, course and speed, the time it was sent (UTC), and its GPS message. With it the
+  distance and bearing (`34.8 km 154 deg`, libx6100_app addition 71) from the rig's own
+  position (GPS Position, 23 00: its GPS or manual position), or, when the rig gives none,
+  from `my_locator=JO22KI` in wfba2.conf (4, 6 or 8 characters).
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before

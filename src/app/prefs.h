@@ -103,6 +103,7 @@ struct prefs {
 	// The D-STAR book: repeaters, reflectors and calls learned (dstar_rpt, dstar_ref, dstar_call)
 	//
 	struct dv_book dstar;
+	char my_locator[9];	/* my_locator: the station's locator, for distances when the rig has no position */
 
 	//
 	// CW keyer memories M1-M8

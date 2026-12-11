@@ -482,6 +482,9 @@ static void set_usable(bool on)
 		lv_obj_set_state(G.row_key[row], LV_STATE_DISABLED, !on);
 }
 
+// The station's locator from the prefs (my_locator), or NULL
+static const char *G_MY_LOC;
+
 // One coordinate as the rig shows it: degrees, minutes to 0.001, the hemisphere letter
 static void coord(char *out, size_t size, double v, int deg_digits, char pos, char neg)
 {
@@ -501,6 +504,7 @@ static void update_gps(const struct link_view *v, bool on)
 	char alt[24] = "";
 	char move[40] = "";
 	char when[16] = "";
+	char dist[32] = "";
 
 	if (on && v->radio.dv.gps_valid) {
 		coord(lat, sizeof(lat), v->radio.dv.gps_lat, 2, 'N', 'S');
@@ -508,11 +512,28 @@ static void update_gps(const struct link_view *v, bool on)
 		if (v->radio.dv.gps_alt_valid)
 			snprintf(alt, sizeof(alt), "  %.0f m", v->radio.dv.gps_alt_m);
 		if (v->radio.dv.gps_course >= 0 && v->radio.dv.gps_speed_tenths >= 0)
-			snprintf(move, sizeof(move), "  %03d deg %d.%d km/h", v->radio.dv.gps_course,
+			snprintf(move, sizeof(move), "  %03d/%d.%d km/h", v->radio.dv.gps_course,
 				v->radio.dv.gps_speed_tenths / 10, v->radio.dv.gps_speed_tenths % 10);
 		if (strlen(v->radio.dv.gps_time) >= 19)
 			snprintf(when, sizeof(when), "  %.8sZ", v->radio.dv.gps_time + 11);
-		snprintf(t, sizeof(t), "GPS  %s  %s %s%s%s%s", v->radio.dv.gps_locator, lat, lon, alt, move, when);
+		// Addition 71: distance and bearing from the rig's position, else from my_locator
+		{
+			double mlat = 0.0;
+			double mlon = 0.0;
+			double km = 0.0;
+			int brg = 0;
+			const bool rig_pos = v->radio.dv.my_pos_valid;
+
+			if (rig_pos) {
+				mlat = v->radio.dv.my_lat;
+				mlon = v->radio.dv.my_lon;
+			}
+			if (rig_pos || (G_MY_LOC != NULL && dv_locator_pos(G_MY_LOC, &mlat, &mlon))) {
+				dv_distance(mlat, mlon, v->radio.dv.gps_lat, v->radio.dv.gps_lon, &km, &brg);
+				snprintf(dist, sizeof(dist), "  %.1f km %03d deg", km, brg);
+			}
+		}
+		snprintf(t, sizeof(t), "GPS  %s%s  %s %s%s%s%s", v->radio.dv.gps_locator, dist, lat, lon, alt, move, when);
 	} else {
 		t[0] = '\0';
 	}
@@ -638,4 +659,9 @@ void ui_dstar_update(const struct link_view *v)
 	if (strcmp(lv_label_get_text(G.note), t) != 0)
 		lv_label_set_text(G.note, t);
 	update_rx(v, on);
+}
+
+void ui_dstar_my_locator(const char *loc)
+{
+	G_MY_LOC = loc;
 }
