@@ -175,6 +175,8 @@ to see what a rig answers.
   rig at 50 % LAN output, +18 dB brought mastered music to about the same peaks as a local
   source.
 - **Remote** (toolbar): the rig on / standby, as RS-BA1's (standby - on - standby: the rig
+  CW PITCH shows its frequency beside it (`600 Hz`, the slider's value while it is dragged;
+  labelled PITCH in the narrower two-receiver row).
   keeps its LAN in standby, its Power OFF setting for remote on Standby). Blue while the rig
   is on; a click
   asks "Stby?" and a second click within 3 s sends it to standby and then disconnects (the

@@ -129,6 +129,8 @@ struct ui_main {
 	lv_obj_t *pwr_val;		/* by RF POWER: the setting in % and the W it gives */
 	lv_obj_t *rx_gain;		/* RX GAIN: the gain after AF in dB, 0-24 (2026-12-12) */
 	lv_obj_t *rx_gain_val;
+	lv_obj_t *pitch;		/* CW PITCH and its readout in Hz (2026-12-12) */
+	lv_obj_t *pitch_val;
 	lv_obj_t *tool_tail[3];		/* Set Mode, Connect Set, Exit: one tile left with one Scope */
 	lv_obj_t *tool_tail_cap[3];
 
@@ -1835,6 +1837,18 @@ static void update_rx_gain(void)
 	rx_gain_label(lv_slider_get_value(G_UI.rx_gain));
 }
 
+// CW PITCH readout: the slider's own value (the rig's, or the one being dragged) in Hz
+static void update_pitch_val(void)
+{
+	char t[16];
+
+	if (G_UI.pitch == NULL || G_UI.pitch_val == NULL)
+		return;
+	snprintf(t, sizeof(t), "%d Hz", (int)lv_slider_get_value(G_UI.pitch));
+	if (strcmp(lv_label_get_text(G_UI.pitch_val), t) != 0)
+		lv_label_set_text(G_UI.pitch_val, t);
+}
+
 // One receiver: RF POWER, CW PITCH, RF GAIN on the left; SQL, AF, MUTE on the right
 static void build_gains_single(lv_obj_t *body)
 {
@@ -1845,10 +1859,11 @@ static void build_gains_single(lv_obj_t *body)
 	G_UI.pwr_val = ui_text(p, 140, 14, "", UI_F_SMALL, UI_C_LCD_TEXT);
 	bind(ui_slider(p, 22, 34, 140, 20), CTL_RF_POWER, B_RIG);
 	ui_text(p, 58, 74, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
+	G_UI.pitch_val = ui_text(p, 140, 74, "", UI_F_SMALL, UI_C_LCD_TEXT);
 	s = ui_slider(p, 22, 94, 140, 600);
 	lv_slider_set_range(s, 300, 900);
 	lv_slider_set_value(s, 600, LV_ANIM_OFF);
-	bind(s, CTL_CW_PITCH, B_RIG);
+	G_UI.pitch = bind(s, CTL_CW_PITCH, B_RIG);
 	ui_text(p, 62, 134, "RF GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
 	bind(ui_slider(p, 22, 154, 140, 230), CTL_RF_GAIN, B_MAIN);
 
@@ -1877,16 +1892,17 @@ static void build_lower(lv_obj_t *body)
 		build_gains(G_UI.sink, 0, "SUB", B_SUB);
 	} else {
 		p = ui_panel(body, 102, 428, 354, 40, NULL);
-		ui_text(p, 16, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);	/* three columns (2026-12-12) */
-		G_UI.pwr_val = ui_text(p, 76, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
+		ui_text(p, 6, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);	/* three columns (2026-12-12) */
+		G_UI.pwr_val = ui_text(p, 68, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
 		bind(ui_slider(p, 14, 24, 96, 20), CTL_RF_POWER, B_RIG);
-		ui_text(p, 150, 4, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
+		ui_text(p, 140, 4, "PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);	/* short: the Hz beside it */
+		G_UI.pitch_val = ui_text(p, 176, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
 		s = ui_slider(p, 128, 24, 96, 600);
 		lv_slider_set_range(s, 300, 900);
 		lv_slider_set_value(s, 600, LV_ANIM_OFF);
-		bind(s, CTL_CW_PITCH, B_RIG);
-		ui_text(p, 248, 4, "RX GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
-		G_UI.rx_gain_val = ui_text(p, 302, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
+		G_UI.pitch = bind(s, CTL_CW_PITCH, B_RIG);
+		ui_text(p, 246, 4, "RX GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
+		G_UI.rx_gain_val = ui_text(p, 294, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
 		G_UI.rx_gain = rx_gain_slider(p, 242, 24, 96);
 		build_gains(body, 102, "MAIN", B_MAIN);
 		build_gains(body, 288, "SUB", B_SUB);
@@ -2610,6 +2626,7 @@ void ui_main_update(const struct link_view *v)
 		update_po_full(st, connected);
 		update_pwr_val(st, connected);
 		update_rx_gain();
+		update_pitch_val();
 		update_reg_panel();
 		update_tx_meters(st, tx);
 		update_arcs(st, connected, receivers, tx);
