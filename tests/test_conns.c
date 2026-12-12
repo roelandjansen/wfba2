@@ -71,6 +71,7 @@ static void test_defaults(void)
 	CHECK(c.latency == 150);
 	CHECK(c.ptt_timeout == 300);
 	CHECK(c.mic_gain == 100);
+	CHECK(c.rx_gain == 100);
 	CHECK(c.lan_mod);
 }
 
@@ -82,11 +83,13 @@ static void test_clamp(void)
 	c.rx_rate = 44100;
 	c.ptt_timeout = 10;
 	c.mic_gain = 900;
+	c.rx_gain = 5000;
 	c.latency = 5;
 	conn_clamp(&c);
 	CHECK(c.rx_rate == 48000);
 	CHECK(c.ptt_timeout == 30);
 	CHECK(c.mic_gain == 400);
+	CHECK(c.rx_gain == 1600);
 	CHECK(c.latency == 20);
 
 	c.ptt_timeout = 0;	/* off stays off */
@@ -169,6 +172,7 @@ static void test_round_trip(void)
 	c.tx_rate = 8000;
 	c.ptt_timeout = 0;
 	c.mic_gain = 250;
+	c.rx_gain = 800;
 	c.lan_mod = false;
 	CHECK(conns_put(&st, &c) == 0);
 	c = make_conn("IC-705", "ic705.lan");
@@ -221,6 +225,7 @@ static void test_odd_files(void)
 	fprintf(f, "label=ok\n");
 	fprintf(f, "latency=abc\n");
 	fprintf(f, "mic_gain=50\n");		/* clamped */
+	fprintf(f, "rx_gain=20\n");		/* clamped */
 	fclose(f);
 
 	CHECK(conns_load(&st, path) == 0);
@@ -232,6 +237,7 @@ static void test_odd_files(void)
 	CHECK(strcmp(st.list[0].label, "ok") == 0);
 	CHECK(st.list[0].latency == 150);
 	CHECK(st.list[0].mic_gain == 100);
+	CHECK(st.list[0].rx_gain == 100);
 
 	//
 	// A line break in a value does not start a new key

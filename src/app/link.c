@@ -161,6 +161,7 @@ void link_profile(const struct conn *c, const char *rig_dir, uint32_t dev_rate, 
 	out->ptt_timeout_s = c->ptt_timeout != 0 ? c->ptt_timeout : 300;
 	out->ptt_heartbeat_ms = C_PTT_HEARTBEAT_MS;
 	out->mic_gain = c->mic_gain;
+	out->rx_gain = c->rx_gain;	/* applied by the core at connect (2026-12-12) */
 	out->lan_mod = c->lan_mod;
 }
 
@@ -390,7 +391,6 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	session_set_step(G_LINK.s, G_LINK.step_hz[0]);
 	local_apply(0);
 	local_apply(1);
-	session_set_rx_gain(G_LINK.s, c->rx_gain);	/* the connection's RX gain (2026-12-12) */
 	session_set_band_exchange(G_LINK.s, G_LINK.band_exchange);
 	session_set_trace(G_LINK.s, G_LINK.trace);
 	if (dev_rate != 0) {
