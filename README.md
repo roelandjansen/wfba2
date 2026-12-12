@@ -211,6 +211,9 @@ to see what a rig answers.
   on the 7610); a long press switches RX-ANT (the RX ANT IN / OUT jacks) for the antenna
   in use, as the rig's own key. With RX-ANT on the LCD shows `ANT2 RX`, and the ANT LED
   is RX-ANT on those rigs (core addition 72).
+  On the IC-785x the long press steps ANT-RX I/O instead (OFF, A, B: 16 53, as its CI-V
+  reference has it; the rig refuses RX-ANT with I/O A set), shown as `ANT1 IO-A`; a change
+  made on the rig shows within about 4 s.
   ATT is greyed out where the rig has none (the IC-705 above 4 m: the rig file's
   AttenuatorMaxHz). In WFM the BW tag shows 200k and the filter WIDE, and FILTER does
   nothing (one fixed filter there).

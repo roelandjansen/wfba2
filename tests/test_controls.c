@@ -148,6 +148,13 @@ static void test_next(void)
 		set(&st.rx[0].antenna_rx, 1);
 		CHECK(ctl_next(&st, &d73, CTL_RX_ANT, 0, &v) && v == 0);
 		CHECK(strcmp(ctl_type(CTL_RX_ANT), "Antenna RX-ANT") == 0);
+
+		// IC-785x ANT-RX I/O (16 53): OFF, A, B
+		CHECK(rigfile_load(&d73, "third_party/libx6100_app/rigs/IC-785x.rig", err, sizeof(err)) == 0);
+		set(&st.rx[0].rx_antenna, 1);
+		CHECK(ctl_next(&st, &d73, CTL_RX_IO, 0, &v) && v == 2);
+		set(&st.rx[0].rx_antenna, 2);
+		CHECK(ctl_next(&st, &d73, CTL_RX_IO, 0, &v) && v == 0);
 	}
 
 	// ATT on a rig with other steps (X6100: 0 and 20 dB): its own list

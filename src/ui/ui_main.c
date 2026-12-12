@@ -476,8 +476,13 @@ static void update_binds(const struct radio_state *st)
 			bool led = have && v != 0 && (b->id != CTL_SPLIT || v < 0x10);
 			int rx_ant = 0;
 
-			if (b->id == CTL_ANT && link_has(CTL_RX_ANT))
-				led = G_UI.connected && ctl_get(st, CTL_RX_ANT, bind_receiver(b), &rx_ant) && rx_ant != 0;
+			if (b->id == CTL_ANT && (link_has(CTL_RX_ANT) || link_rx_io())) {
+				int rx_io = 0;
+
+				led = G_UI.connected &&
+					((ctl_get(st, CTL_RX_ANT, bind_receiver(b), &rx_ant) && rx_ant != 0) ||
+					(link_rx_io() && ctl_get(st, CTL_RX_IO, bind_receiver(b), &rx_io) && rx_io != 0));
+			}
 			ui_button_set_led(b->obj, led);
 		}
 	}
@@ -1112,10 +1117,16 @@ static void on_ant_long(lv_event_t *e)
 {
 	const size_t i = (size_t)(uintptr_t)lv_event_get_user_data(e);
 
-	if (i >= G_UI.nbinds || !link_has(CTL_RX_ANT))
+	if (i >= G_UI.nbinds)
 		return;
-	G_UI.long_pressed = true;
-	link_control_press(CTL_RX_ANT, bind_receiver(&G_UI.binds[i]));
+	// IC-785x: ANT-RX I/O OFF, A, B (16 53); it refuses RX-ANT (12 aa 01) with I/O A set
+	if (link_rx_io()) {
+		G_UI.long_pressed = true;
+		link_control_press(CTL_RX_IO, bind_receiver(&G_UI.binds[i]));
+	} else if (link_has(CTL_RX_ANT)) {
+		G_UI.long_pressed = true;
+		link_control_press(CTL_RX_ANT, bind_receiver(&G_UI.binds[i]));
+	}
 }
 
 static void build_left(lv_obj_t *body)
@@ -2246,9 +2257,12 @@ static void update_rx_tags(struct rx_lcd *r, const struct radio_state *st, int m
 	// ANT, P.AMP, ATT, NOTCH
 	if (on && ctl_get(st, CTL_ANT, ms, &v)) {
 		int rx_ant = 0;
+		int rx_io = 0;
 
-		snprintf(t, sizeof(t), "ANT%d%s", v + 1,
-			ctl_get(st, CTL_RX_ANT, ms, &rx_ant) && rx_ant != 0 ? " RX" : "");	/* RX-ANT on */
+		// RX-ANT on: ANT2 RX; IC-785x ANT-RX I/O: ANT1 IO-A / IO-B (I/O-B ran into P.AMP)
+		snprintf(t, sizeof(t), "ANT%d%s%s", v + 1,
+			ctl_get(st, CTL_RX_ANT, ms, &rx_ant) && rx_ant != 0 ? " RX" : "",
+			link_rx_io() && ctl_get(st, CTL_RX_IO, ms, &rx_io) && rx_io > 0 ? (rx_io == 1 ? " IO-A" : " IO-B") : "");
 		ui_tag_set(r->ant, t, UI_TAG_FILL);
 	} else {
 		ui_tag_set(r->ant, "ANT", UI_TAG_DIM);

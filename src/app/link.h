@@ -164,6 +164,7 @@ int link_rit_tune(int steps);					/* 10 Hz a step; -1 with RIT and dTX off */
 int link_tone_press(int main_sub);				/* TONE: OFF -> TONE -> TSQL -> OFF */
 int link_tone_step(enum ctl_id id, int main_sub, int steps);	/* CTL_TONE_FREQ / CTL_TSQL_FREQ: the next CTCSS tone */
 bool link_has(enum ctl_id id);					/* the rig file has the control's command */
+bool link_rx_io(void);	/* ANT-RX I/O OFF / A / B (IC-785x): the ANT long press steps it */
 bool link_has_command(const char *type);		/* the rig file has it, settable */
 bool link_can_read(const char *type);		/* the rig file has it, readable */
 bool link_one_scope(void);				/* connected rig with one scope (no Scope Single/Dual) */

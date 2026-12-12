@@ -780,6 +780,16 @@ bool link_has(enum ctl_id id)
 	return def != NULL && rigfile_cmd(def, ctl_type(id)) != NULL;
 }
 
+// ANT-RX I/O OFF / A / B (16 53, IC-785x): the rig file's RX Antenna settable with Max 2;
+// elsewhere (Max 1, or none) the ANT long press is RX-ANT (2026-12-12)
+bool link_rx_io(void)
+{
+	const struct rig_def *def = rig_def_now();
+	const struct rig_cmd *c = def != NULL ? rigfile_cmd(def, "RX Antenna") : NULL;
+
+	return c != NULL && c->set && c->max >= 2;
+}
+
 int link_control_press(enum ctl_id id, int main_sub)
 {
 	int v;

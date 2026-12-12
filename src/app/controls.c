@@ -35,6 +35,7 @@ static const struct ctl_def C_CTLS[CTL_COUNT] = {
 	[CTL_IP_PLUS] = { "IP Plus Status", CTL_SWITCH, RX(ip_plus), ST(ip_plus) },
 	[CTL_ANT] = { "Antenna", CTL_CYCLE, RX(antenna), ST(antenna) },
 	[CTL_RX_ANT] = { RIG_RX_ANT, CTL_SWITCH, RX(antenna_rx), ST(antenna_rx) },
+	[CTL_RX_IO] = { "RX Antenna", CTL_CYCLE, RX(rx_antenna), ST(rx_antenna) },
 	[CTL_RF_GAIN] = { "RF Gain", CTL_LEVEL, RX(rf_gain), ST(rf_gain) },
 	[CTL_SQL] = { "Squelch", CTL_LEVEL, RX(squelch), ST(squelch) },
 	[CTL_AF] = { "AF Gain", CTL_LEVEL, RX(af_gain), ST(af_gain) },
@@ -228,6 +229,14 @@ bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_
 		// ANT1 ... as many as the rig has (2026-12-12: IC-785x and 7760 ANT1-4; the key
 		// only went ANT1 / ANT2)
 		const struct rig_cmd *c = def != NULL ? rigfile_cmd(def, "Antenna") : NULL;
+		const int last = c != NULL && c->max > 0 ? c->max : 1;
+
+		*next = have && cur >= 0 && cur < last ? cur + 1 : 0;
+		return true;
+	}
+	case CTL_RX_IO: {
+		// OFF, A, B (IC-785x: 16 53, the rig file's Max 2)
+		const struct rig_cmd *c = def != NULL ? rigfile_cmd(def, "RX Antenna") : NULL;
 		const int last = c != NULL && c->max > 0 ? c->max : 1;
 
 		*next = have && cur >= 0 && cur < last ? cur + 1 : 0;

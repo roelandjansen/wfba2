@@ -27,6 +27,7 @@ enum ctl_id {
 	CTL_IP_PLUS,
 	CTL_ANT,
 	CTL_RX_ANT,		/* RX-ANT of the antenna in use (core addition 72; IC-7610, 785x, 7760) */
+	CTL_RX_IO,		/* RX Antenna (16 53): the IC-785x ANT-RX I/O OFF, A, B (2026-12-12) */
 	CTL_RF_GAIN,
 	CTL_SQL,
 	CTL_AF,
