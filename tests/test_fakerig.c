@@ -878,10 +878,9 @@ static void test_session(void)
 		CHECK(st.civ_unknown == 0);
 	}
 
-
 	//
-	// Remote (core addition 38): off, the rig in standby (silent); the session keeps the
-	// link (past the 5 s the audio check took before) without the rig file; on, back
+	// Remote (core addition 38): off, the rig in standby (silent), and the LAN connection
+	// goes too (2026-12-12); connected again (the rig keeps its LAN in standby), on, back
 	//
 	{
 		struct link_view w;
@@ -889,10 +888,12 @@ static void test_session(void)
 		CHECK(link_has_power());
 		CHECK(link_power(false) == 0);
 		CHECK(wait_rig(&r, p_rig_standby, NULL, 5.0, &st));
-		CHECK(wait_view(p_rig_gone, NULL, 5.0, &w));
-		sleep_ms(6500);
+		sleep_ms(2500);
 		link_poll(&w);
-		CHECK(w.connected && !w.radio.rig_valid);
+		CHECK(!w.open);
+		link_wait();
+		CHECK(link_open(&c, C_RIG_DIR, true) == 0);
+		CHECK(wait_view(p_rig_gone, NULL, 10.0, &w));
 		CHECK(link_power(true) == 0);
 		CHECK(wait_rig(&r, p_rig_awake, NULL, 5.0, &st));
 		CHECK(wait_view(p_ready, NULL, 15.0, &w));

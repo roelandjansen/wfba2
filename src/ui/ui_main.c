@@ -1023,7 +1023,8 @@ static lv_obj_t *tool(lv_obj_t *bar, int32_t x, const char *symbol, const char *
 }
 
 //
-// Toolbar Remote (RS-BA1's): the rig on / to standby (stby - on - stby: the rig keeps its LAN
+// Toolbar Remote (RS-BA1's): the rig on / to standby. Standby leaves the LAN connection too
+// (2026-12-12): connect again, then Remote switches it on (the rig keeps its LAN
 // in standby, so it can be switched on again). On: one click. Standby: a second click within
 // C_REMOTE_CONFIRM_MS (the caption asks "Stby?"), so a stray click does not send the rig to
 // standby. A rig without Power Control in its file (the X6100: it is the computer that runs

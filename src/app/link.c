@@ -76,6 +76,7 @@ struct link {
 	bool last_ptt;
 	uint32_t last_tx_notices;
 	uint32_t last_ctl_rejected;	/* session_info.ctl_rejected as seen */
+	int64_t close_at_ms;		/* power off: the link closed then (monotonic ms), 0 none (2026-12-12) */
 	uint32_t ctl_notes;
 	char ctl_note[96];
 	uint32_t step_hz[2];	/* MAIN / SUB */
@@ -343,6 +344,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	G_LINK.last_ptt = false;
 	G_LINK.last_tx_notices = 0;
 	G_LINK.last_ctl_rejected = 0;
+	G_LINK.close_at_ms = 0;
 	memset(&G_LINK.last_radio_state, 0, sizeof(G_LINK.last_radio_state));
 	G_LINK.last_state = SESSION_IDLE;
 	G_LINK.last_reason = SESSION_REASON_NONE;
@@ -438,6 +440,11 @@ bool link_poll(struct link_view *out)
 	bool changed;
 
 	reap_closer();
+	if (G_LINK.s != NULL && G_LINK.close_at_ms != 0 && clock_mono_ms() >= G_LINK.close_at_ms) {
+		G_LINK.close_at_ms = 0;
+		log_msg("%s: rig in standby, disconnecting", G_LINK.label);
+		link_close();
+	}
 	memset(out, 0, sizeof(*out));
 	out->step_hz[0] = G_LINK.step_hz[0];
 	out->step_hz[1] = G_LINK.step_hz[1];
@@ -1283,15 +1290,10 @@ int link_memory_select(int channel)
 
 int link_memory_write(int channel)
 {
-	int rc;
-
 	if (G_LINK.s == NULL)
 		return -1;
 	log_msg("%s: memory %d written", G_LINK.label, channel);
-	rc = session_write_memory(G_LINK.s, channel);
-	if (rc == 0)
-		session_read_memory(G_LINK.s, channel);
-	return rc;
+	return session_write_memory(G_LINK.s, channel);	/* the core reads it back */
 }
 
 int link_memory_recall(int channel)
@@ -1361,12 +1363,22 @@ uint32_t link_fixed_edge_seq(void)
 // Toolbar Remote: the rig on / to standby (and back: the rig keeps its LAN in standby)
 //
 
+// Power off leaves the LAN connection as well (2026-12-12), 1.5 s after the standby
+// command (out and answered first): as a disconnect; Remote on needs a connect first
+#define C_POWER_OFF_CLOSE_MS	1500
+
 int link_power(bool on)
 {
 	if (G_LINK.s == NULL)
 		return -1;
 	log_msg("%s: switching the rig %s", G_LINK.label, on ? "on" : "to standby");
-	return session_power(G_LINK.s, on ? 1 : 0);
+	{
+		const int rc = session_power(G_LINK.s, on ? 1 : 0);
+
+		if (rc == 0 && !on)
+			G_LINK.close_at_ms = clock_mono_ms() + C_POWER_OFF_CLOSE_MS;
+		return rc;
+	}
 }
 
 // A command the rig file can read (addition 69: the DV receive reads are read only)

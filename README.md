@@ -168,8 +168,9 @@ to see what a rig answers.
 - **Remote** (toolbar): the rig on / standby, as RS-BA1's (standby - on - standby: the rig
   keeps its LAN in standby, its Power OFF setting for remote on Standby). Blue while the rig
   is on; a click
-  asks "Stby?" and a second click within 3 s sends it to standby (the connection stays,
-  the status bar says the rig may be in standby); a click switches it on again ("switching
+  asks "Stby?" and a second click within 3 s sends it to standby and then disconnects (the
+  LAN connection goes too, 2026-12-12; as a profile switch or Exit does); connected again, a
+  click switches it on ("switching
   on ..." until it answers). Dim on a rig without Power Control
   in its rig file (the X6100: it is the computer that runs the server, nothing could switch
   it on again).

@@ -653,11 +653,24 @@ static void update_memory(const struct link_view *v)
 			lv_table_set_cell_value(G_P.mem_table, row, 2, "");
 			lv_table_set_cell_value(G_P.mem_table, row, 3, "");
 		} else {
+			const char *mode = ctl_mode_name(link_session() != NULL ? session_rig_def(link_session()) : NULL,
+				m->mode_reg);
+			char name[64];
+			char r1[9];
+			size_t k;
+
 			scale_freq_text(m->freq_hz, true, t, sizeof(t));
 			lv_table_set_cell_value(G_P.mem_table, row, 1, t);
-			lv_table_set_cell_value(G_P.mem_table, row, 2,
-				ctl_mode_name(link_session() != NULL ? session_rig_def(link_session()) : NULL, m->mode_reg));
-			lv_table_set_cell_value(G_P.mem_table, row, 3, m->name);
+			lv_table_set_cell_value(G_P.mem_table, row, 2, mode);
+			// DV: the repeater (R1) after the name, or alone (2026-12-12)
+			snprintf(r1, sizeof(r1), "%s", m->r1);
+			for (k = strlen(r1); k > 0 && r1[k - 1] == ' '; k--)
+				r1[k - 1] = '\0';
+			if (strcmp(mode, "DV") == 0 && r1[0] != '\0')
+				snprintf(name, sizeof(name), "%s%s%s", m->name, m->name[0] != '\0' ? "  " : "", r1);
+			else
+				snprintf(name, sizeof(name), "%s", m->name);
+			lv_table_set_cell_value(G_P.mem_table, row, 3, name);
 		}
 	}
 }
