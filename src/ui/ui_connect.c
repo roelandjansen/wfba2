@@ -60,6 +60,7 @@ struct dlg {
 	lv_obj_t *tx_rate;
 	lv_obj_t *ptt_timeout;
 	lv_obj_t *mic_gain;
+	lv_obj_t *rx_gain;
 	lv_obj_t *lan_mod;
 	lv_obj_t *message;
 };
@@ -183,6 +184,7 @@ static void fill(const struct conn *c)
 	lv_dropdown_set_selected(G_DLG.tx_rate, (uint32_t)ui_connect_rate_index(c->tx_rate));
 	set_number(G_DLG.ptt_timeout, c->ptt_timeout);
 	set_number(G_DLG.mic_gain, (long)c->mic_gain);
+	set_number(G_DLG.rx_gain, (long)c->rx_gain);
 	lv_dropdown_set_selected(G_DLG.lan_mod, c->lan_mod ? 0 : 1);
 }
 
@@ -227,6 +229,7 @@ static void read_form(struct conn *c)
 	c->tx_rate = C_RATES[txr < 4 ? txr : 0];
 	c->ptt_timeout = (int)get_number(G_DLG.ptt_timeout, 300);
 	c->mic_gain = (unsigned int)get_number(G_DLG.mic_gain, 100);
+	c->rx_gain = (unsigned int)get_number(G_DLG.rx_gain, 100);
 	c->lan_mod = lv_dropdown_get_selected(G_DLG.lan_mod) == 0;
 	conn_clamp(c);
 }
@@ -424,7 +427,8 @@ void ui_connect_open(lv_obj_t *scr, struct conn_store *st, const char *path, con
 	G_DLG.tx_codec = choice(dlg, 364, 142, 150, "TX codec", C_TX_CODEC_NAMES);
 	G_DLG.tx_rate = choice(dlg, 528, 142, 150, "TX sample rate", C_RATE_NAMES);
 	G_DLG.ptt_timeout = field(dlg, 364, 194, 314, "PTT timeout (s, 0 = off, 30-999)", true, 3);
-	G_DLG.mic_gain = field(dlg, 364, 246, 314, "Mic gain (%, 100-400)", true, 3);
+	G_DLG.mic_gain = field(dlg, 364, 246, 150, "Mic gain (%, 100-400)", true, 3);
+	G_DLG.rx_gain = field(dlg, 528, 246, 150, "RX gain (%, 100-1600)", true, 4);
 	G_DLG.lan_mod = choice(dlg, 364, 298, 314, "Rig mic input (DATA OFF / DATA1 MOD)", C_LANMOD_NAMES);
 
 	G_DLG.message = ui_text(dlg, 364, 360, "", UI_F_BUTTON, 0xffd060);

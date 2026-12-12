@@ -375,8 +375,8 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	link_profile(c, rig_dir, dev_rate, cap_rate, &p);
 	G_LINK.rx_codec = p.rx_codec;
 	G_LINK.mono_noted = false;
-	log_msg("connect %s (%s:%u as %s, rig files %s, RX audio %s, TX audio %s)", G_LINK.label, p.host,
-		(unsigned int)p.port_control, p.username, p.rig_dir, dev_rate != 0 ? "on" : "off",
+	log_msg("connect %s (%s:%u as %s, rig files %s, RX audio %s at %u %%, TX audio %s)", G_LINK.label, p.host,
+		(unsigned int)p.port_control, p.username, p.rig_dir, dev_rate != 0 ? "on" : "off", c->rx_gain,
 		cap_rate != 0 ? "on" : "off");
 	if (session_connect(&G_LINK.s, &p, &hooks) != 0) {
 		G_LINK.s = NULL;
@@ -390,6 +390,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	session_set_step(G_LINK.s, G_LINK.step_hz[0]);
 	local_apply(0);
 	local_apply(1);
+	session_set_rx_gain(G_LINK.s, c->rx_gain);	/* the connection's RX gain (2026-12-12) */
 	session_set_band_exchange(G_LINK.s, G_LINK.band_exchange);
 	session_set_trace(G_LINK.s, G_LINK.trace);
 	if (dev_rate != 0) {

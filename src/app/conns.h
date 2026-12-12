@@ -53,6 +53,7 @@ struct conn {
 	//
 	int ptt_timeout;	/* s, 0 = off, else 30-999 */
 	unsigned int mic_gain;	/* %, 100-400 */
+	unsigned int rx_gain;	/* %, 100-1600: RX audio after AF (2026-12-12: the LAN audio is low) */
 	bool lan_mod;		/* the rig's DATA OFF and DATA1 MOD to LAN while connected */
 };
 

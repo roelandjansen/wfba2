@@ -165,6 +165,10 @@ to see what a rig answers.
   under its name; Delete removes
   the picked one; Connect connects with the form. While not connected the status bar shows
   which one Connect uses: `Disconnected  <name>`.
+  **RX gain** (100-1600 %, per connection; 2026-12-12): the received audio after AF, with a
+  soft limiter over 0.7 of full scale, for rigs whose LAN audio is low (an IC-9700 peaked
+  about 30 dB under full scale at AF 100 %; its own SET > Connectors > AF/IF (USB/LAN)
+  Output > AF Output Level gives 6 dB more at 100 %).
 - **Remote** (toolbar): the rig on / standby, as RS-BA1's (standby - on - standby: the rig
   keeps its LAN in standby, its Power OFF setting for remote on Standby). Blue while the rig
   is on; a click

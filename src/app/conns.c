@@ -40,6 +40,7 @@ void conn_defaults(struct conn *c)
 	c->tx_rate = 48000;
 	c->ptt_timeout = 300;
 	c->mic_gain = 100;
+	c->rx_gain = 100;
 	c->lan_mod = true;
 }
 
@@ -68,6 +69,10 @@ void conn_clamp(struct conn *c)
 		c->ptt_timeout = 0;
 	if (c->mic_gain < 100)
 		c->mic_gain = 100;
+	if (c->rx_gain < 100)
+		c->rx_gain = 100;
+	if (c->rx_gain > 1600)
+		c->rx_gain = 1600;
 	if (c->mic_gain > 400)
 		c->mic_gain = 400;
 }
@@ -174,6 +179,8 @@ static void set_key(struct conn *c, const char *k, const char *v)
 		c->tx_rate = (uint32_t)n;
 	else if (strcmp(k, "ptt_timeout") == 0 && parse_long(v, 0, 999, &n))
 		c->ptt_timeout = (int)n;
+	else if (strcmp(k, "rx_gain") == 0 && parse_long(v, 0, 10000, &n))
+		c->rx_gain = (unsigned int)n;
 	else if (strcmp(k, "mic_gain") == 0 && parse_long(v, 0, 1000, &n))
 		c->mic_gain = (unsigned int)n;
 	else if (strcmp(k, "lan_mod") == 0 && parse_long(v, 0, 1, &n))
@@ -266,6 +273,7 @@ static void put_conn(FILE *f, const char *section, const struct conn *c)
 	fprintf(f, "tx_rate=%u\n", (unsigned int)c->tx_rate);
 	fprintf(f, "ptt_timeout=%d\n", c->ptt_timeout);
 	fprintf(f, "mic_gain=%u\n", c->mic_gain);
+	fprintf(f, "rx_gain=%u\n", c->rx_gain);
 	fprintf(f, "lan_mod=%d\n", c->lan_mod ? 1 : 0);
 }
 
