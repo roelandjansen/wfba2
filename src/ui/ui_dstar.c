@@ -581,6 +581,9 @@ static void update_rx(const struct link_view *v, bool on)
 	} else if (busy) {
 		snprintf(t, sizeof(t), "receiving%s%s%s", (st & RADIO_DV_RX_BK) != 0 ? "  BK" : "",
 			(st & RADIO_DV_RX_EMR) != 0 ? "  EMR" : "", (st & RADIO_DV_RX_LOSS) != 0 ? "  packet loss" : "");
+	} else if (!v->radio.dv.rx_seen) {
+		// Heard before the connect (the rig keeps its last caller): when is not known
+		snprintf(t, sizeof(t), "heard --m--s ago");
 	} else {
 		const uint32_t s = lv_tick_elaps(G.rx_from) / 1000u;
 
