@@ -88,6 +88,7 @@ enum kind {
 	K_MEM,			/* Memory Contents: read (the channel) or write a channel */
 	K_MEM_MODE,		/* Memory Mode: select a channel */
 	K_MEM_WRITE,
+	K_VFO_MODE,		/* VFO Mode (07): out of memory mode (2026-12-12) */
 	K_MEM_TO_VFO,
 	K_MEM_CLEAR,
 	K_FIXED_EDGE,		/* Scope Fixed Edge Freq: range, edge, low, high */
@@ -158,6 +159,7 @@ struct fakerig {
 	//
 	struct mem mem[C_MEMORIES + 1];
 	int mem_sel;
+	bool mem_mode;		/* in memory mode: a channel selected (08), not back in VFO mode (07) */
 
 	//
 	// Scope fixed edges, by range - 1 and edge - 1 (the rig file's edge ranges)
@@ -359,6 +361,7 @@ static enum kind kind_of(const char *type)
 		{ "Scope VBW", K_RXBYTE }, { "Scope RBW", K_RXBYTE }, { "Scope Center Type", K_RXBYTE },
 		{ "VFO Swap M/S", K_SWAP }, { "VFO Equal MS", K_EQUAL },
 		{ "Memory Contents", K_MEM }, { "Memory Mode", K_MEM_MODE }, { "Memory Write", K_MEM_WRITE },
+		{ "VFO Mode", K_VFO_MODE }, { "VFO Mode Select", K_VFO_MODE },
 		{ "Memory to VFO", K_MEM_TO_VFO }, { "Memory Clear", K_MEM_CLEAR },
 		{ "Scope Fixed Edge Freq", K_FIXED_EDGE },
 		{ "Band Stacking Reg", K_BSR },
@@ -1249,8 +1252,8 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 	}
 
 	case K_MEM_MODE: {
-		uint8_t sel[2];
-
+		// As the IC-9700 (trace 2026-12-12): a channel selected puts the rig in memory
+		// mode; a bare 08 is "memory mode" too (no read: it answers FB)
 		if (dl >= 2) {
 			const int ch = unbcd2(d);
 
@@ -1259,17 +1262,29 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 				return;
 			}
 			f->mem_sel = ch;
+			f->mem_mode = true;
 			civ_ack(f, from, true);
 			return;
 		}
-		bcd2(f->mem_sel, sel);
-		civ_reply(f, from, -1, c->bytes, c->n, sel, 2);
+		f->mem_mode = true;
+		civ_ack(f, from, true);
 		return;
 	}
+
+	case K_VFO_MODE:
+		f->mem_mode = false;
+		civ_ack(f, from, true);
+		return;
 
 	case K_MEM_WRITE: {
 		struct mem *m = &f->mem[f->mem_sel];
 		const struct rx_state *r = &f->rx[f->selected];
+
+		// MW copies the VFO: refused in memory mode, as the IC-9700 did (FA)
+		if (f->mem_mode) {
+			civ_ack(f, from, false);
+			return;
+		}
 
 		m->used = true;
 		m->freq = r->freq;

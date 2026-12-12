@@ -1421,6 +1421,13 @@ static void test_9700_rules(void)
 	SILENT(f, 0x00, 0x00, 0x00, 0x50, 0x45, 0x01);
 	SILENT(f, 0x01, 0x05, 0x01);
 
+	// Memory mode, as the IC-9700 (trace 2026-12-12): a channel selected enters it, MW is
+	// refused there; VFO Mode (07) leaves it, MW then writes the VFO into the channel
+	FB(f, 0x08, 0x00, 0x47);
+	FA(f, 0x09);
+	FB(f, 0x07);
+	FB(f, 0x09);
+
 	// One FE syncs, several do too
 	{
 		const uint8_t one[] = { 0xfe, C_9700, 0xe0, 0x27, 0x13, 0xfd };
