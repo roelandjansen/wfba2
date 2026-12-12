@@ -316,8 +316,10 @@ to see what a rig answers.
   shift and filter shape for the selected receiver, COMP level, MONI gain, VOX and
   anti-VOX gain for the rig, and the tone and TSQL frequencies (the CTCSS tones).
 - **Memory** (toolbar): the rig's memory channels in a table (read when it opens, or
-  **READ ALL**); pick a row for **RECALL** (to the VFO), **WRITE** (the selected
-  receiver's VFO into it) or **CLEAR**. The edit row rearranges the list: **▲** / **▼**
+  **READ ALL**); pick a row for **RECALL** (to the VFO), **WRITE** (what the selected
+  receiver is on into it, also in DR: frequency, mode, duplex and offset, tones, UR / R1 /
+  R2, as a record over a channel already read; MW when none is) or **CLEAR**. The edit row
+  rearranges the list: **▲** / **▼**
   move the picked channel, **INSERT** puts an empty channel in before it (the last channel
   must be empty), **DELETE** takes it out (the rest move up); changed rows get a * and
   RECALL / WRITE / CLEAR wait. **WRITE BACK** writes the changed channels to the rig with
