@@ -46,6 +46,7 @@
 
 #define C_POLL_MS	50
 #define C_WHEEL_QUEUE	32
+#define C_RX_GAIN_SAVE_MS	1000
 
 struct prog {
 	struct conn_store conns;
@@ -64,6 +65,8 @@ struct prog {
 	struct { uint32_t win; int32_t x; int32_t y; int dy; } wheel[C_WHEEL_QUEUE];
 	size_t n_wheel;
 	uint32_t ctl_notes_shown;	/* the link's refused-command notes shown */
+	unsigned int rx_gain_seen;	/* RX GAIN as last seen on the link */
+	uint32_t rx_gain_at;		/* SDL ticks it last changed, 0 = saved */
 
 	//
 	// Windows: the main one quits when closed; scope windows closed (by SDL window
@@ -613,6 +616,38 @@ static const struct ui_main_events C_MAIN_EVENTS = {
 };
 
 //
+// RX GAIN moved on the main window: into the connection in use and its saved entry,
+// once the slider has stood still for C_RX_GAIN_SAVE_MS (2026-12-12)
+//
+
+static void keep_rx_gain(void)
+{
+	const unsigned int pct = link_get_rx_gain();
+	const uint32_t now = SDL_GetTicks();
+
+	if (G.rx_gain_seen == 0) {	/* the first look: nothing moved yet */
+		G.rx_gain_seen = pct;
+		return;
+	}
+	if (pct != G.rx_gain_seen) {
+		G.rx_gain_seen = pct;
+		G.rx_gain_at = now;
+		return;
+	}
+	if (G.rx_gain_at == 0 || now - G.rx_gain_at < C_RX_GAIN_SAVE_MS)
+		return;
+	G.rx_gain_at = 0;
+	if (pct == G.conns.current.rx_gain)
+		return;	/* a connect picks up the connection's own value: nothing new */
+	G.conns.current.rx_gain = pct;
+	for (size_t i = 0; i < G.conns.count; i++)
+		if (strcmp(G.conns.list[i].label, G.conns.current.label) == 0)
+			G.conns.list[i].rx_gain = pct;
+	if (G.conns_path[0] != '\0' && conns_save(&G.conns, G.conns_path) != 0)
+		log_msg("could not write %s", G.conns_path);
+}
+
+//
 // Poll the connection a few times a second
 //
 
@@ -624,6 +659,7 @@ static void poll_timer(lv_timer_t *t)
 	link_poll(&v);
 	ui_main_set_profile(G.conns.current.label);	/* Connect Set may have picked another */
 	ui_main_update(&v);
+	keep_rx_gain();
 	if (v.ctl_notes != G.ctl_notes_shown) {	/* a refused command (2026-12-12) */
 		G.ctl_notes_shown = v.ctl_notes;
 		ui_main_set_status(v.ctl_note);
@@ -742,6 +778,7 @@ int main(int argc, char *argv[])
 
 	memset(&G, 0, sizeof(G));
 	load_settings();
+	link_set_rx_gain(G.conns.current.rx_gain);	/* RX GAIN shows the connection in use before a connect */
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = on_signal;

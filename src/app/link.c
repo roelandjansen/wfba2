@@ -77,6 +77,7 @@ struct link {
 	uint32_t last_tx_notices;
 	uint32_t last_ctl_rejected;	/* session_info.ctl_rejected as seen */
 	int64_t close_at_ms;		/* power off: the link closed then (monotonic ms), 0 none (2026-12-12) */
+	unsigned int rx_gain;		/* RX gain after AF, %, as last set (2026-12-12) */
 	uint32_t ctl_notes;
 	char ctl_note[96];
 	uint32_t step_hz[2];	/* MAIN / SUB */
@@ -339,6 +340,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	memset(&G_LINK.band_wait, 0, sizeof(G_LINK.band_wait));
 	G_LINK.capture = false;
 	G_LINK.tx_level = (int)c->mic_gain;
+	G_LINK.rx_gain = c->rx_gain;
 	G_LINK.test_tone = false;
 	G_LINK.mem_next = 0;
 	G_LINK.mem_end = 0;
@@ -1188,6 +1190,20 @@ void link_set_tx_level(int percent)
 int link_get_tx_level(void)
 {
 	return G_LINK.tx_level;
+}
+
+// The RX gain after AF, live (the RX GAIN slider, 2026-12-12): to the session now, and kept
+// for the connection (main.c saves it)
+void link_set_rx_gain(unsigned int pct)
+{
+	G_LINK.rx_gain = pct < 100u ? 100u : pct > 1600u ? 1600u : pct;
+	if (G_LINK.s != NULL)
+		session_set_rx_gain(G_LINK.s, G_LINK.rx_gain);
+}
+
+unsigned int link_get_rx_gain(void)
+{
+	return G_LINK.rx_gain != 0 ? G_LINK.rx_gain : 100u;
 }
 
 void link_set_test_tone(bool on)

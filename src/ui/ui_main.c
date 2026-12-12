@@ -127,6 +127,8 @@ struct ui_main {
 	lv_obj_t *tool_ascope_cap;
 	lv_obj_t *po_lbl[5];		/* the Po scale under S: 0 10 25 50 and the full power */
 	lv_obj_t *pwr_val;		/* by RF POWER: the setting in % and the W it gives */
+	lv_obj_t *rx_gain;		/* RX GAIN: the gain after AF in dB, 0-24 (2026-12-12) */
+	lv_obj_t *rx_gain_val;
 	lv_obj_t *tool_tail[3];		/* Set Mode, Connect Set, Exit: one tile left with one Scope */
 	lv_obj_t *tool_tail_cap[3];
 
@@ -1778,6 +1780,61 @@ static void on_dup_long(lv_event_t *e)
 		entry_open(true);
 }
 
+//
+// RX GAIN (2026-12-12): the received audio after AF, 0 to +24 dB (100-1600 %), live, for
+// rigs whose LAN audio is low (most send it at their AF output level, 50 % by default);
+// the connection keeps it (main.c saves it)
+//
+
+static unsigned int rx_gain_pct(int32_t db)
+{
+	return (unsigned int)lroundf(100.0f * powf(10.0f, (float)db / 20.0f));
+}
+
+static int32_t rx_gain_db(unsigned int pct)
+{
+	return (int32_t)lroundf(20.0f * log10f((float)(pct < 100u ? 100u : pct) / 100.0f));
+}
+
+static void rx_gain_label(int32_t db)
+{
+	char t[16];
+
+	snprintf(t, sizeof(t), "+%d dB", (int)db);
+	if (G_UI.rx_gain_val != NULL && strcmp(lv_label_get_text(G_UI.rx_gain_val), t) != 0)
+		lv_label_set_text(G_UI.rx_gain_val, t);
+}
+
+static void on_rx_gain(lv_event_t *e)
+{
+	const int32_t db = lv_slider_get_value(lv_event_get_target(e));
+
+	link_set_rx_gain(rx_gain_pct(db));
+	rx_gain_label(db);
+}
+
+static lv_obj_t *rx_gain_slider(lv_obj_t *p, int32_t x, int32_t y, int32_t w)
+{
+	lv_obj_t *s = ui_slider(p, x, y, w, 0);
+
+	lv_slider_set_range(s, 0, 24);
+	lv_slider_set_value(s, rx_gain_db(link_get_rx_gain()), LV_ANIM_OFF);
+	lv_obj_add_event_cb(s, on_rx_gain, LV_EVENT_VALUE_CHANGED, NULL);
+	return s;
+}
+
+// The slider as the connection has it (a connect, another connection), not while held
+static void update_rx_gain(void)
+{
+	const int32_t db = rx_gain_db(link_get_rx_gain());
+
+	if (G_UI.rx_gain == NULL || lv_obj_has_state(G_UI.rx_gain, LV_STATE_PRESSED) || ui_sdl_wheel_recent(G_UI.rx_gain))
+		return;
+	if (lv_slider_get_value(G_UI.rx_gain) != db)
+		lv_slider_set_value(G_UI.rx_gain, db, LV_ANIM_OFF);
+	rx_gain_label(lv_slider_get_value(G_UI.rx_gain));
+}
+
 // One receiver: RF POWER, CW PITCH, RF GAIN on the left; SQL, AF, MUTE on the right
 static void build_gains_single(lv_obj_t *body)
 {
@@ -1800,7 +1857,10 @@ static void build_gains_single(lv_obj_t *body)
 	ui_text(p, 252, 74, "AF", UI_F_SMALL, UI_C_PANEL_TITLE);
 	G_UI.local_af[0] = ui_slider(p, 192, 94, 140, link_local_af(0));
 	lv_obj_add_event_cb(G_UI.local_af[0], on_local_af, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)0);
-	G_UI.local_mute[0] = ui_button(p, 224, 146, 74, 22, "MUTE", true);
+	ui_text(p, 236, 134, "RX GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);	/* 2026-12-12 */
+	G_UI.rx_gain_val = ui_text(p, 290, 134, "", UI_F_SMALL, UI_C_LCD_TEXT);
+	G_UI.rx_gain = rx_gain_slider(p, 192, 154, 140);
+	G_UI.local_mute[0] = ui_button(p, 224, 180, 74, 22, "MUTE", true);
 	ui_button_on_click(G_UI.local_mute[0], on_local_mute, (void *)(intptr_t)0);
 }
 
@@ -1817,14 +1877,17 @@ static void build_lower(lv_obj_t *body)
 		build_gains(G_UI.sink, 0, "SUB", B_SUB);
 	} else {
 		p = ui_panel(body, 102, 428, 354, 40, NULL);
-		ui_text(p, 56, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);
-		G_UI.pwr_val = ui_text(p, 140, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
-		bind(ui_slider(p, 22, 24, 120, 20), CTL_RF_POWER, B_RIG);
-		ui_text(p, 238, 4, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
-		s = ui_slider(p, 210, 24, 120, 600);
+		ui_text(p, 16, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);	/* three columns (2026-12-12) */
+		G_UI.pwr_val = ui_text(p, 76, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
+		bind(ui_slider(p, 14, 24, 96, 20), CTL_RF_POWER, B_RIG);
+		ui_text(p, 150, 4, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
+		s = ui_slider(p, 128, 24, 96, 600);
 		lv_slider_set_range(s, 300, 900);
 		lv_slider_set_value(s, 600, LV_ANIM_OFF);
 		bind(s, CTL_CW_PITCH, B_RIG);
+		ui_text(p, 248, 4, "RX GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
+		G_UI.rx_gain_val = ui_text(p, 302, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
+		G_UI.rx_gain = rx_gain_slider(p, 242, 24, 96);
 		build_gains(body, 102, "MAIN", B_MAIN);
 		build_gains(body, 288, "SUB", B_SUB);
 	}
@@ -2546,6 +2609,7 @@ void ui_main_update(const struct link_view *v)
 		scale_set_supply(connected && st->meter[RADIO_METER_VD].valid, st->meter[RADIO_METER_VD].cal);	/* 705 on battery: 5 W */
 		update_po_full(st, connected);
 		update_pwr_val(st, connected);
+		update_rx_gain();
 		update_reg_panel();
 		update_tx_meters(st, tx);
 		update_arcs(st, connected, receivers, tx);

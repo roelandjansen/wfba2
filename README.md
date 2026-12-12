@@ -169,6 +169,11 @@ to see what a rig answers.
   soft limiter over 0.7 of full scale, for rigs whose LAN audio is low (an IC-9700 peaked
   about 30 dB under full scale at AF 100 %; its own SET > Connectors > AF/IF (USB/LAN)
   Output > AF Output Level gives 6 dB more at 100 %).
+  The main window has it live as **RX GAIN** in dB (0 to +24, +18 dB = 800 %): beside
+  RF POWER and CW PITCH with two receivers, under AF with one. A change is kept in the
+  connection in use (and its saved entry) once the slider has stood still for 1 s. With the
+  rig at 50 % LAN output, +18 dB brought mastered music to about the same peaks as a local
+  source.
 - **Remote** (toolbar): the rig on / standby, as RS-BA1's (standby - on - standby: the rig
   keeps its LAN in standby, its Power OFF setting for remote on Standby). Blue while the rig
   is on; a click

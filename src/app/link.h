@@ -184,6 +184,8 @@ int link_ptt_toggle(void);
 int link_atu_tune(void);			/* TUNE */
 void link_set_tx_level(int percent);		/* LAN TX level, 100-400 % */
 int link_get_tx_level(void);
+void link_set_rx_gain(unsigned int pct);	/* RX gain after AF, 100-1600 %, live (2026-12-12) */
+unsigned int link_get_rx_gain(void);
 void link_set_test_tone(bool on);		/* 1 kHz in place of the microphone */
 bool link_get_test_tone(void);
 
