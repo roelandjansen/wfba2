@@ -335,7 +335,7 @@ static void layout_pane(struct pane *p, bool shown)
 		lv_obj_set_pos(p->axis[i], i == 0 ? x : i == C_AXIS_N - 1 ? x - 40 : x - 20, y0 + G.spec_h + 2);
 	}
 	lv_obj_set_pos(p->title, p->x0 + 4, y0 + 2);
-	lv_obj_set_pos(p->peak, p->x0 + p->w - 154, y0 + 2);
+	lv_obj_set_pos(p->peak, p->x0 + p->w - 174, y0 + 2);
 }
 
 // New buffers for a pane's size; false when there is no memory (the old size stays)
@@ -519,9 +519,9 @@ static void build_pane(lv_obj_t *scr, struct pane *p, int rx)
 	}
 	// Over the spectrum (made after the canvas): the pane's receiver and its peak
 	p->title = ui_text(scr, 0, 0, rx == 0 ? "MAIN" : "SUB", UI_F_TEXT, UI_C_LCD_TEXT);
-	p->peak = ui_text(scr, 0, 0, "", UI_F_TEXT, UI_C_LCD_TEXT);
-	lv_obj_set_width(p->peak, 150);
-	lv_obj_set_style_text_align(p->peak, LV_TEXT_ALIGN_RIGHT, 0);
+	// Fixed cells, the numbers padded: the readout keeps its place as the peak moves
+	// (2026-12-12: 70 Hz / 230 Hz shifted it)
+	p->peak = ui_digits(scr, 0, 0, 170, UI_F_TEXT, UI_C_LCD_TEXT);
 }
 
 static void build(lv_obj_t *scr)
@@ -666,10 +666,10 @@ static void update_pane(struct pane *p, uint32_t rate)
 	// The strongest tone in the span
 	if (rate != 0 && afft_peak(&p->fft, 50.0f, (float)span_hz(p), &hz, &db) &&
 			db > (float)(set()->ref_db - set()->range_db)) {
-		snprintf(t, sizeof(t), "PEAK %d Hz  %d dB", (int)(hz + 0.5f), (int)(db - 0.5f));
-		lv_label_set_text(p->peak, t);
+		snprintf(t, sizeof(t), "PEAK %5d Hz %4d dB", (int)(hz + 0.5f), (int)(db - 0.5f));
+		ui_digits_set(p->peak, t);
 	} else {
-		lv_label_set_text(p->peak, "");
+		ui_digits_set(p->peak, "");
 	}
 }
 
