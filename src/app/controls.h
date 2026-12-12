@@ -26,6 +26,7 @@ enum ctl_id {
 	CTL_NR,
 	CTL_IP_PLUS,
 	CTL_ANT,
+	CTL_RX_ANT,		/* RX-ANT of the antenna in use (core addition 72; IC-7610, 785x, 7760) */
 	CTL_RF_GAIN,
 	CTL_SQL,
 	CTL_AF,

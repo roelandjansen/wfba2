@@ -774,6 +774,9 @@ bool link_has(enum ctl_id id)
 {
 	const struct rig_def *def = rig_def_now();
 
+	// RX-ANT is no rig file command: the second byte of Antenna, where the rig sends one
+	if (id == CTL_RX_ANT)
+		return def != NULL && rigfile_cmd(def, "Antenna") != NULL && G_LINK.last_radio_state.antenna_rx.valid;
 	return def != NULL && rigfile_cmd(def, ctl_type(id)) != NULL;
 }
 

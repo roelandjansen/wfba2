@@ -405,6 +405,10 @@ static void on_bind_click(lv_event_t *e)
 {
 	const size_t i = (size_t)(uintptr_t)lv_event_get_user_data(e);
 
+	if (G_UI.long_pressed) {	/* the release after a long press (ANT: RX-ANT) */
+		G_UI.long_pressed = false;
+		return;
+	}
 	if (i < G_UI.nbinds)
 		link_control_press(G_UI.binds[i].id, bind_receiver(&G_UI.binds[i]));
 }
@@ -467,8 +471,14 @@ static void update_binds(const struct radio_state *st)
 					lv_slider_get_value(b->obj) != v)
 				lv_slider_set_value(b->obj, v, LV_ANIM_OFF);
 		} else {
-			// SPLIT: 01; the duplex values (10-12) are no split
-			ui_button_set_led(b->obj, have && v != 0 && (b->id != CTL_SPLIT || v < 0x10));
+			// SPLIT: 01; the duplex values (10-12) are no split. ANT where the rig has
+			// RX-ANT: its LED is RX-ANT (the antenna is on the LCD, ANT1-4)
+			bool led = have && v != 0 && (b->id != CTL_SPLIT || v < 0x10);
+			int rx_ant = 0;
+
+			if (b->id == CTL_ANT && link_has(CTL_RX_ANT))
+				led = G_UI.connected && ctl_get(st, CTL_RX_ANT, bind_receiver(b), &rx_ant) && rx_ant != 0;
+			ui_button_set_led(b->obj, led);
 		}
 	}
 }
@@ -1096,13 +1106,29 @@ static lv_obj_t *left(lv_obj_t *body, int32_t y, int32_t h, const char *text, bo
 	return ui_button(body, 12, y, 75, h, text, led);
 }
 
+// ANT: a press the next antenna, a long press RX-ANT on / off (the RX ANT IN / OUT jacks of
+// the IC-7610, 785x and 7760), as the rig's own ANT key
+static void on_ant_long(lv_event_t *e)
+{
+	const size_t i = (size_t)(uintptr_t)lv_event_get_user_data(e);
+
+	if (i >= G_UI.nbinds || !link_has(CTL_RX_ANT))
+		return;
+	G_UI.long_pressed = true;
+	link_control_press(CTL_RX_ANT, bind_receiver(&G_UI.binds[i]));
+}
+
 static void build_left(lv_obj_t *body)
 {
+	lv_obj_t *ant;
+
 	G_UI.btn_transmit = left(body, 20, 34, "TRANSMIT", false);
 	ui_button_on_click(G_UI.btn_transmit, on_transmit, NULL);
 	bind(left(body, 78, 22, "TUNER", true), CTL_TUNER, B_RIG);
 	ui_button_on_click(left(body, 112, 22, "TUNE", false), on_atu_tune, NULL);
-	bind(left(body, 146, 22, "ANT", true), CTL_ANT, B_ACTIVE);
+	ant = left(body, 146, 22, "ANT", true);	/* a long press: RX-ANT (2026-12-12) */
+	lv_obj_add_event_cb(ant, on_ant_long, LV_EVENT_LONG_PRESSED, (void *)(uintptr_t)G_UI.nbinds);
+	bind(ant, CTL_ANT, B_ACTIVE);
 	bind(left(body, 179, 22, "MONI", true), CTL_MONI, B_RIG);
 	bind(left(body, 213, 22, "BK-IN", true), CTL_BKIN, B_RIG);
 	bind(left(body, 261, 22, "P.AMP", true), CTL_PREAMP, B_ACTIVE);
@@ -2219,7 +2245,10 @@ static void update_rx_tags(struct rx_lcd *r, const struct radio_state *st, int m
 
 	// ANT, P.AMP, ATT, NOTCH
 	if (on && ctl_get(st, CTL_ANT, ms, &v)) {
-		snprintf(t, sizeof(t), "ANT%d", v + 1);
+		int rx_ant = 0;
+
+		snprintf(t, sizeof(t), "ANT%d%s", v + 1,
+			ctl_get(st, CTL_RX_ANT, ms, &rx_ant) && rx_ant != 0 ? " RX" : "");	/* RX-ANT on */
 		ui_tag_set(r->ant, t, UI_TAG_FILL);
 	} else {
 		ui_tag_set(r->ant, "ANT", UI_TAG_DIM);

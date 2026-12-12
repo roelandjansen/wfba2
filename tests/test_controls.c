@@ -130,6 +130,24 @@ static void test_next(void)
 		set(&st.break_in, 1);
 		CHECK(ctl_next(&st, &d73, CTL_BKIN, 0, &v) && v == 2);
 		set(&st.break_in, 0);
+
+		// ANT through every antenna (2026-12-12): ANT1-4 on the 785x and 7760, ANT1 / 2
+		// on the 7610; RX-ANT on / off
+		CHECK(rigfile_load(&d73, "third_party/libx6100_app/rigs/IC-785x.rig", err, sizeof(err)) == 0);
+		set(&st.rx[0].antenna, 2);
+		CHECK(ctl_next(&st, &d73, CTL_ANT, 0, &v) && v == 3);
+		set(&st.rx[0].antenna, 3);
+		CHECK(ctl_next(&st, &d73, CTL_ANT, 0, &v) && v == 0);
+		CHECK(rigfile_load(&d73, "third_party/libx6100_app/rigs/IC-7760.rig", err, sizeof(err)) == 0);
+		set(&st.rx[0].antenna, 1);
+		CHECK(ctl_next(&st, &d73, CTL_ANT, 0, &v) && v == 2);
+		CHECK(rigfile_load(&d73, "third_party/libx6100_app/rigs/IC-7610.rig", err, sizeof(err)) == 0);
+		CHECK(ctl_next(&st, &d73, CTL_ANT, 0, &v) && v == 0);
+		set(&st.rx[0].antenna_rx, 0);
+		CHECK(ctl_next(&st, &d73, CTL_RX_ANT, 0, &v) && v == 1);
+		set(&st.rx[0].antenna_rx, 1);
+		CHECK(ctl_next(&st, &d73, CTL_RX_ANT, 0, &v) && v == 0);
+		CHECK(strcmp(ctl_type(CTL_RX_ANT), "Antenna RX-ANT") == 0);
 	}
 
 	// ATT on a rig with other steps (X6100: 0 and 20 dB): its own list

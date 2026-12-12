@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/rig.h"
+
 //
 // Table: rx_off / st_off are offsetof + 1 into struct radio_rx / struct radio_state,
 // 0 where there is none
@@ -32,6 +34,7 @@ static const struct ctl_def C_CTLS[CTL_COUNT] = {
 	[CTL_NR] = { "Noise Reduction", CTL_SWITCH, RX(noise_reduction), ST(noise_reduction) },
 	[CTL_IP_PLUS] = { "IP Plus Status", CTL_SWITCH, RX(ip_plus), ST(ip_plus) },
 	[CTL_ANT] = { "Antenna", CTL_CYCLE, RX(antenna), ST(antenna) },
+	[CTL_RX_ANT] = { RIG_RX_ANT, CTL_SWITCH, RX(antenna_rx), ST(antenna_rx) },
 	[CTL_RF_GAIN] = { "RF Gain", CTL_LEVEL, RX(rf_gain), ST(rf_gain) },
 	[CTL_SQL] = { "Squelch", CTL_LEVEL, RX(squelch), ST(squelch) },
 	[CTL_AF] = { "AF Gain", CTL_LEVEL, RX(af_gain), ST(af_gain) },
@@ -221,7 +224,16 @@ bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_
 		// with DUP- on the key sent split off and nothing changed (IC-9700, 2026-11-29)
 		*next = have && cur != 0 && cur < 0x10 ? 0 : 1;
 		return true;
-	case CTL_ANT:
+	case CTL_ANT: {
+		// ANT1 ... as many as the rig has (2026-12-12: IC-785x and 7760 ANT1-4; the key
+		// only went ANT1 / ANT2)
+		const struct rig_cmd *c = def != NULL ? rigfile_cmd(def, "Antenna") : NULL;
+		const int last = c != NULL && c->max > 0 ? c->max : 1;
+
+		*next = have && cur >= 0 && cur < last ? cur + 1 : 0;
+		return true;
+	}
+	case CTL_RX_ANT:
 	case CTL_SELECT:
 		*next = have && cur != 0 ? 0 : 1;
 		return true;
