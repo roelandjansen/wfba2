@@ -63,6 +63,7 @@ struct prog {
 	//
 	struct { uint32_t win; int32_t x; int32_t y; int dy; } wheel[C_WHEEL_QUEUE];
 	size_t n_wheel;
+	uint32_t ctl_notes_shown;	/* the link's refused-command notes shown */
 
 	//
 	// Windows: the main one quits when closed; scope windows closed (by SDL window
@@ -623,6 +624,10 @@ static void poll_timer(lv_timer_t *t)
 	link_poll(&v);
 	ui_main_set_profile(G.conns.current.label);	/* Connect Set may have picked another */
 	ui_main_update(&v);
+	if (v.ctl_notes != G.ctl_notes_shown) {	/* a refused command (2026-12-12) */
+		G.ctl_notes_shown = v.ctl_notes;
+		ui_main_set_status(v.ctl_note);
+	}
 	ui_scope_update(&v);
 	ui_panels_update(&v);
 	rxtap_pump(v.connected ? link_session() : NULL);	/* the pass's RX audio for the decoder and the audio scope */

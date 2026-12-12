@@ -47,6 +47,8 @@ struct link_view {
 	int ptt_remaining_s;	/* until the PTT time-out, 0 none */
 	float tx_peak;		/* TX audio level, 0-1 */
 	char tx_notice[64];	/* the core's last TX notice (a refused PTT, a time-out) */
+	char ctl_note[96];	/* the last command the core refused (2026-12-12: a memory write the rig file lacked) */
+	uint32_t ctl_notes;	/* counts them */
 
 	//
 	// Network, as wfview's status line (libx6100_app addition 37)

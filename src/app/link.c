@@ -75,6 +75,9 @@ struct link {
 	bool test_tone;
 	bool last_ptt;
 	uint32_t last_tx_notices;
+	uint32_t last_ctl_rejected;	/* session_info.ctl_rejected as seen */
+	uint32_t ctl_notes;
+	char ctl_note[96];
 	uint32_t step_hz[2];	/* MAIN / SUB */
 	struct radio_state last_radio_state;
 	enum session_state last_state;
@@ -339,6 +342,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	G_LINK.mem_end = 0;
 	G_LINK.last_ptt = false;
 	G_LINK.last_tx_notices = 0;
+	G_LINK.last_ctl_rejected = 0;
 	memset(&G_LINK.last_radio_state, 0, sizeof(G_LINK.last_radio_state));
 	G_LINK.last_state = SESSION_IDLE;
 	G_LINK.last_reason = SESSION_REASON_NONE;
@@ -484,6 +488,20 @@ bool link_poll(struct link_view *out)
 		log_msg("%s: %s", G_LINK.label, info.tx_notice);
 	G_LINK.last_ptt = info.ptt;
 	G_LINK.last_tx_notices = info.tx_notices;
+	// A command the core refused (the rig file lacks it, out of range, busy): on the log and
+	// the status bar once, as a RECALL / WRITE / CLEAR that did nothing (2026-12-12)
+	if (info.ctl_rejected != G_LINK.last_ctl_rejected) {
+		const int e = info.ctl_last_error;
+
+		snprintf(G_LINK.ctl_note, sizeof(G_LINK.ctl_note), "%s: refused, %s", G_LINK.label,
+			e == RIG_ERR_UNSUPPORTED ? "not in the rig file" : e == RIG_ERR_RANGE ? "out of range" :
+			e == RIG_ERR_BUSY ? "busy, try again" : e == RIG_ERR_NO_CAPS ? "rig not known yet" : "error");
+		log_msg("%s (error %d)", G_LINK.ctl_note, e);
+		G_LINK.ctl_notes++;
+		G_LINK.last_ctl_rejected = info.ctl_rejected;
+	}
+	snprintf(out->ctl_note, sizeof(out->ctl_note), "%s", G_LINK.ctl_note);
+	out->ctl_notes = G_LINK.ctl_notes;
 	if (out->connected) {
 		session_get_state(G_LINK.s, &out->radio);
 		// libx6100_app addition 63: the D-STAR call signs as read (read only for now), on

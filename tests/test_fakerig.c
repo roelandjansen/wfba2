@@ -1314,6 +1314,23 @@ static void test_9700_dv(void)
 	CHECK(wait_view(p_my_pos, NULL, 15.0, &v));
 	CHECK(v.radio.dv.my_lat > 52.36 && v.radio.dv.my_lat < 52.37 && strcmp(v.radio.dv.my_locator, "JO22KI") == 0);
 
+	// WRITE and CLEAR on the IC-9700 (its rig file had no Memory Write / Clear: nothing
+	// was sent, trace 2026-12-12)
+	{
+		struct fakerig_stats st;
+		const struct want_mem ch47_empty = { 47, true, 0, "" };
+
+		fakerig_get_stats(r.f, &st);
+		{
+			const struct want_mem ch47 = { 47, false, st.freq_hz[st.selected], "" };
+
+			CHECK(link_memory_write(47) == 0);
+			CHECK(wait_rig(&r, p_rig_memory, &ch47, 5.0, &st));
+		}
+		CHECK(link_memory_clear(47) == 0);
+		CHECK(wait_rig(&r, p_rig_memory, &ch47_empty, 5.0, &st));
+	}
+
 	link_close();
 	link_wait();
 	rig_stop(&r);
