@@ -183,8 +183,12 @@ bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_
 			*next = have && cur != 0 ? 0 : 1;
 			return true;
 		}
+		// Not the external preamp settings (IC-9700: EXT ON, INT/EXT ON): the rig refuses them
+		// without one fitted, and from INT ON the key stuck there (2026-12-12). OFF and the
+		// internal one; EXT set on the rig: OFF next
 		for (size_t i = 0; i < def->n_preamps && n < RIG_MAX_SIMPLE; i++)
-			list[n++] = def->preamps[i].num;
+			if (strstr(def->preamps[i].name, "EXT") == NULL || strstr(def->preamps[i].name, "OFF") != NULL)
+				list[n++] = def->preamps[i].num;
 		if (n < 2)
 			return false;
 		*next = next_in(list, n, have ? cur : 0);

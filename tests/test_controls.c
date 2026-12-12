@@ -151,6 +151,20 @@ static void test_next(void)
 	CHECK(ctl_next(&st, &G_DEF, CTL_PREAMP, 0, &v) && v == 2);
 	set(&st.rx[0].preamp, 2);
 	CHECK(ctl_next(&st, &G_DEF, CTL_PREAMP, 0, &v) && v == 0);
+	{
+		// IC-9700: OFF and INT ON only (EXT ON / INT/EXT ON refused without an external
+		// preamp: the key stuck on INT ON, 2026-12-12); EXT set on the rig: OFF next
+		static struct rig_def d97p;
+		char err[128];
+
+		CHECK(rigfile_load(&d97p, "third_party/libx6100_app/rigs/IC-9700.rig", err, sizeof(err)) == 0);
+		set(&st.rx[0].preamp, 0);
+		CHECK(ctl_next(&st, &d97p, CTL_PREAMP, 0, &v) && v == 1);
+		set(&st.rx[0].preamp, 1);
+		CHECK(ctl_next(&st, &d97p, CTL_PREAMP, 0, &v) && v == 0);
+		set(&st.rx[0].preamp, 3);
+		CHECK(ctl_next(&st, &d97p, CTL_PREAMP, 0, &v) && v == 0);
+	}
 
 	// AGC: FAST, MID, SLOW; BK-IN and TBW three steps; ANT and MAIN / SUB two
 	set(&st.rx[0].agc, 3);
