@@ -157,6 +157,11 @@ static void console_line(struct fakerig *f, char *line)
 			snprintf(calls, sizeof(calls), "%-8.8s9700CQCQCQ  PI1FAK GPI1FAK B", a);
 			fakerig_set_dv_heard(f, calls, "fakerig heard you", b == NULL || strcmp(b, "idle") != 0);
 		}
+	} else if (strcmp(cmd, "rxio") == 0 && a != NULL && b != NULL && receiver_of(a) >= 0) {
+		// ANT-RX I/O set on the rig (IC-785x 16 53): 0 OFF, 1 A, 2 B
+		const uint8_t v = (uint8_t)strtol(b, NULL, 10);
+
+		fakerig_set_value(f, "RX Antenna", receiver_of(a), &v, 1);
 	} else if (strcmp(cmd, "gap") == 0 && a != NULL) {
 		fakerig_set_scope_gap(f, (int)strtol(a, NULL, 10));
 	} else if (strcmp(cmd, "values") == 0) {
@@ -166,7 +171,7 @@ static void console_line(struct fakerig *f, char *line)
 	} else if (strcmp(cmd, "quit") == 0) {
 		G_STOP = 1;
 	} else {
-		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, heard CALL [idle]|off, gap PERCENT, status, values, quit\n");
+		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, heard CALL [idle]|off, rxio main|sub 0-2, gap PERCENT, status, values, quit\n");
 		fflush(stdout);
 	}
 }
