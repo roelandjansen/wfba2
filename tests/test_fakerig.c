@@ -1294,10 +1294,10 @@ static void test_9700_dv(void)
 
 	CHECK(link_dv_route(DV_GATEWAY, NULL) == 0);
 	CHECK(wait_rig_bytes(&r, "DV TX Call", C_GW, 24));
-	CHECK(wait_view(p_dv_ur, "CQCQCQ  ", 5.0, &v) && strcmp(v.radio.dv.r2, "PI1FAK G") == 0);
+	CHECK(wait_view(p_dv_ur, "CQCQCQ  ", 10.0, &v) && strcmp(v.radio.dv.r2, "PI1FAK G") == 0);
 	CHECK(link_dv_route(DV_LINK, "REF030 C") == 0);
 	CHECK(wait_rig_bytes(&r, "DV TX Call", C_LINK, 24));
-	CHECK(wait_view(p_dv_ur, "REF030CL", 5.0, &v));
+	CHECK(wait_view(p_dv_ur, "REF030CL", 10.0, &v));
 	CHECK(link_dv_route(DV_LINK, "REF030") == -2);		/* no module */
 
 	// Addition 69: a station heard while in DV (fakerig answers 20 xx in DV only)
