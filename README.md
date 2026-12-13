@@ -214,6 +214,9 @@ to see what a rig answers.
   On the IC-785x the long press steps ANT-RX I/O instead (OFF, A, B: 16 53, as its CI-V
   reference has it; the rig refuses RX-ANT with I/O A set), shown as `ANT1 IO-A`; a change
   made on the rig shows within about 4 s.
+  The LCD's bottom row shows the rig's supply right of BKIN: `13.8V  1.2A`, Vd and Id
+  (libx6100_app addition 74: read about every 0.6 s, Id faster while transmitting; volts
+  only on the X6100). Icom has no CI-V command for temperature.
   ATT is greyed out where the rig has none (the IC-705 above 4 m: the rig file's
   AttenuatorMaxHz). In WFM the BW tag shows 200k and the filter WIDE, and FILTER does
   nothing (one fixed filter there).

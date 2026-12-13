@@ -161,6 +161,7 @@ struct ui_main {
 	lv_obj_t *split_tag;
 	lv_obj_t *tbw_tag;
 	lv_obj_t *bkin_tag;
+	lv_obj_t *supply;		/* Vd / Id in the LCD's bottom row (2026-12-13) */
 
 	// Meters: the bar layer or the arc layer (Option > Arc meter)
 	lv_obj_t *meter_bars;
@@ -1618,6 +1619,12 @@ static void build_lcd(lv_obj_t *body)
 		G_UI.tone_tag = ui_tag(lcd, 400, 128, 70, "TONE", UI_TAG_DIM);
 	G_UI.tbw_tag = ui_tag(lcd, 370, 340, 0, "TBW", UI_TAG_DIM);
 	G_UI.bkin_tag = ui_tag(lcd, 476, 340, 0, "BKIN", UI_TAG_DIM);
+	{
+		// Vd / Id right of BKIN (13.8V  1.2A: the units name them), fixed cells so nothing moves
+		const int32_t w = ui_digits_width(UI_F_TEXT, "00.0V  00.0A");
+
+		G_UI.supply = ui_digits(lcd, C_LCD_W - w - 8, 344, w, UI_F_TEXT, UI_C_LCD_TEXT);
+	}
 	build_meters(lcd);
 
 	ui_text(frame, 0, C_LCD_H + 4, "MODE", UI_F_BUTTON, UI_C_PANEL_TITLE);
@@ -1872,6 +1879,23 @@ static void update_rx_gain(void)
 	if (lv_slider_get_value(G_UI.rx_gain) != db)
 		lv_slider_set_value(G_UI.rx_gain, db, LV_ANIM_OFF);
 	rx_gain_label(lv_slider_get_value(G_UI.rx_gain));
+}
+
+// Supply (core addition 74, 2026-12-13): the rig's Vd, and Id where it has one (none on
+// the X6100), in the LCD's bottom row: an IC-705 on an almost empty battery dropped its WLAN
+static void update_supply(const struct radio_state *st, bool on)
+{
+	const struct radio_meter_value *vd = &st->meter[RADIO_METER_VD];
+	const struct radio_meter_value *id = &st->meter[RADIO_METER_ID];
+	char t[40] = "";
+
+	if (G_UI.supply == NULL)
+		return;
+	if (on && vd->valid && id->valid)
+		snprintf(t, sizeof(t), "%4.1fV  %4.1fA", vd->cal, id->cal);
+	else if (on && vd->valid)
+		snprintf(t, sizeof(t), "%4.1fV       ", vd->cal);	/* where V stands with Id */
+	ui_digits_set(G_UI.supply, t);
 }
 
 // CW PITCH readout: the slider's own value (the rig's, or the one being dragged) in Hz
@@ -2640,6 +2664,7 @@ void ui_main_update(const struct link_view *v)
 		update_pwr_val(st, connected);
 		update_rx_gain();
 		update_pitch_val();
+		update_supply(st, connected);
 		update_reg_panel();
 		update_tx_meters(st, tx);
 		update_arcs(st, connected, receivers, tx);
