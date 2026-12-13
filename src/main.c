@@ -78,6 +78,7 @@ struct prog {
 	bool scope_toggle[2];
 	bool cwdec_toggle;	/* the CW decoder window: open or close it in the main loop */
 	bool dstar_toggle;	/* the D-STAR window: open or close it in the main loop */
+	bool dstar_held;	/* remembered open, closed while the rig in use has no D-STAR (2026-12-13) */
 	bool ascope_toggle;	/* the audio scope window: open or close it in the main loop */
 };
 
@@ -236,6 +237,24 @@ static void on_dstar_toggle(void)
 	G.dstar_toggle = true;
 }
 
+// The D-STAR window follows the rig (2026-12-13): closed, still remembered open, while the
+// rig in use has no D-STAR (a switch from the IC-9700 to the IC-7851); back where it was
+// with a D-STAR rig. Nothing while no rig is known (disconnected, connecting)
+static void dstar_follow_rig(void)
+{
+	const int dv = link_dstar();
+
+	if (dv == 0 && ui_dstar_is_open()) {
+		remember_dstar(true);
+		ui_dstar_close();
+		G.dstar_held = true;
+	} else if (dv == 1 && G.dstar_held) {
+		G.dstar_held = false;
+		if (!ui_dstar_is_open())
+			G.dstar_toggle = true;
+	}
+}
+
 //
 // The CW decoder window: where it was, opened and closed in the main loop as a scope
 //
@@ -366,7 +385,7 @@ static void remember_windows(void)
 	for (int ms = 0; ms < 2; ms++)
 		remember_scope(ms, ui_scope_is_open(ms));
 	remember_cwdec(ui_cwdec_is_open());
-	remember_dstar(ui_dstar_is_open());
+	remember_dstar(ui_dstar_is_open() || G.dstar_held);	/* held: still open for a D-STAR rig */
 	remember_ascope(ui_ascope_is_open());
 }
 
@@ -417,6 +436,7 @@ static void handle_windows(void)
 		G.ascope_toggle = false;
 		ascope_toggle_now();
 	}
+	dstar_follow_rig();
 	if (G.dstar_toggle) {
 		G.dstar_toggle = false;
 		dstar_toggle_now();
@@ -888,7 +908,7 @@ int main(int argc, char *argv[])
 	G.scope_toggle[0] = G_START_SCOPE[0];
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
-	G.dstar_toggle = G.prefs.win[PREFS_WIN_DSTAR].open;
+	G.dstar_held = G.prefs.win[PREFS_WIN_DSTAR].open;	/* opened once a rig with D-STAR is connected */
 	ui_dstar_book(&G.prefs.dstar, prefs_store);
 	ui_dstar_my_locator(G.prefs.my_locator);
 	G.ascope_toggle = G.prefs.win[PREFS_WIN_ASCOPE].open;

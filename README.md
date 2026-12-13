@@ -294,7 +294,9 @@ to see what a rig answers.
   before the first letter after silence. **Voice** (toolbar): plays the rig's voice TX
   memories T1-T8, **STOP** stops.
 - **D-STAR** (toolbar D-STAR, also View > D-STAR; IC-9700, IC-705, IC-905; the tile only on rigs
-  with D-STAR, lit while the window is open): what the rig transmits with, as its
+  with D-STAR, lit while the window is open; left open, it stays closed while the rig in use
+  has no D-STAR, an IC-7851 say, and comes back where it was with the next one that has):
+  what the rig transmits with, as its
   DV screen shows it: MY and its note, UR, R1 and R2 in fixed cells, the route they make
   (Local CQ, Gateway CQ, Reflector REF030 C, Repeater PI1ALK B, Echo, ...) and the TX
   message (libx6100_app additions 63, 64). Keys set a route from the local repeater the rig

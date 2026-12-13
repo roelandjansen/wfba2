@@ -165,6 +165,7 @@ int link_tone_press(int main_sub);				/* TONE: OFF -> TONE -> TSQL -> OFF */
 int link_tone_step(enum ctl_id id, int main_sub, int steps);	/* CTL_TONE_FREQ / CTL_TSQL_FREQ: the next CTCSS tone */
 bool link_has(enum ctl_id id);					/* the rig file has the control's command */
 bool link_rx_io(void);	/* ANT-RX I/O OFF / A / B (IC-785x): the ANT long press steps it */
+int link_dstar(void);	/* the rig in use has D-STAR: 1, not: 0, no rig known: -1 */
 bool link_has_command(const char *type);		/* the rig file has it, settable */
 bool link_can_read(const char *type);		/* the rig file has it, readable */
 bool link_one_scope(void);				/* connected rig with one scope (no Scope Single/Dual) */

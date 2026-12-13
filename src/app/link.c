@@ -780,6 +780,16 @@ bool link_has(enum ctl_id id)
 	return def != NULL && rigfile_cmd(def, ctl_type(id)) != NULL;
 }
 
+// D-STAR on the rig in use (its file has DV TX Call): 1 yes, 0 no, -1 no rig known yet
+int link_dstar(void)
+{
+	const struct rig_def *def = rig_def_now();
+
+	if (def == NULL)
+		return -1;
+	return rigfile_cmd(def, "DV TX Call") != NULL ? 1 : 0;
+}
+
 // ANT-RX I/O OFF / A / B (16 53, IC-785x): the rig file's RX Antenna settable with Max 2;
 // elsewhere (Max 1, or none) the ANT long press is RX-ANT (2026-12-12)
 bool link_rx_io(void)
