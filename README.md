@@ -170,12 +170,12 @@ to see what a rig answers.
   about 30 dB under full scale at AF 100 %; its own SET > Connectors > AF/IF (USB/LAN)
   Output > AF Output Level gives 6 dB more at 100 %).
   The main window has it live as **RX GAIN** in dB (0 to +24, +18 dB = 800 %): beside
-  RF POWER and CW PITCH with two receivers, under AF with one. A change is kept in the
+  RF POWER and CW PITCH on every rig. A change is kept in the
   connection in use (and its saved entry) once the slider has stood still for 1 s. With the
   rig at 50 % LAN output, +18 dB brought mastered music to about the same peaks as a local
   source.
   CW PITCH shows its frequency beside it (`600 Hz`, the slider's value while it is dragged;
-  labelled PITCH in the narrower two-receiver row).
+  labelled PITCH in that row).
 - **Remote** (toolbar): the rig on / standby, as RS-BA1's (standby - on - standby: the rig
   keeps its LAN in standby, its Power OFF setting for remote on Standby). Blue while the rig
   is on; a click
@@ -364,7 +364,9 @@ to see what a rig answers.
   offscreen, kmsdrm) is kept.
 - **One-receiver rigs** (IC-705, X6100): the window changes to RS-BA1's one-receiver layout
   when such a rig connects: one LCD with DUP and SPLIT, one FILTER column, SPLIT / DUP /
-  A/B / A=B in the VFO panel, a SIGNALING panel (TONE), one gain panel, one dial and a
+  A/B / A=B in the VFO panel, a SIGNALING panel (TONE), only the MAIN gain column (the
+  RF POWER / PITCH / RX GAIN row and the MAIN column stay where every rig has them, so the
+  sliders do not move on connect; 2026-12-13), one dial and a
   single Scope(MAIN) next to Scope(Audio). The BAND keys follow the rig file for every
   rig (60 m on every HF rig, 2 m, 70 cm, 23 cm, 4 m where the rig has them), and a DV key appears for rigs with
   DV.

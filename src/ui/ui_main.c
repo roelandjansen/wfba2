@@ -1886,64 +1886,34 @@ static void update_pitch_val(void)
 		lv_label_set_text(G_UI.pitch_val, t);
 }
 
-// One receiver: RF POWER, CW PITCH, RF GAIN on the left; SQL, AF, MUTE on the right
-static void build_gains_single(lv_obj_t *body)
-{
-	lv_obj_t *p = ui_panel(body, 102, 428, 354, 210, NULL);
-	lv_obj_t *s;
-
-	ui_text(p, 56, 14, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);
-	G_UI.pwr_val = ui_text(p, 140, 14, "", UI_F_SMALL, UI_C_LCD_TEXT);
-	bind(ui_slider(p, 22, 34, 140, 20), CTL_RF_POWER, B_RIG);
-	ui_text(p, 58, 74, "CW PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);
-	G_UI.pitch_val = ui_text(p, 140, 74, "", UI_F_SMALL, UI_C_LCD_TEXT);
-	s = ui_slider(p, 22, 94, 140, 600);
-	lv_slider_set_range(s, 300, 900);
-	lv_slider_set_value(s, 600, LV_ANIM_OFF);
-	G_UI.pitch = bind(s, CTL_CW_PITCH, B_RIG);
-	ui_text(p, 62, 134, "RF GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
-	bind(ui_slider(p, 22, 154, 140, 230), CTL_RF_GAIN, B_MAIN);
-
-	ui_text(p, 248, 14, "SQL", UI_F_SMALL, UI_C_PANEL_TITLE);
-	bind(ui_slider(p, 192, 34, 140, 40), CTL_SQL, B_MAIN);
-	ui_text(p, 252, 74, "AF", UI_F_SMALL, UI_C_PANEL_TITLE);
-	G_UI.local_af[0] = ui_slider(p, 192, 94, 140, link_local_af(0));
-	lv_obj_add_event_cb(G_UI.local_af[0], on_local_af, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)0);
-	ui_text(p, 236, 134, "RX GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);	/* 2026-12-12 */
-	G_UI.rx_gain_val = ui_text(p, 290, 134, "", UI_F_SMALL, UI_C_LCD_TEXT);
-	G_UI.rx_gain = rx_gain_slider(p, 192, 154, 140);
-	G_UI.local_mute[0] = ui_button(p, 224, 180, 74, 22, "MUTE", true);
-	ui_button_on_click(G_UI.local_mute[0], on_local_mute, (void *)(intptr_t)0);
-}
-
 static void build_lower(lv_obj_t *body)
 {
 	lv_obj_t *p;
 	lv_obj_t *s;
 
 	//
-	// RF POWER / CW PITCH (in Hz) and the gains: a column per receiver, or one panel
+	// RF POWER / CW PITCH (in Hz) / RX GAIN on top and the gains a column per receiver,
+	// the same on every rig (2026-12-13: one receiver had its own panel, the sliders moved
+	// on connect); one receiver: no SUB column (built out of sight), its place left empty
 	//
-	if (G_UI.single) {
-		build_gains_single(body);
+	p = ui_panel(body, 102, 428, 354, 40, NULL);
+	ui_text(p, 6, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);	/* three columns (2026-12-12) */
+	G_UI.pwr_val = ui_text(p, 68, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
+	bind(ui_slider(p, 14, 24, 96, 20), CTL_RF_POWER, B_RIG);
+	ui_text(p, 140, 4, "PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);	/* short: the Hz beside it */
+	G_UI.pitch_val = ui_text(p, 176, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
+	s = ui_slider(p, 128, 24, 96, 600);
+	lv_slider_set_range(s, 300, 900);
+	lv_slider_set_value(s, 600, LV_ANIM_OFF);
+	G_UI.pitch = bind(s, CTL_CW_PITCH, B_RIG);
+	ui_text(p, 246, 4, "RX GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
+	G_UI.rx_gain_val = ui_text(p, 294, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
+	G_UI.rx_gain = rx_gain_slider(p, 242, 24, 96);
+	build_gains(body, 102, "MAIN", B_MAIN);
+	if (G_UI.single)
 		build_gains(G_UI.sink, 0, "SUB", B_SUB);
-	} else {
-		p = ui_panel(body, 102, 428, 354, 40, NULL);
-		ui_text(p, 6, 4, "RF POWER", UI_F_SMALL, UI_C_PANEL_TITLE);	/* three columns (2026-12-12) */
-		G_UI.pwr_val = ui_text(p, 68, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
-		bind(ui_slider(p, 14, 24, 96, 20), CTL_RF_POWER, B_RIG);
-		ui_text(p, 140, 4, "PITCH", UI_F_SMALL, UI_C_PANEL_TITLE);	/* short: the Hz beside it */
-		G_UI.pitch_val = ui_text(p, 176, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
-		s = ui_slider(p, 128, 24, 96, 600);
-		lv_slider_set_range(s, 300, 900);
-		lv_slider_set_value(s, 600, LV_ANIM_OFF);
-		G_UI.pitch = bind(s, CTL_CW_PITCH, B_RIG);
-		ui_text(p, 246, 4, "RX GAIN", UI_F_SMALL, UI_C_PANEL_TITLE);
-		G_UI.rx_gain_val = ui_text(p, 294, 4, "", UI_F_SMALL, UI_C_LCD_TEXT);
-		G_UI.rx_gain = rx_gain_slider(p, 242, 24, 96);
-		build_gains(body, 102, "MAIN", B_MAIN);
+	else
 		build_gains(body, 288, "SUB", B_SUB);
-	}
 
 	//
 	// DUAL-W / SPLIT (two receivers) and MEMORY
