@@ -510,16 +510,6 @@ static void set_usable(bool on)
 // The station's locator from the prefs (my_locator), or NULL
 static const char *G_MY_LOC;
 
-// One coordinate as the rig shows it: degrees, minutes to 0.001, the hemisphere letter
-static void coord(char *out, size_t size, double v, int deg_digits, char pos, char neg)
-{
-	const char h = v < 0.0 ? neg : pos;
-	const double a = v < 0.0 ? -v : v;
-	const int thou = (int)(a * 60000.0 + 0.5);	/* minutes in 0.001 */
-
-	snprintf(out, size, "%0*d %02d.%03d%c", deg_digits, thou / 60000, thou / 1000 % 60, thou % 1000, h);
-}
-
 // The GPS / D-PRS lines (libx6100_app addition 70): the position a caller sends, its message
 static void update_gps(const struct link_view *v, bool on)
 {
@@ -532,8 +522,8 @@ static void update_gps(const struct link_view *v, bool on)
 	char dist[32] = "";
 
 	if (on && v->radio.dv.gps_valid) {
-		coord(lat, sizeof(lat), v->radio.dv.gps_lat, 2, 'N', 'S');
-		coord(lon, sizeof(lon), v->radio.dv.gps_lon, 3, 'E', 'W');
+		dv_coord(v->radio.dv.gps_lat, true, lat, sizeof(lat));	/* the core's, as the app and x6100_trx */
+		dv_coord(v->radio.dv.gps_lon, false, lon, sizeof(lon));
 		if (v->radio.dv.gps_alt_valid)
 			snprintf(alt, sizeof(alt), "  %.0f m", v->radio.dv.gps_alt_m);
 		if (v->radio.dv.gps_course >= 0 && v->radio.dv.gps_speed_tenths >= 0)
