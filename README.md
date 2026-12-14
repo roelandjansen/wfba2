@@ -314,6 +314,9 @@ to see what a rig answers.
   rig while MAIN is in DV (it sends none of it over the LAN on its own): FROM and the UR it
   called in cells, its note, R1 / R2 and its message, nothing scrolling; a green frame and
   "receiving" (with BK, EMR or packet loss) while the rig receives a call, then "heard 0m12s ago".
+  A caller heard only before the connect (the rig keeps its last one) is not shown, nor
+  its message and position: "nothing heard yet" until one is heard while connected
+  (2026-12-14, as the app and x6100_trx).
   **REPLY** (top right of RECEIVED, 2026-12-14) sets UR to that caller through the gateway
   (Call PA3XYZ), as the app's route list and x6100_trx's route panel; only for a caller
   heard while connected, and the call goes into the CALL list.

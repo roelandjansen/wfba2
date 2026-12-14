@@ -578,7 +578,9 @@ static void update_gps(const struct link_view *v, bool on)
 // status: a voice call or a signal, bits 6 and 4; BK, EMR and packet loss named), the age after
 static void update_rx(const struct link_view *v, bool on)
 {
-	const bool heard = on && v->radio.dv.rx_valid && v->radio.dv.rx_seq != 0;
+	// Only a caller heard while connected (2026-12-14, as the app and x6100_trx): the rig
+	// keeps its last one, from when is not known; till then "nothing heard yet"
+	const bool heard = on && v->radio.dv.rx_valid && v->radio.dv.rx_seq != 0 && v->radio.dv.rx_seen;
 	const int st = on && v->radio.dv.rx_status.valid ? v->radio.dv.rx_status.value : 0;
 	const bool busy = (st & (RADIO_DV_RX_VOICE | RADIO_DV_RX_SIGNAL)) != 0;
 	char t[96];
@@ -593,7 +595,7 @@ static void update_rx(const struct link_view *v, bool on)
 		heard ? v->radio.dv.rx_r2 : "");
 	if (strcmp(lv_label_get_text(G.rx_rpt), t) != 0)
 		lv_label_set_text(G.rx_rpt, t);
-	snprintf(t, sizeof(t), "%s", on && v->radio.dv.rx_msg_valid ? v->radio.dv.rx_msg : "");
+	snprintf(t, sizeof(t), "%s", heard && v->radio.dv.rx_msg_valid ? v->radio.dv.rx_msg : "");	/* the caller's: with it */
 	if (strcmp(lv_label_get_text(G.rx_msg), t) != 0)
 		lv_label_set_text(G.rx_msg, t);
 
@@ -601,7 +603,7 @@ static void update_rx(const struct link_view *v, bool on)
 	{
 		size_t k;
 
-		snprintf(G_REPLY, sizeof(G_REPLY), "%s", heard && v->radio.dv.rx_seen ? v->radio.dv.rx_call : "");
+		snprintf(G_REPLY, sizeof(G_REPLY), "%s", heard ? v->radio.dv.rx_call : "");
 		for (k = strlen(G_REPLY); k > 0 && G_REPLY[k - 1] == ' '; k--)
 			G_REPLY[k - 1] = '\0';
 		lv_obj_set_state(G.rx_reply, LV_STATE_DISABLED, G_REPLY[0] == '\0');
@@ -616,9 +618,6 @@ static void update_rx(const struct link_view *v, bool on)
 	} else if (busy) {
 		snprintf(t, sizeof(t), "receiving%s%s%s", (st & RADIO_DV_RX_BK) != 0 ? "  BK" : "",
 			(st & RADIO_DV_RX_EMR) != 0 ? "  EMR" : "", (st & RADIO_DV_RX_LOSS) != 0 ? "  packet loss" : "");
-	} else if (!v->radio.dv.rx_seen) {
-		// Heard before the connect (the rig keeps its last caller): when is not known
-		snprintf(t, sizeof(t), "heard --m--s ago");
 	} else {
 		const uint32_t s = lv_tick_elaps(G.rx_from) / 1000u;
 
@@ -628,7 +627,7 @@ static void update_rx(const struct link_view *v, bool on)
 		lv_label_set_text(G.rx_age, t);
 	lv_obj_set_style_border_color(G.rx_box, lv_color_hex(busy ? C_GREEN : UI_C_PANEL_BORDER), 0);
 	lv_obj_set_style_border_width(G.rx_box, busy ? 2 : 1, 0);
-	update_gps(v, on);
+	update_gps(v, heard);	/* the caller's position: with it, not from before the connect */
 }
 
 void ui_dstar_update(const struct link_view *v)
