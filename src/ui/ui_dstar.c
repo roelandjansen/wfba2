@@ -89,6 +89,7 @@ static struct {
 	lv_obj_t *rx_rpt;
 	lv_obj_t *rx_msg;
 	lv_obj_t *rx_age;
+	lv_obj_t *rx_reply;		/* REPLY: UR the last caller (2026-12-14) */
 	lv_obj_t *rx_gps;		/* addition 70: locator, position, altitude, course / speed, time */
 	lv_obj_t *rx_gps_msg;		/* its GPS message */
 	uint32_t rx_seq;
@@ -200,6 +201,27 @@ static void on_row_key(lv_event_t *e)
 			dv_field(f, t);
 		}
 		if (dv_book_add(G_BOOK.book, C_ROWS[row].list, f))
+			book_changed();
+	}
+}
+
+// REPLY (2026-12-14, as x6100_trx and the app): UR the last caller, through the gateway;
+// the call into the book. Only a caller heard while connected (update_rx enables it)
+static char G_REPLY[DV_FIELD + 1];
+
+static void on_reply(lv_event_t *e)
+{
+	char f[DV_FIELD + 1];
+	int rc;
+
+	(void)e;
+	if (G_REPLY[0] == '\0')
+		return;
+	rc = link_dv_route(DV_CALL, G_REPLY);
+	routed(rc, DV_CALL, G_REPLY);
+	if (rc == 0 && G_BOOK.book != NULL) {
+		dv_field(f, G_REPLY);
+		if (dv_book_add(G_BOOK.book, DV_LIST_CALL, f))
 			book_changed();
 	}
 }
@@ -343,6 +365,9 @@ static void build(lv_obj_t *scr)
 		}
 		G.rx_note = ui_text(G.rx_box, 276, 8, "", UI_F_MODE, UI_C_LCD_TEXT);
 		G.rx_rpt = ui_text(G.rx_box, 278, 42, "", UI_F_TEXT, UI_C_LCD_DIM);
+		G.rx_reply = ui_button(G.rx_box, UI_DSTAR_W - 2 * C_PAD - 92, 6, 82, 24, "REPLY", false);
+		ui_button_on_click(G.rx_reply, on_reply, NULL);
+		lv_obj_add_state(G.rx_reply, LV_STATE_DISABLED);	/* until a caller is heard while connected */
 		G.rx_msg = ui_text(G.rx_box, 10, 78, "", UI_F_MODE, UI_C_LCD_TEXT);
 		lv_obj_set_width(G.rx_msg, UI_DSTAR_W - 2 * C_PAD - 20);
 		lv_label_set_long_mode(G.rx_msg, LV_LABEL_LONG_CLIP);
@@ -571,6 +596,16 @@ static void update_rx(const struct link_view *v, bool on)
 	snprintf(t, sizeof(t), "%s", on && v->radio.dv.rx_msg_valid ? v->radio.dv.rx_msg : "");
 	if (strcmp(lv_label_get_text(G.rx_msg), t) != 0)
 		lv_label_set_text(G.rx_msg, t);
+
+	// REPLY: the caller, trimmed, when heard while connected
+	{
+		size_t k;
+
+		snprintf(G_REPLY, sizeof(G_REPLY), "%s", heard && v->radio.dv.rx_seen ? v->radio.dv.rx_call : "");
+		for (k = strlen(G_REPLY); k > 0 && G_REPLY[k - 1] == ' '; k--)
+			G_REPLY[k - 1] = '\0';
+		lv_obj_set_state(G.rx_reply, LV_STATE_DISABLED, G_REPLY[0] == '\0');
+	}
 
 	if (heard && (G.rx_seq != v->radio.dv.rx_seq || busy)) {
 		G.rx_seq = v->radio.dv.rx_seq;
