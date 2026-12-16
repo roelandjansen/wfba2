@@ -909,7 +909,7 @@ int main(int argc, char *argv[])
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
 	G.dstar_held = G.prefs.win[PREFS_WIN_DSTAR].open;	/* opened once a rig with D-STAR is connected */
-	ui_dstar_book(&G.prefs.dstar, prefs_store);
+	ui_dstar_book(&G.prefs.dstar, &G.prefs.dstar_acc, prefs_store);
 	ui_dstar_my_locator(G.prefs.my_locator);
 	ui_main_my_locator(G.prefs.my_locator);
 	G.ascope_toggle = G.prefs.win[PREFS_WIN_ASCOPE].open;

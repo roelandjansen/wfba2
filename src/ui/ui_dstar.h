@@ -17,7 +17,7 @@
 #include "app/link.h"
 
 #define UI_DSTAR_W	560
-#define UI_DSTAR_H	500	/* 330 + the receive panel with GPS (2026-12-11) */
+#define UI_DSTAR_H	536	/* 330 + the receive panel with GPS (2026-12-11) + R1 REPEATER (2026-12-16) */
 
 //
 // Window
@@ -35,7 +35,7 @@ void ui_dstar_place(int x, int y, int w, int h);	/* w, h 0: the design size */
 // The book the lists come from (kept by the caller, in wfba2.conf), changed: stored
 //
 
-void ui_dstar_book(struct dv_book *book, void (*changed)(void));
+void ui_dstar_book(struct dv_book *book, struct dv_access_book *acc, void (*changed)(void));
 
 // The station's locator (prefs my_locator), for distances when the rig gives no position
 void ui_dstar_my_locator(const char *loc);

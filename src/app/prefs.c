@@ -154,7 +154,7 @@ static bool parse_misc(struct prefs *p, const char *key, const char *v)
 
 int prefs_load(struct prefs *p, const char *path)
 {
-	char line[256];
+	char line[512];	/* dstar_acc: twelve repeaters of about 31 characters */
 	FILE *f = fopen(path, "r");
 
 	if (f == NULL)
@@ -185,6 +185,10 @@ int prefs_load(struct prefs *p, const char *path)
 		}
 		if (strcmp(line, "my_locator") == 0) {
 			snprintf(p->my_locator, sizeof(p->my_locator), "%s", eq + 1);
+			continue;
+		}
+		if (strcmp(line, "dstar_acc") == 0) {
+			dv_access_parse(&p->dstar_acc, eq + 1);
 			continue;
 		}
 		if (strncmp(line, "dstar_", 6) == 0) {
@@ -260,6 +264,13 @@ int prefs_save(const struct prefs *p, const char *path)
 			dv_book_format(&p->dstar, (enum dv_list)l, t, sizeof(t));
 			if (t[0] != '\0')
 				fprintf(f, "%s=%s\n", C_KEYS[l], t);
+		}
+		{
+			char a[DV_ACCESS_N * 40];
+
+			dv_access_format(&p->dstar_acc, a, sizeof(a));
+			if (a[0] != '\0')
+				fprintf(f, "dstar_acc=%s\n", a);
 		}
 	}
 	fprintf(f, "audio_out=%s\n", p->audio_out);

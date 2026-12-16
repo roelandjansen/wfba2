@@ -1274,6 +1274,22 @@ static bool p_dv_heard(const struct link_view *v, const void *arg)
 		v->radio.dv.rx_msg_valid && v->radio.dv.rx_status.valid;
 }
 
+// Addition 79: the access repeater the rig sits on, by its R1
+static bool p_dv_acc(const struct link_view *v, const void *arg)
+{
+	return v->connected && v->dv_acc_valid && strcmp(v->dv_acc.rpt, (const char *)arg) == 0;
+}
+
+static bool p_dv_acc_70(const struct link_view *v, const void *arg)
+{
+	return p_dv_acc(v, arg) && v->dv_acc.offset_hz == 1600000u;
+}
+
+static bool p_dv_r1(const struct link_view *v, const void *arg)
+{
+	return v->connected && v->radio.dv.tx_valid && strcmp(v->radio.dv.r1, (const char *)arg) == 0;
+}
+
 static void test_9700_dv(void)
 {
 	static const uint8_t C_GW[] = "CQCQCQ  PI1FAK BPI1FAK G";
@@ -1314,6 +1330,30 @@ static void test_9700_dv(void)
 	CHECK(strcmp(v.radio.dv.gps_msg, "fakerig mobile") == 0);
 	CHECK(wait_view(p_my_pos, NULL, 15.0, &v));
 	CHECK(v.radio.dv.my_lat > 52.36 && v.radio.dv.my_lat < 52.37 && strcmp(v.radio.dv.my_locator, "JO22KI") == 0);
+
+	// Addition 79: the access repeater learned (DV, R1, DUP-, the band's offset), then
+	// another one picked: VFO mode, its frequency and shift, R1 / R2, the route kept
+	{
+		static const uint8_t C_DUP_MINUS[] = { 0x11 };
+		const struct dv_access pick = { "PI2XYZ B", 145737500u, 1, 600000u };
+		const uint8_t dup = 0x11;
+
+		fakerig_set_freq(r.f, 0, 430475000u);
+		fakerig_set_value(r.f, "Split/Duplex", -1, &dup, 1);
+		// The offset is read in turn (0C): the band's 1.6 MHz may follow the old band's
+		CHECK(wait_view(p_dv_acc_70, "PI1FAK B", 10.0, &v));
+		CHECK(v.dv_acc.freq_hz == 430475000u && v.dv_acc.duplex == 1 && v.dv_acc.offset_hz == 1600000u);
+		fakerig_select(r.f, 1);
+		CHECK(wait_view(p_selected_is, &(const int){ 1 }, 5.0, &v));
+		CHECK(link_dv_access(&pick) == -2);		/* SUB selected: rx[0] is not MAIN */
+		fakerig_select(r.f, 0);
+		CHECK(wait_view(p_selected_is, &(const int){ 0 }, 5.0, &v));
+		CHECK(link_dv_access(&pick) == 0);
+		CHECK(wait_view(p_main_freq, &pick.freq_hz, 10.0, &v));
+		CHECK(wait_view(p_dv_r1, "PI2XYZ B", 10.0, &v));
+		CHECK(strcmp(v.radio.dv.ur, "REF030CL") == 0 && strcmp(v.radio.dv.r2, "PI2XYZ G") == 0);
+		CHECK(wait_rig_bytes(&r, "Split/Duplex", C_DUP_MINUS, 1));
+	}
 
 	// WRITE and CLEAR on the IC-9700 (its rig file had no Memory Write / Clear: nothing
 	// was sent, trace 2026-12-12)

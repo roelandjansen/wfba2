@@ -11,6 +11,7 @@
 #include <stddef.h>
 
 #include "core/dv.h"
+#include "core/dv_access.h"
 #include "app/memopad.h"
 
 #define PREFS_KEYER_N		8
@@ -103,6 +104,7 @@ struct prefs {
 	// The D-STAR book: repeaters, reflectors and calls learned (dstar_rpt, dstar_ref, dstar_call)
 	//
 	struct dv_book dstar;
+	struct dv_access_book dstar_acc;	/* dstar_acc: access repeaters with frequency and shift (core addition 79) */
 	char my_locator[9];	/* my_locator: the station's locator, for distances when the rig has no position */
 
 	//

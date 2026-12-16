@@ -14,6 +14,7 @@
 
 #include "app/conns.h"
 #include "core/dv.h"
+#include "core/dv_access.h"
 #include "app/controls.h"
 #include "core/session.h"
 #include "platform/native/audio_sdl.h"
@@ -57,6 +58,13 @@ struct link_view {
 	int rtt_ms;		/* ping round trip, smoothed; -1 unknown */
 	uint32_t packets_sent;	/* tracked packets sent, all streams */
 	uint32_t packets_lost;	/* of those, asked for again by the radio */
+
+	//
+	// D-STAR access repeater the rig sits on (core addition 79: MAIN selected in DV, R1 a
+	// repeater, DUP- / DUP+ with its offset), for the book; not while a pick is on its way
+	//
+	bool dv_acc_valid;
+	struct dv_access dv_acc;
 };
 
 //
@@ -223,6 +231,12 @@ int link_memory_groups(void);			/* the rig's memory groups (MemGroups), 0 none *
 // rig has in R1, set as UR / R1 / R2. 0, -1 not connected or no repeater in R1 yet, -2 the
 // target does not fit (a call, "PI1ALK B", "REF030 C"), else the core's error
 int link_dv_route(enum dv_route kind, const char *target);
+
+// An access repeater picked (core addition 79, as the app and x6100_trx): VFO Mode (07,
+// DR left) now, then from link_poll after 400 ms MAIN's frequency, DV, duplex and offset,
+// and R1 / R2 with the route in use kept (Local CQ when none). -1 not connected or no DV
+// TX Call, -2 SUB selected (07 and the frequency would go there)
+int link_dv_access(const struct dv_access *a);
 
 //
 // Scope fixed edges (UI thread): the rig file's edge ranges (1..count, their ends in

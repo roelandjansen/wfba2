@@ -19,6 +19,7 @@
 
 #include "app/link.h"
 
+#include <inttypes.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -109,6 +110,12 @@ struct link {
 	uint64_t band_hz[2][RIG_MAX_BANDS];
 	struct band_mode band_mode[2][RIG_MAX_BANDS];
 	struct band_wait band_wait;
+
+	// An access repeater picked (addition 79): the rest at dva_at_ms (0 none); nothing
+	// learned till dva_quiet_ms
+	struct dv_access dva;
+	int64_t dva_at_ms;
+	int64_t dva_quiet_ms;
 
 	//
 	// Memory read-all in progress: the next channel and the end
@@ -437,6 +444,8 @@ struct session *link_session(void)
 	return G_LINK.s;
 }
 
+static void dva_step(void);
+
 bool link_poll(struct link_view *out)
 {
 	struct session_info info;
@@ -532,6 +541,9 @@ bool link_poll(struct link_view *out)
 					ns->dv.rx_call, ns->dv.rx_note, ns->dv.rx_ur, ns->dv.rx_r1, ns->dv.rx_r2);
 		}
 		G_LINK.last_radio_state = out->radio;
+		dva_step();	/* an access repeater picked: the rest once the rig left DR */
+		if (clock_mono_ms() >= G_LINK.dva_quiet_ms)
+			out->dv_acc_valid = dv_access_from(&out->radio, &out->dv_acc);
 		// A two-receiver rig on a one-channel RX codec: the rig mixes MAIN and SUB into
 		// it, so SUB's AF and MUTE do nothing and MAIN's act on both (IC-7760,
 		// 2026-11-29). Said once; a 2ch codec in Connect Set gives SUB the right channel
@@ -1514,6 +1526,59 @@ int link_dv_route(enum dv_route kind, const char *target)
 		return -2;
 	log_msg("%s: DV %s: UR \"%s\" R1 \"%s\" R2 \"%s\"", G_LINK.label, dv_route_name(kind), c.ur, c.r1, c.r2);
 	return session_set_dv_tx(G_LINK.s, c.ur, c.r1, c.r2);
+}
+
+#define C_DVA_WAIT_MS	400
+#define C_DVA_QUIET_MS	6000
+
+int link_dv_access(const struct dv_access *a)
+{
+	if (G_LINK.s == NULL || !link_has_command("DV TX Call") || ctl_mode_num(rig_def_now(), "DV") < 0)
+		return -1;
+	if (!dv_access_main_selected(&G_LINK.last_radio_state))
+		return -2;
+	G_LINK.dva = *a;
+	log_msg("%s: DV access repeater %s: VFO Mode, then %" PRIu64 " Hz DUP%c %u Hz", G_LINK.label, a->rpt,
+		a->freq_hz, a->duplex == 2 ? '+' : '-', (unsigned int)a->offset_hz);
+	(void)session_send_cmd(G_LINK.s, "VFO Mode");	/* -1 where the rig file has none */
+	G_LINK.dva_at_ms = clock_mono_ms() + C_DVA_WAIT_MS;
+	G_LINK.dva_quiet_ms = G_LINK.dva_at_ms + C_DVA_QUIET_MS;
+	return 0;
+}
+
+// The rest of a pick (link_poll): MAIN's frequency, DV, duplex and offset, then R1 / R2
+static void dva_step(void)
+{
+	const struct radio_state *st = &G_LINK.last_radio_state;
+	const struct dv_access *a = &G_LINK.dva;
+	const uint8_t slot = (uint8_t)link_rx_index(st, 0);
+	const int num = ctl_mode_num(rig_def_now(), "DV");
+	struct radio_band_stack b;
+	char target[DV_FIELD + 1] = "";
+	enum dv_route now = DV_NONE;
+	struct dv_calls c;
+
+	if (G_LINK.s == NULL || G_LINK.dva_at_ms == 0 || clock_mono_ms() < G_LINK.dva_at_ms)
+		return;
+	G_LINK.dva_at_ms = 0;
+	G_LINK.dva_quiet_ms = clock_mono_ms() + C_DVA_QUIET_MS;
+	(void)session_set_rx_freq(G_LINK.s, slot, a->freq_hz);
+	if (num >= 0)
+		(void)session_set_mode(G_LINK.s, slot, num, 0, 1);	/* the VFO may hold another mode */
+	memset(&b, 0, sizeof(b));
+	b.valid = true;
+	b.dup_valid = true;
+	b.duplex = a->duplex;
+	b.offset_hz = a->offset_hz;
+	(void)session_band_stack_apply(G_LINK.s, slot, &b);
+	if (st->dv.tx_valid)
+		now = dv_route_of(st->dv.ur, st->dv.r2, target);
+	if (now == DV_NONE || dv_route_make(now, a->rpt, target[0] != '\0' ? target : NULL, &c) != 0)
+		if (dv_route_make(DV_LOCAL, a->rpt, NULL, &c) != 0)
+			return;
+	log_msg("%s: DV %s: UR \"%s\" R1 \"%s\" R2 \"%s\"", G_LINK.label, dv_route_name(now != DV_NONE ? now : DV_LOCAL),
+		c.ur, c.r1, c.r2);
+	(void)session_set_dv_tx(G_LINK.s, c.ur, c.r1, c.r2);
 }
 
 int link_memory_write_raw(int channel, const uint8_t *raw, size_t len)

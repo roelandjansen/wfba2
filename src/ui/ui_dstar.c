@@ -19,7 +19,8 @@
 #define C_ROW_Y		190
 #define C_ROW_STEP	36
 #define C_AMBER		0xffb000
-#define C_RX_Y		340	/* the receive panel (2026-12-11) */
+#define C_ACC_Y		(C_ROW_Y + 3 * C_ROW_STEP)	/* R1 REPEATER: access repeaters (core addition 79) */
+#define C_RX_Y		376	/* the receive panel (2026-12-11); 36 lower for R1 REPEATER (2026-12-16) */
 #define C_RX_H		152	/* + the GPS lines (addition 70) */
 #define C_GREEN		0x4caf50
 #define C_CELL_FONT	UI_F_MODE
@@ -51,6 +52,7 @@ static const struct {
 // The book: kept apart from the window, which comes and goes
 static struct {
 	struct dv_book *book;
+	struct dv_access_book *acc;	/* access repeaters (core addition 79) */
 	void (*changed)(void);
 	uint32_t seq;			/* changes with the book */
 	char learned[3][DV_FIELD + 1];	/* UR / R1 / R2 last learned from */
@@ -79,6 +81,8 @@ static struct {
 	lv_obj_t *ta[C_N_ROWS];
 	lv_obj_t *dd[C_N_ROWS];
 	lv_obj_t *row_key[C_N_ROWS];
+	lv_obj_t *acc_dd;		/* R1 REPEATER: the learned access repeaters */
+	lv_obj_t *acc_key;
 	lv_obj_t *status;
 
 	// Received (libx6100_app addition 69): the caller and UR in cells, its note, RPT1 / RPT2,
@@ -226,6 +230,30 @@ static void on_reply(lv_event_t *e)
 	}
 }
 
+// USE (core addition 79): the rig to the access repeater picked, its frequency and shift,
+// R1 / R2 with the route in use kept
+static void on_acc_key(lv_event_t *e)
+{
+	const uint32_t i = lv_dropdown_get_selected(G.acc_dd);
+	char t[96];
+	char a[48];
+	int rc;
+
+	(void)e;
+	if (G_BOOK.acc == NULL || G_BOOK.acc->n == 0 || i >= (uint32_t)G_BOOK.acc->n)
+		return;
+	dv_access_text(&G_BOOK.acc->e[i], a, sizeof(a));
+	rc = link_dv_access(&G_BOOK.acc->e[i]);
+	if (rc == -2)
+		say("Select MAIN first: the rig transmits DV on MAIN");
+	else if (rc != 0)
+		say("Not sent");
+	else {
+		snprintf(t, sizeof(t), "To %s", a);
+		say(t);
+	}
+}
+
 static void on_pick(lv_event_t *e)
 {
 	const size_t row = (size_t)(uintptr_t)lv_event_get_user_data(e);
@@ -260,6 +288,20 @@ static void fill_lists(void)
 			n += (size_t)snprintf(opts + n, sizeof(opts) - n, "%s%s", i > 0 ? "\n" : "",
 				G_BOOK.book->e[l][i]);
 		lv_dropdown_set_options(G.dd[row], opts[0] != '\0' ? opts : "-");
+	}
+	// The access repeaters, as "PI1UTR B  430.4750 -7.6"
+	if (G.acc_dd != NULL) {
+		char a[DV_ACCESS_N * 48];
+		size_t n = 0;
+
+		a[0] = '\0';
+		for (int i = 0; G_BOOK.acc != NULL && i < G_BOOK.acc->n; i++) {
+			char t[48];
+
+			dv_access_text(&G_BOOK.acc->e[i], t, sizeof(t));
+			n += (size_t)snprintf(a + n, sizeof(a) - n, "%s%s", i > 0 ? "\n" : "", t);
+		}
+		lv_dropdown_set_options(G.acc_dd, a[0] != '\0' ? a : "none learned yet: pick one on the rig (DR)");
 	}
 	G.seq_shown = G_BOOK.seq;
 }
@@ -336,7 +378,19 @@ static void build(lv_obj_t *scr)
 		ui_button_on_click(G.row_key[row], on_row_key, (void *)(uintptr_t)row);
 	}
 
-	G.status = ui_text(scr, C_PAD, C_ROW_Y + 3 * C_ROW_STEP + 4, "", UI_F_TEXT, UI_C_LCD_DIM);
+	// R1 REPEATER (core addition 79): another repeater to key into, learned with its
+	// frequency and shift whenever the rig sits on one; USE takes the rig there
+	ui_text(scr, C_PAD, C_ACC_Y + 7, "R1 RPT", UI_F_TEXT, UI_C_PANEL_TITLE);
+	G.acc_dd = lv_dropdown_create(scr);
+	lv_obj_set_pos(G.acc_dd, 92, C_ACC_Y);
+	lv_obj_set_size(G.acc_dd, 328, 30);
+	lv_obj_set_style_text_font(G.acc_dd, UI_F_BUTTON, 0);
+	lv_obj_set_style_pad_ver(G.acc_dd, 5, 0);
+	G.acc_key = ui_button(scr, 430, C_ACC_Y + 3, 122, 24, "USE", true);
+	ui_button_on_click(G.acc_key, on_acc_key, NULL);
+	lv_obj_add_state(G.acc_key, LV_STATE_DISABLED);
+
+	G.status = ui_text(scr, C_PAD, C_ACC_Y + C_ROW_STEP + 4, "", UI_F_TEXT, UI_C_LCD_DIM);
 
 	// Received (libx6100_app addition 69): FROM and UR in cells as above, the note and
 	// RPT1 / RPT2 beside them, the message under them, how long ago at the top right
@@ -485,9 +539,10 @@ void ui_dstar_place(int x, int y, int w, int h)
 	ui_sdl_set_size(G.disp, w, h);
 }
 
-void ui_dstar_book(struct dv_book *book, void (*changed)(void))
+void ui_dstar_book(struct dv_book *book, struct dv_access_book *acc, void (*changed)(void))
 {
 	G_BOOK.book = book;
+	G_BOOK.acc = acc;
 	G_BOOK.changed = changed;
 	G_BOOK.seq++;
 }
@@ -640,6 +695,9 @@ void ui_dstar_update(const struct link_view *v)
 		if (dv_book_learn(G_BOOK.book, v->radio.dv.ur, v->radio.dv.r1, v->radio.dv.r2))
 			book_changed();
 	}
+	// Addition 79: the access repeater the rig sits on, with its frequency and shift
+	if (v->dv_acc_valid && G_BOOK.acc != NULL && dv_access_add(G_BOOK.acc, &v->dv_acc))
+		book_changed();
 	if (!G.open)
 		return;
 	if (G.seq_shown != G_BOOK.seq)
@@ -678,6 +736,9 @@ void ui_dstar_update(const struct link_view *v)
 	for (size_t row = 0; row < C_N_ROWS; row++)
 		ui_button_set_led(G.row_key[row], kind == C_ROWS[row].kind);
 	set_usable(tx_known && link_has_command("DV TX Call") && dv_gateway_of(v->radio.dv.r1, gw));
+	// USE: connected, the rig sets UR / R1 / R2, a repeater learned (no repeater in R1 needed)
+	lv_obj_set_state(G.acc_key, LV_STATE_DISABLED,
+		!(on && link_has_command("DV TX Call") && G_BOOK.acc != NULL && G_BOOK.acc->n > 0));
 
 	snprintf(t, sizeof(t), "%s", !v->connected ? "not connected" : !on ? "" :
 		!link_has_command("DV TX Call") ? "this rig has no D-STAR call signs" :

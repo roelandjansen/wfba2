@@ -327,6 +327,16 @@ to see what a rig answers.
   distance and bearing (`34.8 km 154 deg`, libx6100_app addition 71) from the rig's own
   position (GPS Position, 23 00: its GPS or manual position), or, when the rig gives none,
   from `my_locator=JO22KI` in wfba2.conf (4, 6 or 8 characters).
+  **R1 RPT / USE** (2026-12-16, libx6100_app addition 79, as the app and x6100_trx): the
+  rig's own repeater list cannot be read or chosen over CI-V, and R1 alone leaves the rig on
+  its old frequency, so each repeater the rig sits on (MAIN in DV, R1 a repeater with its
+  module, DUP- / DUP+ with the offset; from DR or set by hand) is learned with its frequency
+  and shift (wfba2.conf `dstar_acc`, 12, newest first; simplex is not learned). Pick one
+  (`PI1ALK C  145.7375 -0.6`) and USE: VFO Mode (07, DR left), after 400 ms MAIN's
+  frequency, DV, duplex and offset, then R1 / R2 with the route in use kept (Local CQ when
+  none); nothing is learned for 6 s meanwhile. USE needs no repeater in R1. Only with MAIN
+  selected: with SUB selected the duplex read and 07 are SUB's, so nothing is learned and
+  USE says "Select MAIN first". Tested on the fakerig, not yet on the radio.
   **Caller card** (2026-12-16, libx6100_app addition 78, as the IC-9700's own RX pop-up,
   the app and x6100_trx): a caller heard while connected, with MAIN or SUB in DV, opens a
   card over the LCD, on the other receiver's half (the DV frequency stays in view), with or
