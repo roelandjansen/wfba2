@@ -911,6 +911,7 @@ int main(int argc, char *argv[])
 	G.dstar_held = G.prefs.win[PREFS_WIN_DSTAR].open;	/* opened once a rig with D-STAR is connected */
 	ui_dstar_book(&G.prefs.dstar, prefs_store);
 	ui_dstar_my_locator(G.prefs.my_locator);
+	ui_main_my_locator(G.prefs.my_locator);
 	G.ascope_toggle = G.prefs.win[PREFS_WIN_ASCOPE].open;
 	lv_timer_create(poll_timer, C_POLL_MS, NULL);
 	while (!G.quit) {

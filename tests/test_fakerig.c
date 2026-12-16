@@ -1485,6 +1485,14 @@ static void test_9700_rules(void)
 	n = civ9700(f, (const uint8_t[]){ 0x25, 0x00 }, 2, out, sizeof(out));
 	CHECK(n > 6 && out[4] == 0x25);
 
+	// 20 03 / 20 04 in DV: read with 02 alone, FF with nobody heard; 02 00 refused, as the
+	// IC-9700 (2026-12-16)
+	fakerig_set_mode(f, 0, 17);
+	fakerig_select(f, 0);
+	ANSWER(f, B(0x20, 0x03, 0x02), 0x20, 0x03, 0x02, 0xff);
+	FA(f, 0x20, 0x03, 0x02, 0x00);
+	ANSWER(f, B(0x20, 0x04, 0x02), 0x20, 0x04, 0x02, 0xff);
+
 	// 1A 01: band codes 00 and 04 refused; a register answers band, register and 47 bytes
 	FA(f, 0x1a, 0x01, 0x00, 0x01);
 	FA(f, 0x1a, 0x01, 0x04, 0x01);

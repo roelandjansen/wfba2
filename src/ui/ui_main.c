@@ -24,6 +24,8 @@
 #include "app/controls.h"
 #include "app/log.h"
 #include "app/scale.h"
+#include "core/dv.h"
+#include "core/dv_card.h"
 #include "ui/ui_about.h"
 #include "ui/ui_arc.h"
 #include "ui/ui_ascope.h"
@@ -145,6 +147,19 @@ struct ui_main {
 	lv_obj_t *btn_split;		/* one receiver: SPLIT and DUP from Split/Duplex */
 	lv_obj_t *btn_dup;
 	int split_v;			/* Split/Duplex as last read (ui_main_update) */
+
+	//
+	// D-STAR caller card (2026-12-16): over the LCD, as the IC-9700's RX pop-up and
+	// libx6100_app's card (core dv_card); the D-STAR window need not be open
+	//
+	lv_obj_t *dvc;
+	lv_obj_t *dvc_call;
+	lv_obj_t *dvc_st;
+	lv_obj_t *dvc_body;
+	lv_obj_t *dvc_tx;
+	lv_obj_t *dvc_rpt;
+	dv_card_timer_t dvc_timer;
+	const char *my_locator;		/* distance and bearing when the rig has no position */
 
 	//
 	// LCD
@@ -1595,6 +1610,60 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 	r->group_val = ui_text(lcd, x0 + (main_rx ? 84 : 112), 230, "1:", UI_F_TAG, UI_C_LCD_TEXT);
 }
 
+//
+// D-STAR caller card: a tap closes it till the next caller
+//
+
+static void on_dvcard(lv_event_t *e)
+{
+	(void)e;
+	dv_card_close(&G_UI.dvc_timer);
+	lv_obj_add_flag(G_UI.dvc, LV_OBJ_FLAG_HIDDEN);
+}
+
+//
+// D-STAR caller card: a panel over the LCD's middle, the call large, then its message,
+// position, distance, the route the rig transmits with, R1 and UR
+//
+
+static void build_dvcard(lv_obj_t *lcd)
+{
+	lv_obj_t *o = lv_obj_create(lcd);
+	lv_obj_t *head;
+
+	G_UI.dvc = o;
+	lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+	lv_obj_align(o, LV_ALIGN_TOP_RIGHT, -8, 48);
+	lv_obj_set_style_bg_color(o, lv_color_hex(0x10161c), 0);
+	lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+	lv_obj_set_style_border_color(o, lv_color_hex(UI_C_TOOL_ACTIVE), 0);
+	lv_obj_set_style_border_width(o, 3, 0);
+	lv_obj_set_style_border_side(o, LV_BORDER_SIDE_LEFT, 0);
+	lv_obj_set_style_radius(o, 4, 0);
+	lv_obj_set_style_pad_all(o, 8, 0);
+	lv_obj_set_style_pad_left(o, 14, 0);
+	lv_obj_set_style_pad_row(o, 3, 0);
+	lv_obj_set_flex_flow(o, LV_FLEX_FLOW_COLUMN);
+	lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_event_cb(o, on_dvcard, LV_EVENT_CLICKED, NULL);
+
+	head = lv_obj_create(o);
+	lv_obj_remove_style_all(head);
+	lv_obj_set_size(head, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+	lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+	lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+	lv_obj_set_style_pad_column(head, 10, 0);
+	lv_obj_remove_flag(head, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_flag(head, LV_OBJ_FLAG_EVENT_BUBBLE);
+	G_UI.dvc_call = ui_text(head, 0, 0, "", UI_F_SUBFREQ, UI_C_LCD_TEXT);
+	G_UI.dvc_st = ui_text(head, 0, 0, "", UI_F_TAG, UI_C_LCD_DIM);
+	G_UI.dvc_body = ui_text(o, 0, 0, "", UI_F_TAG, UI_C_LCD_TEXT);
+	G_UI.dvc_tx = ui_text(o, 0, 0, "", UI_F_TAG, UI_C_TOOL_ACTIVE);
+	G_UI.dvc_rpt = ui_text(o, 0, 0, "", UI_F_TAG, UI_C_LCD_SCALE);
+	lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void build_lcd(lv_obj_t *body)
 {
 	static const char *const C_MODES[] = { "SSB", "CW", "RTTY", "PSK", "AM", "FM", "DV" };
@@ -1638,6 +1707,7 @@ static void build_lcd(lv_obj_t *body)
 		G_UI.btn_mode[i] = ui_button(frame, 14 + (int32_t)i * step, C_LCD_H + 24, 75, 22, C_MODES[i], false);
 		ui_button_on_click(G_UI.btn_mode[i], on_mode, key(C_MODES[i]));
 	}
+	build_dvcard(lcd);
 }
 
 //
@@ -2541,6 +2611,86 @@ static void update_transmit(bool ptt)
 	lv_obj_set_style_bg_grad_stop(G_UI.btn_transmit, ptt ? 255 : UI_C_BTN_GRAD_STOP, 0);
 }
 
+//
+// D-STAR caller card: shown in DV for a caller heard while connected, till 10 s after its
+// transmission (core dv_card_due, as libx6100_app and x6100_trx); distance and bearing
+// from my_locator when the rig gives no position of its own (as the D-STAR window)
+//
+
+static void update_dvcard(const struct radio_state *st, bool connected, int receivers)
+{
+	const bool due = dv_card_due(&G_UI.dvc_timer, st, (int64_t)lv_tick_get(), DV_CARD_HOLD_S);
+	int dv = -1;			/* the first receiver in DV */
+	dv_card_t c;
+	char body[160];
+	char rpt[40];
+	int k = 0;
+
+	for (int i = 0; i < receivers && i < 2; i++)
+		if (dv < 0 && st->rx[i].mode[0].valid && strcmp(st->rx[i].mode[0].name, "DV") == 0)
+			dv = i;
+	if (!connected || dv < 0 || !due || !dv_card_make(st, &c)) {
+		lv_obj_add_flag(G_UI.dvc, LV_OBJ_FLAG_HIDDEN);
+		return;
+	}
+	if (c.pos_valid && !c.dist_valid && G_UI.my_locator != NULL) {
+		double lat = 0.0;
+		double lon = 0.0;
+
+		if (dv_locator_pos(G_UI.my_locator, &lat, &lon)) {
+			dv_distance(lat, lon, st->dv.gps_lat, st->dv.gps_lon, &c.km, &c.bearing);
+			c.dist_valid = true;
+		}
+	}
+	if (strcmp(lv_label_get_text(G_UI.dvc_call), c.call) != 0)
+		lv_label_set_text(G_UI.dvc_call, c.call);
+	lv_obj_set_style_text_color(G_UI.dvc_call, lv_color_hex(c.receiving ? UI_C_LCD_RX : UI_C_LCD_TEXT), 0);
+	lv_label_set_text(G_UI.dvc_st, c.receiving ? "RX" : "heard");
+	lv_obj_set_style_text_color(G_UI.dvc_st, lv_color_hex(c.receiving ? UI_C_LCD_RX : UI_C_LCD_SCALE), 0);
+
+	body[0] = '\0';
+	if (c.msg[0] != '\0')
+		k += snprintf(body + k, sizeof(body) - (size_t)k, "%s", c.msg);
+	if (c.pos_valid && k >= 0 && (size_t)k < sizeof(body))
+		k += snprintf(body + k, sizeof(body) - (size_t)k, "%s%s  %s", k > 0 ? "\n" : "", c.lat, c.lon);
+	if (c.dist_valid && k >= 0 && (size_t)k < sizeof(body))
+		snprintf(body + k, sizeof(body) - (size_t)k, "%s%.0f km  %03d\xc2\xb0  %s", k > 0 ? "\n" : "", c.km,
+			c.bearing, c.locator);
+	else if (c.pos_valid && k >= 0 && (size_t)k < sizeof(body))
+		snprintf(body + k, sizeof(body) - (size_t)k, "%s%s", k > 0 ? "\n" : "", c.locator);
+	if (strcmp(lv_label_get_text(G_UI.dvc_body), body) != 0)
+		lv_label_set_text(G_UI.dvc_body, body);
+	lv_obj_update_flag(G_UI.dvc_body, LV_OBJ_FLAG_HIDDEN, body[0] == '\0');
+
+	if (c.tx_kind != DV_NONE) {
+		char tx[72];
+
+		snprintf(tx, sizeof(tx), "TX %s", c.tx);
+		if (strcmp(lv_label_get_text(G_UI.dvc_tx), tx) != 0)
+			lv_label_set_text(G_UI.dvc_tx, tx);
+		lv_obj_set_style_text_color(G_UI.dvc_tx,
+			lv_color_hex(dv_route_is_command(c.tx_kind) ? 0xffb020 : UI_C_TOOL_ACTIVE), 0);
+	}
+	lv_obj_update_flag(G_UI.dvc_tx, LV_OBJ_FLAG_HIDDEN, c.tx_kind == DV_NONE);
+	snprintf(rpt, sizeof(rpt), "R1 %s  to %s", c.r1, c.ur);
+	if (strcmp(lv_label_get_text(G_UI.dvc_rpt), rpt) != 0)
+		lv_label_set_text(G_UI.dvc_rpt, rpt);
+	if (lv_obj_has_flag(G_UI.dvc, LV_OBJ_FLAG_HIDDEN)) {
+		lv_obj_remove_flag(G_UI.dvc, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_move_foreground(G_UI.dvc);	/* over the meters and tags built after it */
+		// Over the other receiver's half, clear of the DV frequency
+		if (dv == 0)
+			lv_obj_align(G_UI.dvc, LV_ALIGN_TOP_RIGHT, -8, 48);
+		else
+			lv_obj_align(G_UI.dvc, LV_ALIGN_TOP_LEFT, 56, 48);
+	}
+}
+
+void ui_main_my_locator(const char *loc)
+{
+	G_UI.my_locator = loc;
+}
+
 void ui_main_update(const struct link_view *v)
 {
 	static const struct radio_state C_NONE;
@@ -2837,6 +2987,7 @@ void ui_main_update(const struct link_view *v)
 			snprintf(text, sizeof(text), "%s", v->text);
 		ui_main_set_status(text);
 	}
+	update_dvcard(st, connected, receivers);
 }
 
 void ui_main_set_scope_open(int main_sub, bool open)

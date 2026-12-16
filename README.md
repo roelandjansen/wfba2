@@ -327,6 +327,15 @@ to see what a rig answers.
   distance and bearing (`34.8 km 154 deg`, libx6100_app addition 71) from the rig's own
   position (GPS Position, 23 00: its GPS or manual position), or, when the rig gives none,
   from `my_locator=JO22KI` in wfba2.conf (4, 6 or 8 characters).
+  **Caller card** (2026-12-16, libx6100_app addition 78, as the IC-9700's own RX pop-up,
+  the app and x6100_trx): a caller heard while connected, with MAIN or SUB in DV, opens a
+  card over the LCD, on the other receiver's half (the DV frequency stays in view), with or
+  without the D-STAR window: the call and its note large, green with `RX` while it is
+  received, then `heard`; its message; its position, distance, bearing and locator (only
+  when the GPS data is the caller's own, PA3XYZ or PA3XYZ-7; the distance from my_locator
+  when the rig gives no position); the route the rig transmits with (amber for Echo / Info
+  / Unlink) and `R1 ... to ...`. It goes 10 seconds after the caller ends, or at a click,
+  till the next caller. The rules are the core's (core/dv_card.c).
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before

@@ -844,9 +844,10 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 		return true;
 	}
 
-	// 20 03 02 00 / 20 04 02 (libx6100_app addition 70): the D-PRS position and GPS message of
+	// 20 03 02 / 20 04 02 (libx6100_app addition 70): the D-PRS position and GPS message of
 	// the station heard, laid out as Icom's CI-V reference has them (a station in Utrecht,
-	// JO22NC); FF when nothing heard; refused outside DV
+	// JO22NC); FF when nothing heard; refused outside DV. 20 03 02 00 refused too, as the IC-9700
+	// does (FA, 2026-12-16; the data number 00 was asked with till then)
 	if (c == 0x20 && len >= 2 && (p[1] == 0x03 || p[1] == 0x04)) {
 		static const uint8_t C_POS[] = {
 			0x52, 0x05, 0x12, 0x30, 0x01, 0x00, 0x05, 0x07, 0x45, 0x60, 0x01,
@@ -857,7 +858,7 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 		size_t n = 0;
 		char call[10];
 
-		if ((p[1] == 0x03 && (len != 4 || p[2] != 0x02 || p[3] != 0x00)) || (p[1] == 0x04 && (len != 3 || p[2] != 0x02)) ||
+		if (len != 3 || p[2] != 0x02 ||
 				f->rx[f->selected].mode != 17) {
 			civ_ack(f, from, false);
 			return true;
@@ -880,7 +881,7 @@ static bool ic9700_rules(struct fakerig *f, uint8_t from, const uint8_t *p, size
 			memcpy(d + 9, "fakerig mobile", 14);
 			n = 23;
 		}
-		civ_reply(f, from, -1, p, p[1] == 0x03 ? 4 : 3, d, n);
+		civ_reply(f, from, -1, p, 3, d, n);
 		return true;
 	}
 

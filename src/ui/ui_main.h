@@ -79,6 +79,7 @@ void ui_main_set_profile(const char *label);	/* the saved connection Connect use
 void ui_main_set_scope_open(int main_sub, bool open);	/* the toolbar tile lit while open */
 void ui_main_set_ascope_open(bool open);	/* the Scope(Audio) tile lit */
 void ui_main_set_meter_arc(bool arc);			/* the arc meters, else the bars */
+void ui_main_my_locator(const char *loc);		/* prefs my_locator, kept: the caller card's distance when the rig has no position */
 
 //
 // Input: the mouse wheel at a window position (dy > 0 away from the user);
