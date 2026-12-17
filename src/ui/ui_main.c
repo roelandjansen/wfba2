@@ -1656,11 +1656,11 @@ static void build_dvcard(lv_obj_t *lcd)
 	lv_obj_set_style_pad_column(head, 10, 0);
 	lv_obj_remove_flag(head, LV_OBJ_FLAG_CLICKABLE);
 	lv_obj_add_flag(head, LV_OBJ_FLAG_EVENT_BUBBLE);
-	G_UI.dvc_call = ui_text(head, 0, 0, "", UI_F_SUBFREQ, UI_C_LCD_TEXT);
+	G_UI.dvc_call = ui_text(head, 0, 0, "", UI_F_CALL_BIG, UI_C_LCD_TEXT);
 	G_UI.dvc_st = ui_text(head, 0, 0, "", UI_F_TAG, UI_C_LCD_DIM);
-	G_UI.dvc_body = ui_text(o, 0, 0, "", UI_F_TAG, UI_C_LCD_TEXT);
-	G_UI.dvc_tx = ui_text(o, 0, 0, "", UI_F_TAG, UI_C_TOOL_ACTIVE);
-	G_UI.dvc_rpt = ui_text(o, 0, 0, "", UI_F_TAG, UI_C_LCD_SCALE);
+	G_UI.dvc_body = ui_text(o, 0, 0, "", UI_F_CALL_TAG, UI_C_LCD_TEXT);
+	G_UI.dvc_tx = ui_text(o, 0, 0, "", UI_F_CALL_TAG, UI_C_TOOL_ACTIVE);
+	G_UI.dvc_rpt = ui_text(o, 0, 0, "", UI_F_CALL_TAG, UI_C_LCD_SCALE);
 	lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 

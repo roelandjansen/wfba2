@@ -77,3 +77,20 @@
 #define UI_F_MODE		(&lv_font_montserrat_20)
 #define UI_F_SUBFREQ		(&lv_font_montserrat_24)
 #define UI_F_FREQ		(&lv_font_montserrat_40)
+
+//
+// Call signs and D-STAR text: DejaVu Sans Mono (ui_font_mono_*.c), as Montserrat's I is
+// a bare bar next to its 1 (PI1UTR); the call on the caller card bold
+//
+
+LV_FONT_DECLARE(ui_font_mono_12)
+LV_FONT_DECLARE(ui_font_mono_14)
+LV_FONT_DECLARE(ui_font_mono_16)
+LV_FONT_DECLARE(ui_font_mono_20)
+LV_FONT_DECLARE(ui_font_mono_24)
+
+#define UI_F_CALL_TEXT		(&ui_font_mono_12)
+#define UI_F_CALL_BUTTON	(&ui_font_mono_14)
+#define UI_F_CALL_TAG		(&ui_font_mono_16)
+#define UI_F_CALL_MODE		(&ui_font_mono_20)
+#define UI_F_CALL_BIG		(&ui_font_mono_24)

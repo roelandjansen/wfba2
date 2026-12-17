@@ -337,6 +337,9 @@ to see what a rig answers.
   none); nothing is learned for 6 s meanwhile. USE needs no repeater in R1. Only with MAIN
   selected: with SUB selected the duplex read and 07 are SUB's, so nothing is learned and
   USE says "Select MAIN first". Tested on the fakerig, not yet on the radio.
+  Call signs, routes and messages in the D-STAR window and on the caller card are in DejaVu
+  Sans Mono (2026-12-17; Montserrat's I is a bare bar next to its 1, PI1UTR): a serifed
+  I, a 1 with a base, a dotted 0 (src/ui/ui_font_mono_*.c, Bitstream Vera licence).
   **Caller card** (2026-12-16, libx6100_app addition 78, as the IC-9700's own RX pop-up,
   the app and x6100_trx): a caller heard while connected, with MAIN or SUB in DV, opens a
   card over the LCD, on the other receiver's half (the DV frequency stays in view), with or

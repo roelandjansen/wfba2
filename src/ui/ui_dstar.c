@@ -23,7 +23,7 @@
 #define C_RX_Y		376	/* the receive panel (2026-12-11); 36 lower for R1 REPEATER (2026-12-16) */
 #define C_RX_H		152	/* + the GPS lines (addition 70) */
 #define C_GREEN		0x4caf50
-#define C_CELL_FONT	UI_F_MODE
+#define C_CELL_FONT	UI_F_CALL_MODE
 
 // The route keys, left to right
 static const struct {
@@ -313,7 +313,7 @@ static void build(lv_obj_t *scr)
 	static const char *const C_TAGS[3] = { "UR", "R1", "R2" };
 
 	ui_text(scr, C_PAD, 8, "MY", UI_F_TEXT, UI_C_LCD_DIM);
-	G.my = ui_text(scr, C_PAD + 26, 6, "--------", UI_F_TAG, UI_C_LCD_TEXT);
+	G.my = ui_text(scr, C_PAD + 26, 6, "--------", UI_F_CALL_TAG, UI_C_LCD_TEXT);
 	G.note = ui_text(scr, 0, 9, "", UI_F_SMALL, UI_C_LCD_DIM);
 	lv_obj_set_width(G.note, 300);
 	lv_obj_set_style_text_align(G.note, LV_TEXT_ALIGN_RIGHT, 0);
@@ -335,9 +335,9 @@ static void build(lv_obj_t *scr)
 			G.cell[f][i] = l;
 		}
 	}
-	G.route = ui_text(lcd, 270, 10, "", UI_F_MODE, C_AMBER);
-	G.via = ui_text(lcd, 272, 40, "", UI_F_TEXT, UI_C_LCD_DIM);
-	G.msg = ui_text(lcd, 272, 78, "", UI_F_TEXT, UI_C_LCD_TEXT);
+	G.route = ui_text(lcd, 270, 10, "", UI_F_CALL_MODE, C_AMBER);
+	G.via = ui_text(lcd, 272, 40, "", UI_F_CALL_TEXT, UI_C_LCD_DIM);
+	G.msg = ui_text(lcd, 272, 78, "", UI_F_CALL_TEXT, UI_C_LCD_TEXT);
 	lv_obj_set_width(G.msg, UI_DSTAR_W - 2 * C_PAD - 282);
 	lv_label_set_long_mode(G.msg, LV_LABEL_LONG_CLIP);
 
@@ -360,7 +360,7 @@ static void build(lv_obj_t *scr)
 		lv_textarea_set_accepted_chars(G.ta[row],
 			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 /");
 		lv_textarea_set_placeholder_text(G.ta[row], C_ROWS[row].hint);
-		lv_obj_set_style_text_font(G.ta[row], UI_F_BUTTON, 0);
+		lv_obj_set_style_text_font(G.ta[row], UI_F_CALL_BUTTON, 0);
 		lv_obj_set_style_pad_ver(G.ta[row], 5, 0);
 		lv_obj_add_event_cb(G.ta[row], on_field_focus, LV_EVENT_CLICKED, NULL);
 		if (G.group != NULL)
@@ -369,7 +369,7 @@ static void build(lv_obj_t *scr)
 		G.dd[row] = lv_dropdown_create(scr);
 		lv_obj_set_pos(G.dd[row], 220, y);
 		lv_obj_set_size(G.dd[row], 200, 30);
-		lv_obj_set_style_text_font(G.dd[row], UI_F_BUTTON, 0);
+		lv_obj_set_style_text_font(G.dd[row], UI_F_CALL_BUTTON, 0);
 		lv_obj_set_style_pad_ver(G.dd[row], 5, 0);
 		lv_dropdown_set_text(G.dd[row], "used before");
 		lv_obj_add_event_cb(G.dd[row], on_pick, LV_EVENT_VALUE_CHANGED, (void *)(uintptr_t)row);
@@ -384,7 +384,7 @@ static void build(lv_obj_t *scr)
 	G.acc_dd = lv_dropdown_create(scr);
 	lv_obj_set_pos(G.acc_dd, 92, C_ACC_Y);
 	lv_obj_set_size(G.acc_dd, 328, 30);
-	lv_obj_set_style_text_font(G.acc_dd, UI_F_BUTTON, 0);
+	lv_obj_set_style_text_font(G.acc_dd, UI_F_CALL_BUTTON, 0);
 	lv_obj_set_style_pad_ver(G.acc_dd, 5, 0);
 	G.acc_key = ui_button(scr, 430, C_ACC_Y + 3, 122, 24, "USE", true);
 	ui_button_on_click(G.acc_key, on_acc_key, NULL);
@@ -417,16 +417,16 @@ static void build(lv_obj_t *scr)
 				G.rx_cell[f][i] = l;
 			}
 		}
-		G.rx_note = ui_text(G.rx_box, 276, 8, "", UI_F_MODE, UI_C_LCD_TEXT);
-		G.rx_rpt = ui_text(G.rx_box, 278, 42, "", UI_F_TEXT, UI_C_LCD_DIM);
+		G.rx_note = ui_text(G.rx_box, 276, 8, "", UI_F_CALL_MODE, UI_C_LCD_TEXT);
+		G.rx_rpt = ui_text(G.rx_box, 278, 42, "", UI_F_CALL_TEXT, UI_C_LCD_DIM);
 		G.rx_reply = ui_button(G.rx_box, UI_DSTAR_W - 2 * C_PAD - 92, 6, 82, 24, "REPLY", false);
 		ui_button_on_click(G.rx_reply, on_reply, NULL);
 		lv_obj_add_state(G.rx_reply, LV_STATE_DISABLED);	/* until a caller is heard while connected */
-		G.rx_msg = ui_text(G.rx_box, 10, 78, "", UI_F_MODE, UI_C_LCD_TEXT);
+		G.rx_msg = ui_text(G.rx_box, 10, 78, "", UI_F_CALL_MODE, UI_C_LCD_TEXT);
 		lv_obj_set_width(G.rx_msg, UI_DSTAR_W - 2 * C_PAD - 20);
 		lv_label_set_long_mode(G.rx_msg, LV_LABEL_LONG_CLIP);
-		G.rx_gps = ui_text(G.rx_box, 10, 108, "", UI_F_TEXT, UI_C_LCD_DIM);
-		G.rx_gps_msg = ui_text(G.rx_box, 10, 128, "", UI_F_TEXT, UI_C_LCD_DIM);
+		G.rx_gps = ui_text(G.rx_box, 10, 108, "", UI_F_CALL_TEXT, UI_C_LCD_DIM);
+		G.rx_gps_msg = ui_text(G.rx_box, 10, 128, "", UI_F_CALL_TEXT, UI_C_LCD_DIM);
 		lv_obj_set_width(G.rx_gps, UI_DSTAR_W - 2 * C_PAD - 20);
 		lv_obj_set_width(G.rx_gps_msg, UI_DSTAR_W - 2 * C_PAD - 20);
 		lv_label_set_long_mode(G.rx_gps, LV_LABEL_LONG_CLIP);

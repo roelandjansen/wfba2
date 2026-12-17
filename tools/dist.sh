@@ -130,6 +130,7 @@ main() {
 	cp -- "${C_APP}/third_party/lvgl/LICENCE.txt" "${L_ROOT}/share/doc/wfba2/licences/lvgl-LICENCE.txt"
 	cp -- "${C_APP}/third_party/opus/COPYING" "${L_ROOT}/share/doc/wfba2/licences/opus-COPYING"
 	cp -- "${C_APP}/third_party/adpcm/license.txt" "${L_ROOT}/share/doc/wfba2/licences/adpcm-xq-license.txt"
+	cp -- src/ui/ui_font_mono-LICENCE.txt "${L_ROOT}/share/doc/wfba2/licences/dejavu-LICENCE.txt"
 	write_install "${L_ROOT}/INSTALL.md" "${L_NAME}"
 
 	mkdir -p -- "${C_OUT}"
