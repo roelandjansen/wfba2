@@ -271,7 +271,8 @@ to see what a rig answers.
   SCROLL; in CENTER and SCROLL-C a click on an edge or the wheel over them narrows or
   widens the span, in FIX and SCROLL-F a click steps the fixed edge down / up. A click on
   the grid steps the span (round) or the fixed edge (1-4, round), as RS-BA1. On a rig
-  with one scope (IC-9700) there is one scope window, Scope(SUB) is greyed out, and the
+  with one scope (IC-9700, IC-7110) there is one scope window, no Scope(SUB) tile or menu
+  item (2026-12-18; greyed out before), and the
   window shows MAIN or SUB as the rig's scope does. The receiver's passband shows in
   green behind the waveform, as in libx6100_app: the filter width on the filter's side of
   the carrier (USB / LSB) or centered (CW, RTTY, AM, FM), WFM 200 kHz.

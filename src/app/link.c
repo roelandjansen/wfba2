@@ -1452,11 +1452,19 @@ bool link_has_command(const char *type)
 
 // One scope only (2026-12-03): a rig file without Scope Single/Dual (IC-9700: the scope
 // shows MAIN, a SUB scope window stayed empty; single receiver rigs)
+// One scope, MAIN or SUB (Scope Main/Sub), not one each: a rig file without Scope
+// Single/Dual, or two receivers without Command29 (IC-9700, IC-7110: their files had
+// the IC-705's Single/Dual; 2026-12-18)
+bool link_def_one_scope(const struct rig_def *def)
+{
+	if (def == NULL)
+		return false;
+	return rigfile_cmd(def, "Scope Single/Dual") == NULL || (def->receivers >= 2 && !def->has_command29);
+}
+
 bool link_one_scope(void)
 {
-	const struct rig_def *def = rig_def_now();
-
-	return def != NULL && rigfile_cmd(def, "Scope Single/Dual") == NULL;
+	return link_def_one_scope(rig_def_now());
 }
 
 // The receiver the one scope shows (Scope Main/Sub) on a one scope rig with two
