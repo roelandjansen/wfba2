@@ -176,7 +176,8 @@ bool link_rx_io(void);	/* ANT-RX I/O OFF / A / B (IC-785x): the ANT long press s
 int link_dstar(void);	/* the rig in use has D-STAR: 1, not: 0, no rig known: -1 */
 bool link_has_command(const char *type);		/* the rig file has it, settable */
 bool link_can_read(const char *type);		/* the rig file has it, readable */
-bool link_one_scope(void);				/* connected rig with one scope (no Scope Single/Dual) */
+bool link_one_scope(void);				/* connected rig with one scope, MAIN or SUB */
+bool link_def_one_scope(const struct rig_def *def);	/* that rig file: IC-9700, IC-7110 */
 bool link_att_na(int main_sub);			/* no attenuator on this receiver's band (IC-705 above 4 m) */
 int link_scope_on(void);				/* one scope rig: the receiver the scope shows, -1 else */
 int link_dtcs_step(int main_sub, int steps);			/* the next / previous DTCS code; 0: the polarity */

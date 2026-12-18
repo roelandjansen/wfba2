@@ -141,6 +141,7 @@ struct ui_main {
 	lv_obj_t *body;
 	lv_obj_t *sink;
 	bool single;
+	bool no_sub_scope;	/* one receiver, or one scope MAIN or SUB (IC-9700, IC-7110): no Scope(SUB) */
 	int layout_model;		/* the rig the body was built for, -1 none */
 	lv_obj_t *dup_tag;		/* DUP- / DUP+ (one receiver) */
 	lv_obj_t *tone_tag;		/* TONE / TSQL / DTCS on the LCD (one receiver) */
@@ -776,6 +777,7 @@ struct menu_item {
 	bool (*alt)(void);
 	bool (*checked)(void);		/* NULL: no tick */
 	void (*act)(void);
+	bool (*hidden)(void);		/* true: not in the menu (NULL: always there) */
 };
 
 static void ev_connect(void) { if (G_UI.ev->connect_toggle != NULL) G_UI.ev->connect_toggle(); }
@@ -795,6 +797,7 @@ static void ev_mic_set(void) { on_mic_set(NULL); }
 static bool is_connected(void) { return G_UI.connected; }
 static bool scope_main_open(void) { return G_UI.scope_open[0]; }
 static bool scope_sub_open(void) { return G_UI.scope_open[1]; }
+static bool scope_sub_hidden(void) { return G_UI.no_sub_scope; }
 static bool mic_set_open(void) { return !lv_obj_has_flag(G_UI.mic_panel, LV_OBJ_FLAG_HIDDEN); }
 static bool meter_is_arc(void) { return G_UI.meter_arc; }
 static bool band_exchange_on(void) { return link_band_exchange(); }
@@ -814,32 +817,32 @@ static void ev_meter(void)
 }
 
 static const struct menu_item C_MENU_FILE[] = {
-	{ "Connect", "Disconnect", is_connected, NULL, ev_connect },
-	{ "Connect Set...", NULL, NULL, NULL, ev_connect_set },
-	{ "Exit", NULL, NULL, NULL, ev_quit },
+	{ "Connect", "Disconnect", is_connected, NULL, ev_connect, NULL },
+	{ "Connect Set...", NULL, NULL, NULL, ev_connect_set, NULL },
+	{ "Exit", NULL, NULL, NULL, ev_quit, NULL },
 };
 
 static const struct menu_item C_MENU_VIEW[] = {
-	{ "Spectrum Scope (MAIN)", NULL, NULL, scope_main_open, ev_scope_main },
-	{ "Spectrum Scope (SUB)", NULL, NULL, scope_sub_open, ev_scope_sub },
-	{ "Audio Scope", NULL, NULL, ui_ascope_is_open, ev_ascope },
-	{ "Memory", NULL, NULL, ui_panels_memory_open, ev_memory },
-	{ "Voice", NULL, NULL, ui_panels_voice_open, ev_voice },
-	{ "CW Keyer", NULL, NULL, ui_panels_keyer_open, ev_keyer },
-	{ "CW Decoder", NULL, NULL, ui_cwdec_is_open, ev_cwdec },
-	{ "D-STAR", NULL, NULL, ui_dstar_is_open, ev_dstar },
-	{ "Set Mode", NULL, NULL, ui_panels_setmode_open, ev_setmode },
+	{ "Spectrum Scope (MAIN)", NULL, NULL, scope_main_open, ev_scope_main, NULL },
+	{ "Spectrum Scope (SUB)", NULL, NULL, scope_sub_open, ev_scope_sub, scope_sub_hidden },
+	{ "Audio Scope", NULL, NULL, ui_ascope_is_open, ev_ascope, NULL },
+	{ "Memory", NULL, NULL, ui_panels_memory_open, ev_memory, NULL },
+	{ "Voice", NULL, NULL, ui_panels_voice_open, ev_voice, NULL },
+	{ "CW Keyer", NULL, NULL, ui_panels_keyer_open, ev_keyer, NULL },
+	{ "CW Decoder", NULL, NULL, ui_cwdec_is_open, ev_cwdec, NULL },
+	{ "D-STAR", NULL, NULL, ui_dstar_is_open, ev_dstar, NULL },
+	{ "Set Mode", NULL, NULL, ui_panels_setmode_open, ev_setmode, NULL },
 };
 
 static const struct menu_item C_MENU_OPTION[] = {
-	{ "Audio...", NULL, NULL, NULL, ui_audio_toggle },
-	{ "MIC SET", NULL, NULL, mic_set_open, ev_mic_set },
-	{ "Arc meter", NULL, NULL, meter_is_arc, ev_meter },
-	{ "SUB band read (IC-9700)", NULL, NULL, band_exchange_on, ev_band_exchange },
+	{ "Audio...", NULL, NULL, NULL, ui_audio_toggle, NULL },
+	{ "MIC SET", NULL, NULL, mic_set_open, ev_mic_set, NULL },
+	{ "Arc meter", NULL, NULL, meter_is_arc, ev_meter, NULL },
+	{ "SUB band read (IC-9700, 7110)", NULL, NULL, band_exchange_on, ev_band_exchange, NULL },
 };
 
 static const struct menu_item C_MENU_HELP[] = {
-	{ "About wfba2", NULL, NULL, NULL, ui_about_toggle },
+	{ "About wfba2", NULL, NULL, NULL, ui_about_toggle, NULL },
 };
 
 static const struct {
@@ -896,14 +899,24 @@ static void menu_open(int m)
 	G_UI.menu_open = m;
 	lv_obj_set_style_bg_color(G_UI.menu_title[m], lv_color_hex(0xcce4f7), 0);
 	lv_obj_set_style_bg_opa(G_UI.menu_title[m], LV_OPA_COVER, 0);
-	box = ui_box(G_UI.menu_catcher, x, 0, C_MENU_W, (int32_t)C_MENUS[m].n * C_MENU_ITEM_H + 6, 0xf8f8f8);
+	int32_t shown = 0;
+
+	for (size_t i = 0; i < C_MENUS[m].n; i++)
+		if (C_MENUS[m].items[i].hidden == NULL || !C_MENUS[m].items[i].hidden())
+			shown++;
+	box = ui_box(G_UI.menu_catcher, x, 0, C_MENU_W, shown * C_MENU_ITEM_H + 6, 0xf8f8f8);
 	lv_obj_set_style_border_width(box, 1, 0);
 	lv_obj_set_style_border_color(box, lv_color_hex(0x9a9a9a), 0);
+	shown = 0;
 	for (size_t i = 0; i < C_MENUS[m].n; i++) {
 		const struct menu_item *it = &C_MENUS[m].items[i];
-		lv_obj_t *row = ui_box(box, 2, 2 + (int32_t)i * C_MENU_ITEM_H, C_MENU_W - 6, C_MENU_ITEM_H, 0xf8f8f8);
+		lv_obj_t *row;
 		const char *text = it->alt != NULL && it->alt() ? it->text_alt : it->text;
 
+		if (it->hidden != NULL && it->hidden())
+			continue;	/* Scope (SUB) on a one scope rig (2026-12-18) */
+		row = ui_box(box, 2, 2 + shown * C_MENU_ITEM_H, C_MENU_W - 6, C_MENU_ITEM_H, 0xf8f8f8);
+		shown++;
 		lv_obj_set_style_bg_color(row, lv_color_hex(0xcce4f7), LV_STATE_PRESSED);
 		lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
 		lv_obj_add_event_cb(row, on_menu_item, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
@@ -2176,18 +2189,20 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	build_reg_panel(G_UI.body);
 	G_BUILD_DEF = NULL;
 
-	// One receiver: no Scope(SUB) tile, the rest moves up. The first stays Scope(MAIN)
-	// (2026-12-06: "Scope" alone read as unclear next to Scope(Audio))
+	// One receiver, or one scope MAIN or SUB (IC-9700, IC-7110; 2026-12-18, was greyed out):
+	// no Scope(SUB) tile, the rest moves up. The first stays Scope(MAIN) (2026-12-06:
+	// "Scope" alone read as unclear next to Scope(Audio))
+	G_UI.no_sub_scope = single || link_def_one_scope(def);
 	lv_label_set_text(G_UI.tool_scope_cap[0], "Scope(MAIN)");
-	lv_obj_update_flag(G_UI.tool_scope_tile[1], LV_OBJ_FLAG_HIDDEN, single);
-	lv_obj_update_flag(G_UI.tool_scope_cap[1], LV_OBJ_FLAG_HIDDEN, single);
-	lv_obj_set_x(G_UI.tool_ascope_tile, 556 - (single ? 78 : 0) + 10);
-	lv_obj_set_x(G_UI.tool_ascope_cap, 556 - (single ? 78 : 0) - 5);
+	lv_obj_update_flag(G_UI.tool_scope_tile[1], LV_OBJ_FLAG_HIDDEN, G_UI.no_sub_scope);
+	lv_obj_update_flag(G_UI.tool_scope_cap[1], LV_OBJ_FLAG_HIDDEN, G_UI.no_sub_scope);
+	lv_obj_set_x(G_UI.tool_ascope_tile, 556 - (G_UI.no_sub_scope ? 78 : 0) + 10);
+	lv_obj_set_x(G_UI.tool_ascope_cap, 556 - (G_UI.no_sub_scope ? 78 : 0) - 5);
 	// D-STAR (2026-12-10): a tile after Scope(Audio) on a rig with D-STAR call signs, the
 	// tiles after it one along
 	{
 		const bool dv = def != NULL && rigfile_cmd(def, "DV TX Call") != NULL;
-		const int32_t x = 634 - (single ? 78 : 0);
+		const int32_t x = 634 - (G_UI.no_sub_scope ? 78 : 0);
 
 		lv_obj_update_flag(G_UI.tool_dstar_tile, LV_OBJ_FLAG_HIDDEN, !dv);
 		lv_obj_update_flag(G_UI.tool_dstar_cap, LV_OBJ_FLAG_HIDDEN, !dv);
@@ -2796,15 +2811,8 @@ void ui_main_update(const struct link_view *v)
 	update_rx_tags(&G_UI.rx[1], st, 1, connected && receivers > 1);
 	update_rig_tags(st, connected);
 	update_lamps(st, connected);
-	// One scope rig (IC-9700, 2026-12-03): the SUB scope tile greyed out and disabled, the
-	// one scope window follows the rig's MAIN / SUB choice
-	{
-		const bool one = connected && link_one_scope() && !G_UI.single;
-
-		lv_obj_set_state(G_UI.tool_scope_tile[1], LV_STATE_DISABLED, one);
-		lv_obj_set_style_opa(G_UI.tool_scope_tile[1], one ? LV_OPA_40 : LV_OPA_COVER, 0);
-		lv_obj_set_style_opa(G_UI.tool_scope_cap[1], one ? LV_OPA_40 : LV_OPA_COVER, 0);
-	}
+	// One scope rig (IC-9700, IC-7110): no SUB scope tile (rebuild_body, 2026-12-18; was
+	// greyed out since 2026-12-03); the one scope window follows the rig's MAIN / SUB choice
 	{
 		const bool tx = connected && st->transmit.valid && st->transmit.value != 0;
 
