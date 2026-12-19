@@ -62,8 +62,11 @@ static void test_step(void)
 
 	CHECK(scale_next_step(100) == 500);
 	CHECK(scale_next_step(1) == 10);
-	CHECK(scale_next_step(100000) == 10);		/* round */
-	CHECK(scale_next_step(5000) == 9000);
+	CHECK(scale_next_step(100000) == 1);		/* round */
+	CHECK(scale_next_step(5000) == 6250);		/* the app's steps (2026-12-19) */
+	CHECK(scale_next_step(6250) == 8333 && scale_next_step(8333) == 9000);
+	CHECK(scale_round_step(118010000, 8333) == 118008333);	/* airband grid */
+	CHECK(scale_round_step(118024000, 8333) == 118025000);
 }
 
 static void test_s_meter(void)

@@ -200,7 +200,8 @@ to see what a rig answers.
   the display, tunes that receiver. A click on a frequency digit's upper half adds one
   there, on its lower half takes one off (as in libx6100_app). **TS** steps through the
   tuning steps of its own receiver (the one by the big dial MAIN's, the one by the small
-  dial SUB's; each receiver keeps its own), **1Hz** tunes MAIN in 1 Hz steps and shows
+  dial SUB's; each receiver keeps its own; the app's steps, 1 Hz to 100 kHz with 6.25 and
+  8.333 kHz, the latter on the airband grid, 2026-12-19), **1Hz** tunes MAIN in 1 Hz steps and shows
   the 1 Hz digit.
 - **Receiver controls**: the LCD shows each receiver's own BW, SFT, ANT, P.AMP, ATT,
   NOTCH, AGC, NB and NR, and its S meter. The left column (ANT, P.AMP, ATT, IP+, AGC,
