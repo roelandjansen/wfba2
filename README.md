@@ -233,7 +233,8 @@ to see what a rig answers.
   level per receiver (MAIN the left channel, SUB the right; that takes a 2ch RX codec in
   Connect Set, on a 1ch codec the rig mixes both and MAIN's act on all), not the rig's AF gain, and are kept between runs. **APF**
   works in CW only and **TPF** in RTTY only (as on the rig); they are dim otherwise.
-  **GENE** goes to general coverage (9.600 MHz the first time). **TONE** (FM only) steps
+  **AIR** (IC-705, IC-7110: rigs whose file has the airband) goes to 124.000 MHz in AM the
+  first time (2026-12-19). **GENE** goes to general coverage (9.600 MHz the first time). **TONE** (FM only) steps
   the selected receiver through OFF, TONE and TSQL (on rigs with Tone Squelch Type, the
   IC-705 and IC-9700: OFF, TONE, TSQL, DTCS; the DTCS code in Set Mode). **SET** in the left column opens Set
   Mode.
