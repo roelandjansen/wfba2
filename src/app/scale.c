@@ -69,9 +69,12 @@ int scale_s_raw(int s_unit, int over_db)
 // Steps
 //
 
+// The TS key's steps: libx6100_app's list (2026-12-19: 1, 50, 2.5k, 6.25k, 8.333k for
+// airband were missing), round
 uint32_t scale_next_step(uint32_t hz)
 {
-	static const uint32_t C_STEPS[] = { 10, 100, 500, 1000, 5000, 9000, 10000, 12500, 25000, 100000 };
+	static const uint32_t C_STEPS[] = { 1, 10, 50, 100, 500, 1000, 2500, 5000, 6250, 8333, 9000, 10000,
+		12500, 25000, 100000 };
 
 	for (size_t i = 0; i < sizeof(C_STEPS) / sizeof(C_STEPS[0]); i++) {
 		if (C_STEPS[i] > hz)
@@ -80,10 +83,14 @@ uint32_t scale_next_step(uint32_t hz)
 	return C_STEPS[0];
 }
 
+// To the nearest step; 8.333 kHz on the airband grid, 25 kHz / 3 (as the core's
+// rig_round_frequency: multiples of 8333 Hz drift off the channels)
 uint64_t scale_round_step(uint64_t hz, uint32_t step_hz)
 {
 	if (step_hz <= 1)
 		return hz;
+	if (step_hz == 8333u)
+		return ((hz * 3u + 12500u) / 25000u * 25000u + 1u) / 3u;
 	return (hz + step_hz / 2) / step_hz * step_hz;
 }
 
