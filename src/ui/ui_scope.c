@@ -35,6 +35,7 @@
 
 #include "app/controls.h"
 #include "app/scale.h"
+#include "core/scope_follow.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_widgets.h"
@@ -109,6 +110,8 @@ struct scope_win {
 	int pb_lo_hz;				/* the passband, offsets from the carrier (0 / 0: none) */
 	int pb_hi_hz;
 	bool centre_mode;			/* CENTER (or unknown): edges as offsets */
+	struct scope_follow follow;		/* CENTER: the rows follow a tap at once (2026-12-19) */
+	int64_t shift_hz;			/* drawn with: the rows' edges plus this */
 	bool out_of_range;			/* the last row: the edges are outside the band */
 	int amp_max;
 	int data_w;				/* plot columns with data (the rest: the rig sent none) */
@@ -282,11 +285,35 @@ static int level_y(int v, int amp, int h)
 	return h - 1 - v * (h - 1) / amp;
 }
 
+// The edges as drawn: the rows' plus the CENTER shift (libx6100_app core/scope_follow,
+// 2026-12-19: a tap moved the marker to the signal and back to the middle when the rig's
+// rows of the new centre came; on the rig it stays in the middle and the spectrum moves)
+static uint64_t lo_hz(const struct scope_win *w)
+{
+	return (uint64_t)((int64_t)w->low_hz + w->shift_hz);
+}
+
+static uint64_t hi_hz(const struct scope_win *w)
+{
+	return (uint64_t)((int64_t)w->high_hz + w->shift_hz);
+}
+
+// The row's column drawn at plot column x, -1 where the shift left none
+static int row_x(const struct scope_win *w, int x)
+{
+	const int64_t span = (int64_t)(w->high_hz - w->low_hz);
+	int64_t i = x;
+
+	if (w->shift_hz != 0 && span > 0)
+		i += w->shift_hz * w->plot_w / span;
+	return i >= 0 && i < w->plot_w ? (int)i : -1;
+}
+
 static int marker_x(const struct scope_win *w)
 {
 	if (!w->have_row)
 		return -1;
-	return scale_scope_x(w->low_hz, w->high_hz, w->plot_w, (uint64_t)((int64_t)w->vfo_hz + w->marker_off_hz));
+	return scale_scope_x(lo_hz(w), hi_hz(w), w->plot_w, (uint64_t)((int64_t)w->vfo_hz + w->marker_off_hz));
 }
 
 
@@ -299,7 +326,7 @@ static int pb_x(const struct scope_win *w, int off_hz)
 
 	if (!w->have_row || span <= 0 || w->plot_w <= 0)
 		return -1;
-	x = (hz - (int64_t)w->low_hz) * w->plot_w / span;
+	x = (hz - (int64_t)lo_hz(w)) * w->plot_w / span;
 	return x < -1 ? -1 : (x > w->plot_w ? w->plot_w : (int)x);
 }
 static void draw_spectrum(struct scope_win *w)
@@ -335,10 +362,18 @@ static void draw_spectrum(struct scope_win *w)
 	}
 
 	for (int x = 0; x < W; x++) {
-		const int top = level_y((int)(w->avg[x] + 0.5f), amp, H);
+		const int r = row_x(w, x);
+		int top;
+
+		// Shifted off the row (CENTER, until the rig's rows of the new centre): empty
+		if (r < 0) {
+			prev = -1;
+			continue;
+		}
+		top = level_y((int)(w->avg[r] + 0.5f), amp, H);
 
 		// No data from the rig here: hatched, no waveform
-		if (x >= data_w) {
+		if (r >= data_w) {
 			for (int y = 0; y < H; y++) {
 				if ((x + y) % 8 == 0)
 					w->spec_px[(size_t)y * (size_t)W + (size_t)x] = C_PX_GRID;
@@ -349,7 +384,7 @@ static void draw_spectrum(struct scope_win *w)
 		// Max hold behind, the current waveform over it, its outline on top (joined to
 		// the column before, so a steep edge is a line)
 		if (s->max_hold != PREFS_HOLD_OFF) {
-			const int ptop = level_y(w->peak[x], amp, H);
+			const int ptop = level_y(w->peak[r], amp, H);
 
 			for (int y = ptop; y < H; y++)
 				w->spec_px[(size_t)y * (size_t)W + (size_t)x] = c_peak;
@@ -395,7 +430,7 @@ static void waterfall_push(struct scope_win *w)
 		return;
 	memmove(w->wf_px + W, w->wf_px, (size_t)W * (size_t)(w->wf_h - 1) * sizeof(uint32_t));
 	for (int x = 0; x < W; x++)
-		w->wf_px[x] = G_PALETTE[scale_wf_level(w->cur[x], amp, s->wf_peak_grid)];
+		w->wf_px[x] = row_x(w, x) < 0 ? G_PALETTE[0] : G_PALETTE[scale_wf_level(w->cur[row_x(w, x)], amp, s->wf_peak_grid)];
 	if (marker >= 0)
 		w->wf_px[marker] = C_PX_WF_MARKER;
 	lv_obj_invalidate(w->wf);
@@ -415,6 +450,12 @@ static void clear_plot(struct scope_win *w)
 	draw_spectrum(w);
 }
 
+// CENTER mode (Scope Mode 0): only there the rows follow the VFO at once
+static bool follow_centre(const struct scope_win *w)
+{
+	return w->cfg.mode.valid && w->cfg.mode.value == 0;
+}
+
 //
 // One new row: resampled to the plot width, averaged, peaks kept (10 s, or until
 // MAX HOLD CLEAR)
@@ -428,6 +469,7 @@ static void take_row(struct scope_win *w, const struct radio_scope_row *row)
 
 	if (row->len == 0)
 		return;
+	scope_follow_row(&w->follow, follow_centre(w), row->low_hz, row->high_hz, now);
 	if (row->low_hz != w->low_hz || row->high_hz != w->high_hz) {
 		w->avg_reset = true;	/* new span or edges: old averages and peaks are elsewhere */
 		memset(w->peak, 0, sizeof(w->peak));
@@ -501,9 +543,9 @@ static void update_labels(struct scope_win *w)
 		khz_text((int64_t)(span / 2), true, k, sizeof(k));
 		set_text(w->edge_hi, k);
 	} else {
-		scale_edge_text(w->low_hz, t, sizeof(t));
+		scale_edge_text(lo_hz(w), t, sizeof(t));
 		set_text(w->edge_lo, t);
-		scale_edge_text(w->high_hz, t, sizeof(t));
+		scale_edge_text(hi_hz(w), t, sizeof(t));
 		set_text(w->edge_hi, t);
 	}
 	khz_text((int64_t)(span / C_GRID_X), false, k, sizeof(k));
@@ -512,7 +554,7 @@ static void update_labels(struct scope_win *w)
 
 	// Axis: frequencies at the quarters
 	for (int i = 0; i < C_AXIS_N; i++) {
-		scale_axis_text(w->low_hz + span * (uint64_t)i / (C_AXIS_N - 1), span / (C_AXIS_N - 1), t, sizeof(t));
+		scale_axis_text(lo_hz(w) + span * (uint64_t)i / (C_AXIS_N - 1), span / (C_AXIS_N - 1), t, sizeof(t));
 		set_text(w->axis[i], t);
 	}
 }
@@ -760,7 +802,7 @@ static void on_plot_press(lv_event_t *e)
 		return;
 	lv_indev_get_point(indev, &p);
 	lv_obj_get_coords(plot, &a);
-	hz = scale_scope_freq(w->low_hz, w->high_hz, w->plot_w, p.x - a.x1);
+	hz = scale_scope_freq(lo_hz(w), hi_hz(w), w->plot_w, p.x - a.x1);
 	link_set_freq(wrx(w), scale_round_step(hz, link_get_step(wrx(w))));
 }
 
@@ -1100,6 +1142,8 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 		if (w->have_row)
 			clear_plot(w);
 		memset(&w->cfg, 0, sizeof(w->cfg));
+		scope_follow_reset(&w->follow);
+		w->shift_hz = 0;
 		w->scope_on = false;
 		update_controls(w, st, false);
 		update_labels(w);
@@ -1129,6 +1173,9 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 		// The passband (as libx6100_app's overlay, 2026-12-08): every mode, its filter width
 		if (rx->mode[0].valid)
 			scale_passband(rx->mode[0].name, fw, &pb_lo, &pb_hi);
+		// CENTER: the rows follow a tap at once (core/scope_follow, 2026-12-19)
+		if (rx->freq_valid[0])
+			scope_follow_vfo(&w->follow, follow_centre(w), rx->freq_hz[0], lv_tick_get());
 		if (rx->freq_valid[0] && (rx->freq_hz[0] != w->vfo_hz || off != w->marker_off_hz ||
 				pb_lo != w->pb_lo_hz || pb_hi != w->pb_hi_hz)) {
 			w->vfo_hz = rx->freq_hz[0];
@@ -1143,6 +1190,14 @@ static void update_one(struct scope_win *w, const struct link_view *v)
 		w->out_of_range = row.oor;
 		take_row(w, &row);
 		drawn = true;
+	}
+	{
+		const int64_t sh = scope_follow_shift(&w->follow, lv_tick_get());
+
+		if (sh != w->shift_hz) {
+			w->shift_hz = sh;
+			drawn = true;
+		}
 	}
 	set_hidden(w->oor, !(w->have_row && w->out_of_range));
 	if (drawn)
