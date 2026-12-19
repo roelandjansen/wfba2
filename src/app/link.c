@@ -815,10 +815,11 @@ bool link_rx_io(void)
 int link_control_press(enum ctl_id id, int main_sub)
 {
 	int v;
+	const struct radio_rx *rx = &G_LINK.last_radio_state.rx[link_rx_index(&G_LINK.last_radio_state, main_sub & 1)];
 
 	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
 		return -1;
-	if (!ctl_next(&G_LINK.last_radio_state, rig_def_now(), id, main_sub, &v))
+	if (!ctl_next_at(&G_LINK.last_radio_state, rig_def_now(), id, main_sub, rx->freq_valid[0] ? rx->freq_hz[0] : 0, &v))
 		return -1;
 	log_msg("%s: %s%s -> %d", G_LINK.label, ctl_type(id), ctl_per_receiver(id) ? (main_sub == 0 ? " MAIN" : " SUB") : "",
 		v);

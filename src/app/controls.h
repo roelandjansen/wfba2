@@ -110,6 +110,10 @@ bool ctl_get(const struct radio_state *st, enum ctl_id id, int rx, int *value);
 // The value a press sets: the switch flipped, or the next in its cycle (ATT the rig's
 // steps of 6 dB up to 18, as the IC-7610 key; P.AMP the rig's preamps). false: none
 bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_id id, int rx, int *next);
+// The same with the receiver's frequency (0 not known): ATT and P.AMP only the steps the rig
+// takes on that band (libx6100_app addition 81: IC-7110 10 dB and one preamp on V / UHF)
+bool ctl_next_at(const struct radio_state *st, const struct rig_def *def, enum ctl_id id, int rx, uint64_t hz,
+	int *next);
 
 //
 // LCD text
