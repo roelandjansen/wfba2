@@ -89,6 +89,11 @@ See `docs/GAPS.md` for every control against the core, and the core work done fo
   `IC-9700 refuses commands (DV terminal mode?)` or `... refuses all commands (DV access
   point?)` (libx6100_app addition 59; no CI-V read shows the gateway mode itself), and
   the scope is not asked for again and again meanwhile.
+- **IC-7110** (two receivers, no Command29, one scope): as the IC-9700, but SUB is read
+  by selecting it a moment every 15 s, not every second from its band stacking register
+  (unknown there): each read gave a burst of scope data and an audio dropout over the
+  rig's Wi-Fi (libx6100_app, 2026-12-19). Over its Wi-Fi set **Audio latency** to 300 ms
+  in Connect Set (150 gave dropouts, 300 is smooth).
 - **One receiver** (IC-705, X6100): the one-receiver layout (below).
 - **X6100** through x6100_trx (libx6100): scope spans +-50 / 25 / 12.5 / 6.25 / 3 /
   1.5 kHz (the 100 kHz IQ, as the stock FFT SPAN), and on its battery 5 W at most, shown
@@ -419,7 +424,7 @@ to see what a rig answers.
   from the SDL devices there are, applied at the next connect, a device that is gone
   falls back to the default; MIC SET; **Arc meter**: the multi-scale arc meter of
   libx6100_app per receiver in place of the bars (the GROUP row gives way to them), kept
-  between runs; **SUB band read (IC-9700)**, on by default: SUB is read once at connect by
+  between runs; **SUB band read (IC-9700, IC-7110)**, on by default: SUB is read once at connect by
   selecting it a moment, then every second from its band's stacking register, which does
   not change the rig's display (see Rigs; off: SUB is not read), Help (About: the
   wfba2 and libx6100_app commits).
