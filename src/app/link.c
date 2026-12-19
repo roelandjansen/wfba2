@@ -912,11 +912,19 @@ static int band_go(int main_sub, uint64_t hz, const struct band_mode *m)
 }
 
 // Without a band stacking register answer: where this receiver last was on the band in
-// this session, else the band's default frequency in the rig's mode
+// this session, else the band's default frequency in the rig's mode; airband (no register
+// in the rig files, BSR 0) in AM (2026-12-19)
 static int band_go_kept(int main_sub, int to, uint64_t start)
 {
+	const struct rig_def *def = rig_def_now();
+
 	if (to >= 0 && G_LINK.band_hz[main_sub][to] != 0)
 		return band_go(main_sub, G_LINK.band_hz[main_sub][to], &G_LINK.band_mode[main_sub][to]);
+	if (def != NULL && to >= 0 && strcmp(def->bands[to].name, "Air") == 0) {
+		const struct band_mode am = { ctl_mode_num(def, "AM") >= 0, ctl_mode_num(def, "AM"), 0, 1 };
+
+		return band_go(main_sub, start, &am);
+	}
 	return band_go(main_sub, start, NULL);
 }
 

@@ -326,8 +326,8 @@ static void test_band_keys(void)
 	CHECK(n == 3 && strcmp(k[0], "144") == 0 && strcmp(k[2], "1200") == 0);
 	CHECK(rigfile_load(&d, "third_party/libx6100_app/rigs/IC-705.rig", err, sizeof(err)) == 0);
 	n = ctl_band_keys(&d, k, 20);
-	CHECK(n == 14 && strcmp(k[2], "5") == 0 && strcmp(k[11], "70") == 0 &&	/* 60 m, 4 m */
-		strcmp(k[12], "144") == 0 && strcmp(k[13], "430") == 0);
+	CHECK(n == 15 && strcmp(k[2], "5") == 0 && strcmp(k[11], "70") == 0 &&	/* 60 m, 4 m, airband (2026-12-19) */
+		strcmp(k[12], "AIR") == 0 && strcmp(k[13], "144") == 0 && strcmp(k[14], "430") == 0);
 	CHECK(ctl_band_keys(&d, k, 4) == 4);
 }
 
