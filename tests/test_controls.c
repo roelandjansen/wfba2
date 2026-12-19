@@ -350,6 +350,34 @@ static void test_tone_type(void)
 	check_text(t, "023 RN");
 }
 
+// ATT and P.AMP on the IC-7110 (libx6100_app addition 81, 2026-12-19): on 133 MHz OFF / 10 dB
+// and OFF / P.AMP 1 (the rig refused 20 dB and P.AMP 2 there: the key stuck, OFF never came
+// back); on 80 m OFF, 10, 20 dB and OFF, P.AMP 1, P.AMP 2
+static void test_band_steps(void)
+{
+	static struct rig_def def;
+	struct radio_state st;
+	char err[256];
+	int v = -1;
+
+	if (rigfile_load(&def, "third_party/libx6100_app/rigs/IC-7110.rig", err, sizeof(err)) != 0) {
+		fprintf(stderr, "test_controls: IC-7110.rig: %s\n", err);
+		G_FAILS++;
+		return;
+	}
+	memset(&st, 0, sizeof(st));
+	st.receivers = 1;
+	set(&st.attenuator, 10);
+	CHECK(ctl_next_at(&st, &def, CTL_ATT, 0, 133350000, &v) && v == 0);
+	CHECK(ctl_next_at(&st, &def, CTL_ATT, 0, 3630000, &v) && v == 20);
+	set(&st.attenuator, 0);
+	CHECK(ctl_next_at(&st, &def, CTL_ATT, 0, 133350000, &v) && v == 10);
+	set(&st.preamp, 1);
+	CHECK(ctl_next_at(&st, &def, CTL_PREAMP, 0, 133350000, &v) && v == 0);
+	CHECK(ctl_next_at(&st, &def, CTL_PREAMP, 0, 3630000, &v) && v == 2);
+	CHECK(ctl_next(&st, &def, CTL_PREAMP, 0, &v) && v == 2);	/* frequency not known: all */
+}
+
 int main(void)
 {
 	char err[256];
@@ -365,6 +393,7 @@ int main(void)
 	test_tone();
 	test_band_keys();
 	test_tone_type();
+	test_band_steps();
 
 	if (G_FAILS != 0) {
 		fprintf(stderr, "test_controls: %d failed\n", G_FAILS);

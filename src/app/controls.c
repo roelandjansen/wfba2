@@ -153,6 +153,12 @@ static bool listed(const struct rig_named *list, size_t n, int num)
 
 bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_id id, int rx, int *next)
 {
+	return ctl_next_at(st, def, id, rx, 0, next);
+}
+
+bool ctl_next_at(const struct radio_state *st, const struct rig_def *def, enum ctl_id id, int rx, uint64_t hz,
+	int *next)
+{
 	int cur = 0;
 	const bool have = ctl_get(st, id, rx, &cur);
 
@@ -160,19 +166,23 @@ bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_
 	case CTL_ATT: {
 		// OFF, 6, 12, 18 dB as the rig's ATT key, those the rig file lists. A rig with
 		// other steps (X6100: 0 and 20 dB) steps through its own list: with only OFF of
-		// the four left the key did nothing (2026-11-29)
+		// the four left the key did nothing (2026-11-29). Only the steps of this band
+		// (libx6100_app addition 81, 2026-12-19: the IC-7110 on 133 MHz refused 20 dB,
+		// the key stuck on 10 and OFF never came back)
 		static const int C_STEPS[] = { 0, 6, 12, 18 };
+		struct rig_named steps[RIG_MAX_SIMPLE];
+		const size_t n_steps = def != NULL ? rigfile_attenuators_at(def, hz, steps) : 0;
 		int list[RIG_MAX_SIMPLE];
 		size_t n = 0;
 
 		for (size_t i = 0; i < 4; i++) {
-			if (def == NULL || def->n_attenuators == 0 || listed(def->attenuators, def->n_attenuators, C_STEPS[i]))
+			if (def == NULL || def->n_attenuators == 0 || listed(steps, n_steps, C_STEPS[i]))
 				list[n++] = C_STEPS[i];
 		}
 		if (n < 2 && def != NULL) {
 			n = 0;
-			for (size_t i = 0; i < def->n_attenuators && n < RIG_MAX_SIMPLE; i++)
-				list[n++] = def->attenuators[i].num;
+			for (size_t i = 0; i < n_steps; i++)
+				list[n++] = steps[i].num;
 		}
 		if (n < 2)
 			return false;
@@ -180,6 +190,8 @@ bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_
 		return true;
 	}
 	case CTL_PREAMP: {
+		struct rig_named steps[RIG_MAX_SIMPLE];
+		size_t n_steps;
 		int list[RIG_MAX_SIMPLE];
 		size_t n = 0;
 
@@ -189,10 +201,12 @@ bool ctl_next(const struct radio_state *st, const struct rig_def *def, enum ctl_
 		}
 		// Not the external preamp settings (IC-9700: EXT ON, INT/EXT ON): the rig refuses them
 		// without one fitted, and from INT ON the key stuck there (2026-12-12). OFF and the
-		// internal one; EXT set on the rig: OFF next
-		for (size_t i = 0; i < def->n_preamps && n < RIG_MAX_SIMPLE; i++)
-			if (strstr(def->preamps[i].name, "EXT") == NULL || strstr(def->preamps[i].name, "OFF") != NULL)
-				list[n++] = def->preamps[i].num;
+		// internal one; EXT set on the rig: OFF next. Only those of this band (addition 81:
+		// P.AMP 2 on HF / 50 MHz only on the IC-7110 and IC-705)
+		n_steps = rigfile_preamps_at(def, hz, steps);
+		for (size_t i = 0; i < n_steps; i++)
+			if (strstr(steps[i].name, "EXT") == NULL || strstr(steps[i].name, "OFF") != NULL)
+				list[n++] = steps[i].num;
 		if (n < 2)
 			return false;
 		*next = next_in(list, n, have ? cur : 0);
