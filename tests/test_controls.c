@@ -352,7 +352,7 @@ static void test_tone_type(void)
 
 // ATT and P.AMP on the IC-7110 (libx6100_app addition 81, 2026-12-19): on 133 MHz OFF / 10 dB
 // and OFF / P.AMP 1 (the rig refused 20 dB and P.AMP 2 there: the key stuck, OFF never came
-// back); on 80 m OFF, 10, 20 dB and OFF, P.AMP 1, P.AMP 2
+// back); on 80 m OFF / 20 dB (10 dB refused there: SUB's ATT stuck) and OFF, P.AMP 1, P.AMP 2
 static void test_band_steps(void)
 {
 	static struct rig_def def;
@@ -369,9 +369,12 @@ static void test_band_steps(void)
 	st.receivers = 1;
 	set(&st.attenuator, 10);
 	CHECK(ctl_next_at(&st, &def, CTL_ATT, 0, 133350000, &v) && v == 0);
-	CHECK(ctl_next_at(&st, &def, CTL_ATT, 0, 3630000, &v) && v == 20);
+	CHECK(ctl_next_at(&st, &def, CTL_ATT, 0, 3630000, &v) && v == 0);	/* not an HF step: OFF */
 	set(&st.attenuator, 0);
 	CHECK(ctl_next_at(&st, &def, CTL_ATT, 0, 133350000, &v) && v == 10);
+	CHECK(ctl_next_at(&st, &def, CTL_ATT, 0, 3630000, &v) && v == 20);	/* HF: 20 dB only (SUB on 80 m) */
+	set(&st.attenuator, 20);
+	CHECK(ctl_next_at(&st, &def, CTL_ATT, 0, 3630000, &v) && v == 0);
 	set(&st.preamp, 1);
 	CHECK(ctl_next_at(&st, &def, CTL_PREAMP, 0, 133350000, &v) && v == 0);
 	CHECK(ctl_next_at(&st, &def, CTL_PREAMP, 0, 3630000, &v) && v == 2);
