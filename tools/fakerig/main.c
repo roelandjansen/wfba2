@@ -11,6 +11,7 @@
 // Console (stdin), as if turned on the radio:
 //	freq main|sub HZ    mode main|sub REG (1 USB, 0 LSB, 3 CW, 2 AM, 5 FM)
 //	select main|sub     tx on|off       dup +|-|off      dw on|off      status      quit
+//	sql main|sub open|shut (the squelch status, 15 01 / 15 05)
 //
 
 #include <errno.h>
@@ -162,6 +163,12 @@ static void console_line(struct fakerig *f, char *line)
 		const uint8_t v = (uint8_t)strtol(b, NULL, 10);
 
 		fakerig_set_value(f, "RX Antenna", receiver_of(a), &v, 1);
+	} else if (strcmp(cmd, "sql") == 0 && a != NULL && b != NULL && receiver_of(a) >= 0) {
+		// The squelch open or shut on the rig (15 01 and 15 05; libx6100_app addition 82)
+		const uint8_t v = strcmp(b, "open") == 0 ? 1 : 0;
+
+		fakerig_set_value(f, "S Meter Sql Status", receiver_of(a), &v, 1);
+		fakerig_set_value(f, "Various Squelch", receiver_of(a), &v, 1);
 	} else if (strcmp(cmd, "gap") == 0 && a != NULL) {
 		fakerig_set_scope_gap(f, (int)strtol(a, NULL, 10));
 	} else if (strcmp(cmd, "values") == 0) {
@@ -171,7 +178,7 @@ static void console_line(struct fakerig *f, char *line)
 	} else if (strcmp(cmd, "quit") == 0) {
 		G_STOP = 1;
 	} else {
-		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, heard CALL [idle]|off, rxio main|sub 0-2, gap PERCENT, status, values, quit\n");
+		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, heard CALL [idle]|off, rxio main|sub 0-2, sql main|sub open|shut, gap PERCENT, status, values, quit\n");
 		fflush(stdout);
 	}
 }
