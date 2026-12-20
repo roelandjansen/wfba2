@@ -109,6 +109,16 @@ dist: $(OUT)
 	tools/dist.sh $(OUT) $(APP) $(BUILD)/dist
 
 #
+# make deploy: make dist, unpacked into DEPLOY_DIR (replaced as a whole), the menu entry
+# and a desktop launcher pointing at it (tools/deploy.sh); for testing the archive here
+#
+
+DEPLOY_DIR ?= $(HOME)/wfba2
+
+deploy: dist
+	tools/deploy.sh "$(BUILD)/dist/$$(cat $(BUILD)/dist/LATEST)" "$(DEPLOY_DIR)"
+
+#
 # make install / make uninstall under PREFIX (tools/install.sh); no elevation is done here
 #
 

@@ -117,6 +117,17 @@ make test
 the rig files it reads (`share/wfba2/rigs`, found next to the program) and the
 licences. Unpack it anywhere and run `bin/wfba2`; it needs SDL2 on the system.
 
+`make deploy` tests that archive on this machine in one step: `make dist`, unpacked into
+`~/wfba2` (`DEPLOY_DIR`; replaced as a whole, so its rig files always match the program),
+the menu entry and a launcher on the desktop pointing at it. It refuses a `DEPLOY_DIR` that
+is not an earlier deploy, and names older `~/wfba2-<version>-linux-<arch>` unpacks without
+removing them. Copying only a new `build/release/wfba2` over an older unpack leaves its rig
+files old (2026-12-19: the IC-7110's attenuator steps were missing and ATT on SUB stuck).
+
+```bash
+make deploy
+```
+
 `make install` puts the program in `/usr/local/bin`, the rig files in
 `/usr/local/share/wfba2/rigs` (where the program looks, next to its `bin`), the menu entry
 and the icon in `/usr/local/share/applications` and `/usr/local/share/icons/hicolor`, and the
@@ -136,7 +147,8 @@ Without installing, a menu entry with the icon, for your own user (no root): `to
 source tree (it points at `build/release/wfba2`, or give the program's path), or
 `bin/install-desktop.sh` in the unpacked archive. It writes
 `~/.local/share/applications/wfba2.desktop` and the icon in `~/.local/share/icons/hicolor`;
-`--uninstall` removes both. Run it again after moving the program.
+`--desktop` also puts a launcher on the desktop (`xdg-user-dir DESKTOP`, else `~/Desktop`);
+`--uninstall` removes them all. Run it again after moving the program.
 
 ```bash
 tools/install-desktop.sh

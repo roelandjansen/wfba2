@@ -11,6 +11,7 @@ set -euo pipefail
 # and from the release archive (bin/install-desktop.sh, program bin/wfba2).
 #
 # install-desktop.sh [PROGRAM]		install, PROGRAM overrides the default
+# install-desktop.sh --desktop [PROGRAM]	the same, and a launcher on the desktop
 # install-desktop.sh --uninstall	remove what install put there
 #
 
@@ -98,20 +99,59 @@ install_desktop() {
 }
 
 #
+# The desktop directory: xdg-user-dir DESKTOP, else ~/Desktop
+#
+
+desktop_dir() {
+	local L_DESK=""
+
+	if command -v xdg-user-dir > /dev/null 2>&1; then
+		L_DESK="$(xdg-user-dir DESKTOP 2>/dev/null || true)"	# none set: ~/Desktop below
+	fi
+	if [[ -z "${L_DESK}" || "${L_DESK}" == "${HOME}" ]]; then
+		L_DESK="${HOME}/Desktop"
+	fi
+	printf '%s\n' "${L_DESK}"
+}
+
+#
+# A launcher on the desktop too (--desktop, 2026-12-20): a copy of the menu entry in the
+# desktop directory, executable, and marked trusted where GNOME's gio is there, so a
+# double click starts it without asking
+#
+
+install_launcher() {
+	local L_DESK
+	local L_FILE
+
+	L_DESK="$(desktop_dir)"
+	if [[ ! -d "${L_DESK}" ]]; then
+		printf '%s\n' "note: no desktop directory ${L_DESK}: no launcher put there"
+		return 0
+	fi
+	L_FILE="${L_DESK}/wfba2.desktop"
+	install -m 0755 -- "${C_APPS}/wfba2.desktop" "${L_FILE}"
+	if command -v gio > /dev/null 2>&1; then
+		gio set -- "${L_FILE}" metadata::trusted true 2>/dev/null || true	# not every desktop has it
+	fi
+	printf '%s\n' "installed ${L_FILE}"
+}
+
+#
 # Remove the desktop entry and the icons
 #
 
 uninstall_desktop() {
 	local L_FILE
 
-	rm -f -- "${C_APPS}/wfba2.desktop"
+	rm -f -- "${C_APPS}/wfba2.desktop" "$(desktop_dir)/wfba2.desktop"
 	for L_FILE in "${C_ICONS}"/*/apps/wfba2.png "${C_ICONS}"/*/apps/wfba2.svg; do
 		if [[ -f "${L_FILE}" ]]; then
 			rm -f -- "${L_FILE}"
 		fi
 	done
 	refresh
-	printf '%s\n' "removed wfba2 from ${C_APPS} and ${C_ICONS}"
+	printf '%s\n' "removed wfba2 from ${C_APPS}, ${C_ICONS} and the desktop"
 }
 
 #
@@ -124,11 +164,15 @@ main() {
 		exit 1
 	fi
 	case "${1:-}" in
+	--desktop)
+		install_desktop "${2:-}"
+		install_launcher
+		;;
 	--uninstall)
 		uninstall_desktop
 		;;
 	-h | --help)
-		printf '%s\n' "usage: $(basename -- "$0") [PROGRAM] | --uninstall"
+		printf '%s\n' "usage: $(basename -- "$0") [PROGRAM] | --desktop [PROGRAM] | --uninstall"
 		;;
 	*)
 		install_desktop "${1:-}"
