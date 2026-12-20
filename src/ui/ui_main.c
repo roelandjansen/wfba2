@@ -2483,17 +2483,35 @@ static void update_rig_tags(const struct radio_state *st, bool on)
 		ui_tag_set(G_UI.bkin_tag, "BKIN", UI_TAG_DIM);
 }
 
+// RX as RS-BA1 (2026-12-20): white while receiving, green while a receiver's squelch is
+// open (libx6100_app addition 82: 15 01 / 15 05 read for each receiver). A rig whose file
+// has neither command: green while receiving, as before
+static bool rx_busy(const struct radio_state *st)
+{
+	bool known = st->sql_open.valid;
+	bool open = st->sql_open.valid && st->sql_open.value != 0;
+
+	for (int i = 0; i < st->receivers && i < RADIO_MAX_RX; i++) {
+		const struct radio_value *v = &st->rx[i].sql_open;
+
+		known = known || v->valid;
+		open = open || (v->valid && v->value != 0);
+	}
+	return open || !known;
+}
+
 static void update_lamps(const struct radio_state *st, bool on)
 {
 	const bool tx = on && st->transmit.valid && st->transmit.value != 0;
+	const bool busy = on && !tx && rx_busy(st);
 	const uint32_t dim = UI_C_LCD_DIM;
 
 	ui_tag_set(G_UI.tx_lamp, "TX", on ? UI_TAG_BOX : UI_TAG_DIM);
 	ui_tag_set(G_UI.rx_lamp, "RX", on ? UI_TAG_BOX : UI_TAG_DIM);
 	lv_obj_set_style_text_color(G_UI.tx_lamp, lv_color_hex(on && tx ? UI_C_LCD_TX : (on ? UI_C_LCD_TEXT : dim)), 0);
 	lv_obj_set_style_border_color(G_UI.tx_lamp, lv_color_hex(on && tx ? UI_C_LCD_TX : (on ? UI_C_LCD_BOX : dim)), 0);
-	lv_obj_set_style_text_color(G_UI.rx_lamp, lv_color_hex(on && !tx ? UI_C_LCD_RX : (on ? UI_C_LCD_TEXT : dim)), 0);
-	lv_obj_set_style_border_color(G_UI.rx_lamp, lv_color_hex(on && !tx ? UI_C_LCD_RX : (on ? UI_C_LCD_BOX : dim)), 0);
+	lv_obj_set_style_text_color(G_UI.rx_lamp, lv_color_hex(busy ? UI_C_LCD_RX : (on ? UI_C_LCD_TEXT : dim)), 0);
+	lv_obj_set_style_border_color(G_UI.rx_lamp, lv_color_hex(busy ? UI_C_LCD_RX : (on ? UI_C_LCD_BOX : dim)), 0);
 }
 
 // The S meter of each receiver: its own reading, or the single one for the selected
