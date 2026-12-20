@@ -23,6 +23,7 @@
 
 #include "app/controls.h"
 #include "app/log.h"
+#include "core/rig.h"	/* rig_rx_busy: the RX lamp */
 #include "app/scale.h"
 #include "core/dv.h"
 #include "core/dv_card.h"
@@ -2483,27 +2484,12 @@ static void update_rig_tags(const struct radio_state *st, bool on)
 		ui_tag_set(G_UI.bkin_tag, "BKIN", UI_TAG_DIM);
 }
 
-// RX as RS-BA1 (2026-12-20): white while receiving, green while a receiver's squelch is
-// open (libx6100_app addition 82: 15 01 / 15 05 read for each receiver). A rig whose file
-// has neither command: green while receiving, as before
-static bool rx_busy(const struct radio_state *st)
-{
-	bool known = st->sql_open.valid;
-	bool open = st->sql_open.valid && st->sql_open.value != 0;
-
-	for (int i = 0; i < st->receivers && i < RADIO_MAX_RX; i++) {
-		const struct radio_value *v = &st->rx[i].sql_open;
-
-		known = known || v->valid;
-		open = open || (v->valid && v->value != 0);
-	}
-	return open || !known;
-}
-
 static void update_lamps(const struct radio_state *st, bool on)
 {
 	const bool tx = on && st->transmit.valid && st->transmit.value != 0;
-	const bool busy = on && !tx && rx_busy(st);
+	// RX as RS-BA1 (2026-12-20): white while receiving, green while a squelch is open (core
+	// rig_rx_busy, the app's too; green as before where the rig file has no squelch status)
+	const bool busy = on && !tx && rig_rx_busy(st);
 	const uint32_t dim = UI_C_LCD_DIM;
 
 	ui_tag_set(G_UI.tx_lamp, "TX", on ? UI_TAG_BOX : UI_TAG_DIM);
