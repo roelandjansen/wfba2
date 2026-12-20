@@ -88,8 +88,9 @@ write_install() {
 		printf '%s\n' "## Menu entry and icon" ""
 		printf '%s\n' "\`bin/install-desktop.sh\` adds wfba2 to the application menu of this user (no root):"
 		printf '%s\n' "\`~/.local/share/applications/wfba2.desktop\`, pointing at this \`bin/wfba2\`, and the"
-		printf '%s\n' "icon in \`~/.local/share/icons/hicolor\`. Run it again after moving the directory;"
-		printf '%s\n' "\`bin/install-desktop.sh --uninstall\` removes both."
+		printf '%s\n' "icon in \`~/.local/share/icons/hicolor\`; \`--desktop\` also a launcher on the desktop. Run it"
+		printf '%s\n' "again after moving the directory;"
+		printf '%s\n' "\`bin/install-desktop.sh --uninstall\` removes them all."
 		printf '%s\n' "" '```bash' "bin/install-desktop.sh" '```' ""
 		printf '%s\n' "## Requirements" ""
 		printf '%s\n' "- Linux on $(uname -m), glibc"
@@ -135,6 +136,7 @@ main() {
 
 	mkdir -p -- "${C_OUT}"
 	tar --owner=0 --group=0 --numeric-owner -czf "${C_OUT}/${L_NAME}.tar.gz" -C "${G_STAGE}" -- "${L_NAME}"
+	printf '%s\n' "${L_NAME}.tar.gz" > "${C_OUT}/LATEST"	# for make deploy
 	printf '%s\n' "wrote ${C_OUT}/${L_NAME}.tar.gz (${L_RIGS} rig files)"
 }
 
