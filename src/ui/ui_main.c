@@ -1826,6 +1826,15 @@ static void local_changed(void)
 		G_UI.ev->local_audio_changed();
 }
 
+// CHANGE (2026-12-22): MAIN and SUB swapped with their SQL, RF gain, AF and MUTE; wfba2's
+// AF / MUTE saved
+static void on_change(lv_event_t *e)
+{
+	(void)e;
+	if (link_swap_main_sub() == 0)
+		local_changed();
+}
+
 static void on_local_af(lv_event_t *e)
 {
 	const int ms = (int)(intptr_t)lv_event_get_user_data(e);
@@ -2086,7 +2095,7 @@ static void build_lower(lv_obj_t *body)
 		later(ui_button(p, 10, 108, 50, 22, "AFC", true));
 	} else {
 		ui_button_on_click(ui_button(p, 10, 40, 76, 22, "M=S", false), on_command, key("VFO Equal MS"));
-		ui_button_on_click(ui_button(p, 116, 40, 76, 22, "CHANGE", false), on_command, key("VFO Swap M/S"));
+		ui_button_on_click(ui_button(p, 116, 40, 76, 22, "CHANGE", false), on_change, NULL);
 		bind(ui_button(p, 10, 82, 50, 22, "XFC", true), CTL_XFC, B_RIG);
 		G_UI.btn_finp = ui_button(p, 10, 114, 50, 22, "F-INP", true);	/* 2026-12-11 */
 		ui_button_on_click(G_UI.btn_finp, on_finp, NULL);

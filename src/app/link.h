@@ -158,6 +158,7 @@ uint32_t link_next_span(const struct rig_def *def, uint32_t half_span_hz, int di
 
 int link_control_press(enum ctl_id id, int main_sub);		/* flip a switch, step a cycle */
 int link_control_set(enum ctl_id id, int main_sub, int value);	/* a slider, a value */
+int link_swap_main_sub(void);	/* CHANGE: the rig's swap, SQL / RF gain crossed, AF / MUTE swapped */
 int link_command(const char *type);				/* M=S, CHANGE: no value */
 int link_mode_key(int main_sub, const char *key);		/* "SSB", "CW", ... */
 
