@@ -66,6 +66,14 @@ struct link {
 	// AF / MUTE per receiver: wfba2's own level (session_set_rx_volume)
 	int local_af[2];
 	bool local_mute[2];
+	//
+	// SQL and RF gain per receiver as last known (2026-12-22, for CHANGE): a band exchange rig
+	// (IC-7110, 9700) answers them for the selected receiver only
+	//
+	int lvl[2][2];		/* [SQL, RF gain][MAIN, SUB] */
+	bool lvl_ok[2][2];
+	int lvl_sel;		/* the selected receiver the values were picked up for */
+	int64_t lvl_sel_ms;	/* since then: picked up after C_LVL_SETTLE_MS (rx[] still the old band's before) */
 	bool band_exchange;
 	bool trace;		/* --trace: every CI-V frame on stderr (core addition 31) */
 	uint8_t rx_codec;	/* the connection's RX codec: one channel mixes MAIN and SUB */
@@ -209,6 +217,54 @@ int link_rx_index(const struct radio_state *st, int main_sub)
 	if (st->rx_absolute)	/* Command29: rx[0] / rx[1] are MAIN / SUB (core addition 34) */
 		return main_sub;
 	return sub_selected ? 1 - main_sub : main_sub;
+}
+
+//
+// SQL and RF gain per receiver as last known (CHANGE crosses them, link_swap_main_sub)
+//
+
+#define C_LVL_SETTLE_MS	2000
+
+static const enum ctl_id C_LEVELS[2] = { CTL_SQL, CTL_RF_GAIN };
+
+static int lvl_index(enum ctl_id id)
+{
+	return id == CTL_SQL ? 0 : id == CTL_RF_GAIN ? 1 : -1;
+}
+
+// From link_poll: what the state holds for each receiver, once the selection is settled
+static void lvl_pick_up(const struct radio_state *st)
+{
+	const int sel = st->rx_selected.valid ? st->rx_selected.value : 0;
+	const int64_t t = clock_mono_ms();
+
+	if (sel != G_LINK.lvl_sel || G_LINK.lvl_sel_ms == 0) {
+		G_LINK.lvl_sel = sel;
+		G_LINK.lvl_sel_ms = t;
+		return;
+	}
+	if (t - G_LINK.lvl_sel_ms < C_LVL_SETTLE_MS)
+		return;
+	for (int k = 0; k < 2; k++)
+		for (int ms = 0; ms < 2; ms++) {
+			int v;
+
+			if (ctl_get(st, C_LEVELS[k], link_rx_index(st, ms), &v)) {
+				G_LINK.lvl[k][ms] = v;
+				G_LINK.lvl_ok[k][ms] = true;
+			}
+		}
+}
+
+// A value set from here is the receiver's now
+static void lvl_set(enum ctl_id id, int main_sub, int value)
+{
+	const int k = lvl_index(id);
+
+	if (k < 0 || main_sub < 0 || main_sub > 1)
+		return;
+	G_LINK.lvl[k][main_sub] = value;
+	G_LINK.lvl_ok[k][main_sub] = true;
 }
 
 //
@@ -541,6 +597,7 @@ bool link_poll(struct link_view *out)
 					ns->dv.rx_call, ns->dv.rx_note, ns->dv.rx_ur, ns->dv.rx_r1, ns->dv.rx_r2);
 		}
 		G_LINK.last_radio_state = out->radio;
+		lvl_pick_up(&out->radio);	/* SQL / RF gain per receiver, for CHANGE */
 		dva_step();	/* an access repeater picked: the rest once the rig left DR */
 		if (clock_mono_ms() >= G_LINK.dva_quiet_ms)
 			out->dv_acc_valid = dv_access_from(&out->radio, &out->dv_acc);
@@ -830,7 +887,46 @@ int link_control_set(enum ctl_id id, int main_sub, int value)
 {
 	if (G_LINK.s == NULL || main_sub < 0 || main_sub > 1)
 		return -1;
+	lvl_set(id, main_sub, value);
 	return session_set_value(G_LINK.s, ctl_type(id), ctl_rx(id, main_sub), value);
+}
+
+// CHANGE (VFO Swap M/S, 07 B0, 2026-12-22): the rig exchanges frequency, mode and filter;
+// SQL and RF gain as last known per receiver (lvl_pick_up, link_control_set);
+// the levels stay with their receiver there, so SQL and RF gain are set crossed after it,
+// and wfba2's own AF and MUTE swap too. A level not known is left as it is
+int link_swap_main_sub(void)
+{
+	int v[2][2];
+	bool have[2][2];
+	int af;
+	bool mute;
+	int rc;
+
+	if (G_LINK.s == NULL)
+		return -1;
+	memcpy(v, G_LINK.lvl, sizeof(v));
+	memcpy(have, G_LINK.lvl_ok, sizeof(have));
+	rc = session_send_cmd(G_LINK.s, "VFO Swap M/S");
+	if (rc != 0)
+		return rc;
+	for (int k = 0; k < 2; k++)
+		if (have[k][0] && have[k][1] && v[k][0] != v[k][1]) {
+			link_control_set(C_LEVELS[k], 0, v[k][1]);
+			link_control_set(C_LEVELS[k], 1, v[k][0]);
+		}
+	af = G_LINK.local_af[0];
+	mute = G_LINK.local_mute[0];
+	G_LINK.local_af[0] = G_LINK.local_af[1];
+	G_LINK.local_mute[0] = G_LINK.local_mute[1];
+	G_LINK.local_af[1] = af;
+	G_LINK.local_mute[1] = mute;
+	local_apply(0);
+	local_apply(1);
+	log_msg("%s: MAIN / SUB swapped: SQL %d / %d, RF gain %d / %d (-1 not known: left), AF and MUTE with them",
+		G_LINK.label, have[0][0] ? v[0][0] : -1, have[0][1] ? v[0][1] : -1, have[1][0] ? v[1][0] : -1,
+		have[1][1] ? v[1][1] : -1);
+	return 0;
 }
 
 int link_command(const char *type)
