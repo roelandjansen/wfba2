@@ -16,6 +16,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "app/controls.h"	/* ctl_ctcss, ctl_mode_name: the Memory panel's TONE and MODE */
+#include "app/link.h"
 #include "app/memedit.h"
 #include "app/scale.h"
 #include "ui/ui_theme.h"
@@ -25,6 +27,7 @@
 #define C_KEYER_Y	110
 #define C_KEYER_W	572
 #define C_KEYER_H	354
+#define C_MEM_H		384	/* the Memory panel: its field rows (2026-12-22) */
 #define C_VOICE_X	180
 #define C_VOICE_Y	150
 #define C_VOICE_W	388
@@ -82,7 +85,13 @@ struct panels {
 	int mem_to_write;
 	char mem_note[64];		/* why an edit did not go, or the write back's progress */
 	lv_obj_t *mem_direct[3];	/* RECALL, WRITE, CLEAR: off while editing */
-	lv_obj_t *mem_name;		/* the picked channel's name, set with SET NAME (2026-12-22) */
+	lv_obj_t *mem_name;		/* the picked channel's fields, written together with SET (2026-12-22) */
+	lv_obj_t *mem_freq;
+	lv_obj_t *mem_mode;
+	lv_obj_t *mem_tone;
+	lv_obj_t *mem_ctcss;
+	int mem_mode_reg[RIG_MAX_MODES];	/* the MODE list's registers, in its order */
+	int mem_mode_n;
 	lv_obj_t *mem_name_btn;
 	lv_obj_t *mem_edit_btn[6];	/* up, down, INSERT, DELETE, WRITE BACK, UNDO */
 };
@@ -409,47 +418,166 @@ static void mem_editing(bool on)
 {
 	for (int i = 0; i < 3; i++)
 		lv_obj_set_state(G_P.mem_direct[i], LV_STATE_DISABLED, on);
-	lv_obj_set_state(G_P.mem_name, LV_STATE_DISABLED, on);	/* a name goes in after WRITE BACK / UNDO */
+	{	/* the fields go in after WRITE BACK / UNDO */
+		lv_obj_t *const f[] = { G_P.mem_name, G_P.mem_freq, G_P.mem_mode, G_P.mem_tone, G_P.mem_ctcss };
+
+		for (size_t k = 0; k < sizeof(f) / sizeof(f[0]); k++)
+			lv_obj_set_state(f[k], LV_STATE_DISABLED, on);
+	}
 	lv_obj_set_state(G_P.mem_name_btn, LV_STATE_DISABLED, on);
 }
 
-// The NAME field: the picked channel's name as read, at most as long as the rig takes
-static void mem_name_fill(void)
+// The fields under the table (2026-12-22): the picked channel's name, frequency, mode, tone
+// type and CTCSS tone as read; SET writes them together (libx6100_app addition 84), so a
+// channel is made or changed here without tuning the rig, MW and naming it after
+
+#define C_MEM_TONES	"KEEP\nOFF\nTONE\nTSQL"	/* KEEP: the channel's own (DTCS and others) */
+
+// The MODE list from the rig file, the picked channel's mode selected
+static void mem_modes_fill(int reg)
+{
+	const struct rig_def *def = link_session() != NULL ? session_rig_def(link_session()) : NULL;
+	char opts[RIG_MAX_MODES * (RIG_NAME_LEN + 1)];
+	size_t n = 0;
+	int sel = 0;
+
+	opts[0] = '\0';
+	G_P.mem_mode_n = 0;
+	for (size_t k = 0; def != NULL && k < def->n_modes && G_P.mem_mode_n < RIG_MAX_MODES; k++) {
+		const int w = snprintf(opts + n, sizeof(opts) - n, "%s%s", n > 0 ? "\n" : "", def->modes[k].name);
+
+		if (w < 0 || (size_t)w >= sizeof(opts) - n)
+			break;
+		n += (size_t)w;
+		if (def->modes[k].reg == reg)
+			sel = G_P.mem_mode_n;
+		G_P.mem_mode_reg[G_P.mem_mode_n++] = def->modes[k].reg;
+	}
+	lv_dropdown_set_options(G_P.mem_mode, G_P.mem_mode_n > 0 ? opts : "-");
+	lv_dropdown_set_selected(G_P.mem_mode, (uint32_t)sel);
+}
+
+// The CTCSS list position of a tone (88.5 Hz: 885), the 88.5 Hz one when not listed
+static uint32_t mem_ctcss_index(int tenths)
+{
+	uint32_t at = 8;	/* 88.5 */
+
+	for (size_t k = 0; k < ctl_ctcss_count(); k++)
+		if (ctl_ctcss((size_t)k) == tenths)
+			at = (uint32_t)k;
+	return at;
+}
+
+static void mem_fields_fill(void)
 {
 	struct radio_memory m;
 	const int max = link_memory_name_len();
+	const bool have = G_P.mem_pick >= 0 && link_memory_get(G_P.mem_pick, &m) && !m.empty;
+	char f[32];
 
 	lv_textarea_set_max_length(G_P.mem_name, (uint32_t)(max > 0 ? max : 1));
-	if (G_P.mem_pick >= 0 && link_memory_get(G_P.mem_pick, &m) && !m.empty)
-		lv_textarea_set_text(G_P.mem_name, m.name);
+	lv_textarea_set_text(G_P.mem_name, have ? m.name : "");
+	if (have)
+		snprintf(f, sizeof(f), "%u.%06u", (unsigned int)(m.freq_hz / 1000000u), (unsigned int)(m.freq_hz % 1000000u));
 	else
-		lv_textarea_set_text(G_P.mem_name, "");
+		f[0] = '\0';	/* an empty channel: give one */
+	lv_textarea_set_text(G_P.mem_freq, f);
+	mem_modes_fill(have ? m.mode_reg : -1);
+	lv_dropdown_set_selected(G_P.mem_tone, !have ? 1 : m.tone_type == 0 ? 1 : m.tone_type == 1 ? 2 :
+		m.tone_type == 2 ? 3 : 0);
+	lv_dropdown_set_selected(G_P.mem_ctcss,
+		mem_ctcss_index(have && m.tone_type == 2 && m.tsql_tenths > 0 ? m.tsql_tenths : have ? m.tone_tenths : 885));
 }
 
-// SET NAME or Enter in the field: the picked channel renamed, the rest of it unchanged
-// (libx6100_app addition 83); the table shows the name when the rig has it
-static void mem_name_set(void)
+// "145.5", "145.500", "145.500.000" (the first dot the MHz point, later ones only for
+// reading), "7" MHz; 0 when it is no frequency
+static uint64_t mem_parse_mhz(const char *s)
+{
+	uint64_t mhz = 0;
+	uint64_t frac = 0;
+	int digits = 0;
+	bool point = false;
+
+	for (; *s != '\0'; s++) {
+		if (*s == '.') {
+			point = true;
+			continue;
+		}
+		if (*s < '0' || *s > '9')
+			return 0;
+		if (!point) {
+			mhz = mhz * 10u + (uint64_t)(*s - '0');
+			if (mhz > 100000u)
+				return 0;
+		} else if (digits < 6) {
+			frac = frac * 10u + (uint64_t)(*s - '0');
+			digits++;
+		}
+	}
+	for (; digits < 6; digits++)
+		frac *= 10u;
+	return mhz * 1000000u + frac;
+}
+
+// SET (or Enter in NAME / FREQ): the fields written to the picked channel
+static void mem_fields_set(void)
 {
 	struct radio_memory m;
+	struct radio_mem_edit e;
+	const bool have = G_P.mem_pick >= 0 && link_memory_get(G_P.mem_pick, &m) && !m.empty;
+	const uint32_t tone = lv_dropdown_get_selected(G_P.mem_tone);
+	const uint32_t mode = lv_dropdown_get_selected(G_P.mem_mode);
 	const char *name = lv_textarea_get_text(G_P.mem_name);
+	const char *freq = lv_textarea_get_text(G_P.mem_freq);
 
-	if (G_P.mem_pick < 0)
+	memset(&e, 0, sizeof(e));
+	e.mode_reg = e.filter = e.data = e.tone_type = e.tone_tenths = e.tsql_tenths = -1;
+	if (G_P.mem_pick < 0) {
 		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "pick a channel first");
-	else if (link_memory_name_len() <= 0)
-		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "this rig keeps no channel names");
-	else if (!link_memory_get(G_P.mem_pick, &m) || m.empty)
-		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d is empty: WRITE it first", G_P.mem_pick);
-	else if (link_memory_name(G_P.mem_pick, name) == 0)
-		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d named %s", G_P.mem_pick, name);
+		mem_title();
+		return;
+	}
+	e.freq_hz = mem_parse_mhz(freq);
+	if (freq[0] != '\0' && e.freq_hz == 0) {
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "FREQ in MHz, as 145.500 or 7.074");
+		mem_title();
+		return;
+	}
+	if (!have && e.freq_hz == 0) {
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d is empty: give it a FREQ", G_P.mem_pick);
+		mem_title();
+		return;
+	}
+	if ((int)mode < G_P.mem_mode_n)
+		e.mode_reg = G_P.mem_mode_reg[mode];
+	if (!have) {	/* a new channel: filter 1, no data mode */
+		e.filter = 1;
+		e.data = 0;
+	} else if (e.mode_reg != m.mode_reg) {
+		e.data = 0;	/* another mode: no data mode carried over */
+	}
+	if (tone >= 1) {	/* OFF, TONE, TSQL; KEEP leaves the channel's own */
+		const int t = ctl_ctcss((size_t)lv_dropdown_get_selected(G_P.mem_ctcss));
+
+		e.tone_type = (int)tone - 1;
+		if (e.tone_type > 0 && t > 0)
+			e.tone_tenths = e.tsql_tenths = t;	/* the one tone for TONE and TSQL */
+	}
+	if (link_memory_name_len() > 0) {
+		e.set_name = true;
+		snprintf(e.name, sizeof(e.name), "%s", name);
+	}
+	if (link_memory_edit(G_P.mem_pick, &e) == 0)
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d set", G_P.mem_pick);
 	else
-		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d: name not sent", G_P.mem_pick);
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d: not sent", G_P.mem_pick);
 	mem_title();
 }
 
-static void on_mem_name(lv_event_t *e)
+static void on_mem_set(lv_event_t *e)
 {
 	(void)e;
-	mem_name_set();
+	mem_fields_set();
 }
 
 static void on_mem_pick(lv_event_t *e)
@@ -462,7 +590,7 @@ static void on_mem_pick(lv_event_t *e)
 	if (row == LV_TABLE_CELL_NONE || row == 0 || (int)row > G_P.mem_count)
 		return;
 	G_P.mem_pick = G_P.mem_first + (int)row - 1;
-	mem_name_fill();
+	mem_fields_fill();
 	G_P.mem_note[0] = '\0';
 	mem_title();
 }
@@ -585,7 +713,7 @@ static void on_mem_close(lv_event_t *e)
 
 static void build_memory(lv_obj_t *scr)
 {
-	lv_obj_t *p = ui_panel(scr, C_KEYER_X, C_KEYER_Y, C_KEYER_W, C_KEYER_H, NULL);
+	lv_obj_t *p = ui_panel(scr, C_KEYER_X, C_KEYER_Y, C_KEYER_W, C_MEM_H, NULL);
 	lv_obj_t *t;
 
 	G_P.memory_panel = p;
@@ -607,39 +735,91 @@ static void build_memory(lv_obj_t *scr)
 	lv_obj_add_event_cb(t, on_mem_pick, LV_EVENT_VALUE_CHANGED, NULL);
 	G_P.mem_table = t;
 
-	// The picked channel's name (2026-12-22): Enter or SET NAME writes it, the rest of the
-	// channel as the rig holds it. Printable ASCII only, as long as the rig takes
+	// The picked channel's fields (2026-12-22): NAME and FREQ (MHz), MODE, TONE and its CTCSS
+	// frequency; SET (or Enter in NAME / FREQ) writes them together, the rest of the channel as
+	// the rig holds it; an empty channel is made. Fixed places, nothing moves with the content
 	{
 		static char accepted[0x7f - 0x20 + 1];
+		char tones[64 * 8];
+		size_t n = 0;
 
 		for (int c = 0x20; c < 0x7f; c++)
 			accepted[c - 0x20] = (char)c;
 		ui_text(p, 14, 246, "NAME", UI_F_BUTTON, UI_C_PANEL_TITLE);
 		G_P.mem_name = lv_textarea_create(p);
 		lv_obj_set_pos(G_P.mem_name, 70, 240);
-		lv_obj_set_size(G_P.mem_name, 300, 28);
+		lv_obj_set_size(G_P.mem_name, 230, 28);
 		lv_textarea_set_one_line(G_P.mem_name, true);
 		lv_textarea_set_accepted_chars(G_P.mem_name, accepted);
 		lv_textarea_set_max_length(G_P.mem_name, 16);
 		lv_obj_set_style_text_font(G_P.mem_name, UI_F_TEXT, 0);
 		lv_obj_set_style_pad_ver(G_P.mem_name, 5, 0);
-		lv_obj_add_event_cb(G_P.mem_name, on_mem_name, LV_EVENT_READY, NULL);
-		G_P.mem_name_btn = panel_button(p, 380, 240, 110, "SET NAME", on_mem_name, NULL);
+		lv_obj_add_event_cb(G_P.mem_name, on_mem_set, LV_EVENT_READY, NULL);
+
+		ui_text(p, 314, 246, "FREQ", UI_F_BUTTON, UI_C_PANEL_TITLE);
+		G_P.mem_freq = lv_textarea_create(p);
+		lv_obj_set_pos(G_P.mem_freq, 370, 240);
+		lv_obj_set_size(G_P.mem_freq, 186, 28);
+		lv_textarea_set_one_line(G_P.mem_freq, true);
+		lv_textarea_set_accepted_chars(G_P.mem_freq, "0123456789.");
+		lv_textarea_set_max_length(G_P.mem_freq, 14);
+		lv_textarea_set_placeholder_text(G_P.mem_freq, "MHz");
+		lv_obj_set_style_text_font(G_P.mem_freq, UI_F_TEXT, 0);
+		lv_obj_set_style_text_align(G_P.mem_freq, LV_TEXT_ALIGN_RIGHT, 0);
+		lv_obj_set_style_pad_ver(G_P.mem_freq, 5, 0);
+		lv_obj_add_event_cb(G_P.mem_freq, on_mem_set, LV_EVENT_READY, NULL);
+
+		ui_text(p, 14, 280, "MODE", UI_F_BUTTON, UI_C_PANEL_TITLE);
+		G_P.mem_mode = lv_dropdown_create(p);
+		lv_obj_set_pos(G_P.mem_mode, 70, 274);
+		lv_obj_set_size(G_P.mem_mode, 110, 28);
+		lv_obj_set_style_text_font(G_P.mem_mode, UI_F_TEXT, 0);
+		lv_obj_set_style_pad_ver(G_P.mem_mode, 4, 0);
+		lv_dropdown_set_options(G_P.mem_mode, "-");
+
+		ui_text(p, 194, 280, "TONE", UI_F_BUTTON, UI_C_PANEL_TITLE);
+		G_P.mem_tone = lv_dropdown_create(p);
+		lv_obj_set_pos(G_P.mem_tone, 250, 274);
+		lv_obj_set_size(G_P.mem_tone, 90, 28);
+		lv_obj_set_style_text_font(G_P.mem_tone, UI_F_TEXT, 0);
+		lv_obj_set_style_pad_ver(G_P.mem_tone, 4, 0);
+		lv_dropdown_set_options(G_P.mem_tone, C_MEM_TONES);
+		lv_dropdown_set_selected(G_P.mem_tone, 1);
+
+		tones[0] = '\0';
+		for (size_t k = 0; k < ctl_ctcss_count(); k++) {
+			const int tt = ctl_ctcss(k);
+			const int w = snprintf(tones + n, sizeof(tones) - n, "%s%d.%d", k > 0 ? "\n" : "", tt / 10, tt % 10);
+
+			if (w < 0 || (size_t)w >= sizeof(tones) - n)
+				break;
+			n += (size_t)w;
+		}
+		G_P.mem_ctcss = lv_dropdown_create(p);
+		lv_obj_set_pos(G_P.mem_ctcss, 346, 274);
+		lv_obj_set_size(G_P.mem_ctcss, 100, 28);
+		lv_obj_set_style_text_font(G_P.mem_ctcss, UI_F_TEXT, 0);
+		lv_obj_set_style_pad_ver(G_P.mem_ctcss, 4, 0);
+		lv_dropdown_set_options(G_P.mem_ctcss, tones);
+		lv_dropdown_set_selected(G_P.mem_ctcss, mem_ctcss_index(885));
+
+		G_P.mem_name_btn = panel_button(p, 460, 274, 96, "SET", on_mem_set, NULL);
 	}
 
 	// The edit row
-	G_P.mem_edit_btn[0] = panel_button(p, 14, 278, 40, LV_SYMBOL_UP, on_mem_edit, (void *)(intptr_t)0);
-	G_P.mem_edit_btn[1] = panel_button(p, 58, 278, 40, LV_SYMBOL_DOWN, on_mem_edit, (void *)(intptr_t)1);
-	G_P.mem_edit_btn[2] = panel_button(p, 112, 278, 86, "INSERT", on_mem_edit, (void *)(intptr_t)2);
-	G_P.mem_edit_btn[3] = panel_button(p, 204, 278, 86, "DELETE", on_mem_edit, (void *)(intptr_t)3);
-	G_P.mem_edit_btn[4] = panel_button(p, 304, 278, 120, "WRITE BACK", on_mem_write_back, NULL);
-	G_P.mem_edit_btn[5] = panel_button(p, 430, 278, 80, "UNDO", on_mem_undo, NULL);
+	G_P.mem_edit_btn[0] = panel_button(p, 14, 312, 40, LV_SYMBOL_UP, on_mem_edit, (void *)(intptr_t)0);
+	G_P.mem_edit_btn[1] = panel_button(p, 58, 312, 40, LV_SYMBOL_DOWN, on_mem_edit, (void *)(intptr_t)1);
+	G_P.mem_edit_btn[2] = panel_button(p, 112, 312, 86, "INSERT", on_mem_edit, (void *)(intptr_t)2);
+	G_P.mem_edit_btn[3] = panel_button(p, 204, 312, 86, "DELETE", on_mem_edit, (void *)(intptr_t)3);
+	G_P.mem_edit_btn[4] = panel_button(p, 304, 312, 120, "WRITE BACK", on_mem_write_back, NULL);
+	G_P.mem_edit_btn[5] = panel_button(p, 430, 312, 80, "UNDO", on_mem_undo, NULL);
 
-	panel_button(p, 14, 312, 96, "READ ALL", on_mem_read_all, NULL);
-	G_P.mem_direct[0] = panel_button(p, 124, 312, 96, "RECALL", on_mem_recall, NULL);
-	G_P.mem_direct[1] = panel_button(p, 234, 312, 96, "WRITE", on_mem_write, NULL);
-	G_P.mem_direct[2] = panel_button(p, 344, 312, 96, "CLEAR", on_mem_clear, NULL);
-	panel_button(p, 476, 312, 80, "CLOSE", on_mem_close, NULL);
+	panel_button(p, 14, 346, 96, "READ ALL", on_mem_read_all, NULL);
+	G_P.mem_direct[0] = panel_button(p, 124, 346, 96, "RECALL", on_mem_recall, NULL);
+	G_P.mem_direct[1] = panel_button(p, 234, 346, 96, "WRITE", on_mem_write, NULL);
+	G_P.mem_direct[2] = panel_button(p, 344, 346, 96, "CLEAR", on_mem_clear, NULL);
+	panel_button(p, 476, 346, 80, "CLOSE", on_mem_close, NULL);
+	ui_panel_draggable(p);	/* 2026-12-22: moved off the frequency while editing */
 	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
 }
 
