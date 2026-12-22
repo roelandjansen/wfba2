@@ -193,6 +193,7 @@ int link_dup_offset(uint64_t hz);	/* the duplex offset of the selected band (Sen
 int link_ptt(bool on);
 int link_ptt_toggle(void);
 int link_atu_tune(void);			/* TUNE */
+const char *link_tx_inhibited(void);	/* addition 86: "WFM" / "AIRBAND" where the rig cannot transmit, else NULL */
 void link_set_tx_level(int percent);		/* LAN TX level, 100-400 % */
 int link_get_tx_level(void);
 void link_set_rx_gain(unsigned int pct);	/* RX gain after AF, 100-1600 %, live (2026-12-12) */

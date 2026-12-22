@@ -1224,6 +1224,16 @@ int link_atu_tune(void)
 	return tx_tune(G_LINK.s);
 }
 
+// Addition 86: why TX is inhibited here (WFM, AIRBAND), NULL when it is not
+const char *link_tx_inhibited(void)
+{
+	const char *why = NULL;
+
+	if (G_LINK.s == NULL || !session_tx_inhibited(&G_LINK.last_radio_state, &why))
+		return NULL;
+	return why;
+}
+
 void link_set_tx_level(int percent)
 {
 	G_LINK.tx_level = percent < 100 ? 100 : (percent > 400 ? 400 : percent);

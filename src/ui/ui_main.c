@@ -565,16 +565,27 @@ static void on_tone(lv_event_t *e)
 // TX: TRANSMIT toggles PTT, TUNE starts the tuner; MIC SET opens its panel
 //
 
+// Addition 86: refused on WFM and the airband (the rig cannot transmit there): said
+static void tx_refused_say(int rc)
+{
+	char t[64];
+
+	if (rc != SESSION_ERR_TX_INHIBIT || link_tx_inhibited() == NULL)
+		return;
+	snprintf(t, sizeof(t), "No TX on %s", link_tx_inhibited());
+	ui_main_set_status(t);
+}
+
 static void on_transmit(lv_event_t *e)
 {
 	(void)e;
-	link_ptt_toggle();
+	tx_refused_say(link_ptt_toggle());
 }
 
 static void on_atu_tune(lv_event_t *e)
 {
 	(void)e;
-	link_atu_tune();
+	tx_refused_say(link_atu_tune());
 }
 
 static void mic_level_show(void)
