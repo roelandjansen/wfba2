@@ -390,7 +390,7 @@ to see what a rig answers.
 - **Memory** (toolbar): a window of its own (2026-12-22), so it can sit anywhere on the
   screen, beside the main window; its place and size come back at the next start, as the
   other windows'. The rig's memory channels in a table (read when it opens, or **READ
-  ALL**); pick a row for **RECALL** (to the VFO), **WRITE** (what the selected receiver is
+  ALL**); pick a row (shown grey) for **RECALL** (to the VFO), **WRITE** (what the selected receiver is
   on into it, also in DR: frequency, mode, duplex and offset, tones, UR / R1 / R2, as a
   record over a channel already read; MW when none is) or **CLEAR**. The edit row
   rearranges the list, each step written to the rig at once (2026-12-22; was kept until a
@@ -398,7 +398,8 @@ to see what a rig answers.
   channel, **INSERT** puts an empty channel in before it (the last channel must be empty),
   **DELETE** takes it out (the rest move up). The channels that changed are written with
   every field as read (tone, duplex, DV call signs, name), the ones now empty cleared, and
-  all read again; the keys are grey only while that is written. Editing needs every channel
+  all read again; the keys are grey only while that is written, and the title (and the log)
+  says what each step did, or why nothing changed. Editing needs every channel
   read first. Under the table the picked channel's **NAME**, **FREQ** (MHz: 145.5, 145.500
   or 145.500.000), **MODE** (the rig file's modes), **TONE** (KEEP, OFF, TONE, TSQL) and its
   CTCSS tone; **SET**, or Enter in NAME or FREQ, writes them together (2026-12-22), the rest

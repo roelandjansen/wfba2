@@ -20,6 +20,7 @@
 #include "app/link.h"
 #include "app/memedit.h"
 #include "app/scale.h"
+#include "app/log.h"
 #include "ui/ui_sdl.h"	/* the Memory window (2026-12-22) */
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
@@ -593,6 +594,29 @@ static void on_mem_set(lv_event_t *e)
 	mem_fields_set();
 }
 
+// The picked row grey, its text white (2026-12-22: the pick showed only on the title line)
+#define C_MEM_PICK_BG	0x505050
+
+static void on_mem_table_draw(lv_event_t *e)
+{
+	lv_draw_task_t *dt = lv_event_get_draw_task(e);
+	const lv_draw_dsc_base_t *base = lv_draw_task_get_draw_dsc(dt);
+
+	if (base == NULL || base->part != LV_PART_ITEMS || G_P.mem_pick < 0 ||
+			(int)base->id1 != G_P.mem_pick - G_P.mem_first + 1)
+		return;
+	if (lv_draw_task_get_type(dt) == LV_DRAW_TASK_TYPE_FILL) {
+		lv_draw_fill_dsc_t *f = lv_draw_task_get_fill_dsc(dt);
+
+		f->color = lv_color_hex(C_MEM_PICK_BG);
+		f->opa = LV_OPA_COVER;
+	} else if (lv_draw_task_get_type(dt) == LV_DRAW_TASK_TYPE_LABEL) {
+		lv_draw_label_dsc_t *l = lv_draw_task_get_label_dsc(dt);
+
+		l->color = lv_color_hex(0xffffff);
+	}
+}
+
 static void on_mem_pick(lv_event_t *e)
 {
 	uint32_t row;
@@ -603,6 +627,7 @@ static void on_mem_pick(lv_event_t *e)
 	if (row == LV_TABLE_CELL_NONE || row == 0 || (int)row > G_P.mem_count)
 		return;
 	G_P.mem_pick = G_P.mem_first + (int)row - 1;
+	lv_obj_invalidate(G_P.mem_table);	/* the grey row moves */
 	mem_fields_fill();
 	G_P.mem_note[0] = '\0';
 	mem_title();
@@ -635,20 +660,41 @@ static void on_mem_clear(lv_event_t *e)
 		link_memory_clear(G_P.mem_pick);
 }
 
-// The editor from the channels as read, at the first edit; false (and why) when it
-// cannot start
+// The editor from the channels as read, at the first edit; false (and why, in the title and
+// the log) when it cannot start
 static bool mem_edit_on(void)
 {
 	int first;
 	int count;
+	int unread = 0;
+	int first_unread = -1;
+	struct radio_memory m;
 
-	if (G_P.mem_writing)
+	if (G_P.mem_writing) {
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "still writing the last edit");
+		mem_title();
 		return false;
+	}
 	if (G_P.mem_edit.active)
 		return true;
-	if (!link_memory_range(&first, &count) ||
-			!memedit_begin(&G_P.mem_edit, first, count > MEMEDIT_MAX ? MEMEDIT_MAX : count, link_memory_get)) {
-		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "READ ALL first: every channel read");
+	if (!link_memory_range(&first, &count)) {
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "no memory channels on this rig");
+		mem_title();
+		return false;
+	}
+	if (count > MEMEDIT_MAX)
+		count = MEMEDIT_MAX;
+	// 2026-12-22: which channel is missing said (it was "READ ALL first" only)
+	for (int i = 0; i < count; i++)
+		if (!link_memory_get(first + i, &m) || !m.valid || m.raw_len == 0) {
+			if (first_unread < 0)
+				first_unread = first + i;
+			unread++;
+		}
+	if (unread > 0 || !memedit_begin(&G_P.mem_edit, first, count, link_memory_get)) {
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "%d channels not read (first %d): READ ALL", unread,
+			first_unread);
+		log_msg("memory edit: %d of %d channels not read yet (first %d)", unread, count, first_unread);
 		mem_title();
 		return false;
 	}
@@ -662,8 +708,10 @@ static void on_mem_write_back(lv_event_t *e);
 
 static void on_mem_edit(lv_event_t *e)
 {
+	static const char *const C_OPS[] = { "UP", "DOWN", "INSERT", "DELETE" };
 	const int op = (int)(intptr_t)lv_event_get_user_data(e);
 	const int pos = G_P.mem_pick - G_P.mem_first;
+	const int picked = G_P.mem_pick;
 
 	G_P.mem_note[0] = '\0';
 	if (G_P.mem_pick < 0) {
@@ -677,7 +725,6 @@ static void on_mem_edit(lv_event_t *e)
 	case 0:
 	case 1:
 		G_P.mem_pick = G_P.mem_first + memedit_move(&G_P.mem_edit, pos, op == 0 ? -1 : 1);
-		lv_table_set_selected_cell(G_P.mem_table, (uint16_t)(G_P.mem_pick - G_P.mem_first + 1), 0);
 		break;
 	case 2:
 		if (!memedit_insert(&G_P.mem_edit, pos))
@@ -687,6 +734,11 @@ static void on_mem_edit(lv_event_t *e)
 		memedit_delete(&G_P.mem_edit, pos);
 		break;
 	}
+	log_msg("memory %s at channel %d: %d channels to write", C_OPS[op & 3], picked,
+		memedit_pending(&G_P.mem_edit));
+	if (G_P.mem_note[0] == '\0' && memedit_pending(&G_P.mem_edit) == 0)	/* 2026-12-22: it was silent */
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "%s channel %d: nothing changes (empty after it)",
+			C_OPS[op & 3], picked);
 	G_P.mem_dirty = true;
 	mem_title();
 	on_mem_write_back(NULL);	/* at once: grey only while the rig is written */
@@ -755,6 +807,8 @@ static void build_memory(lv_obj_t *scr)
 	lv_table_set_cell_value(t, 0, 2, "MODE");
 	lv_table_set_cell_value(t, 0, 3, "NAME");
 	lv_obj_add_event_cb(t, on_mem_pick, LV_EVENT_VALUE_CHANGED, NULL);
+	lv_obj_add_flag(t, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);	/* the picked row grey */
+	lv_obj_add_event_cb(t, on_mem_table_draw, LV_EVENT_DRAW_TASK_ADDED, NULL);
 	G_P.mem_table = t;
 
 	// The picked channel's fields (2026-12-22): NAME and FREQ (MHz), MODE, TONE and its CTCSS
@@ -852,7 +906,8 @@ static void mem_write_step(void)
 		return;
 	channel = memedit_write_next(&G_P.mem_edit, &raw, &len);
 	if (channel >= 0) {
-		link_memory_write_raw(channel, raw, len);
+		if (link_memory_write_raw(channel, raw, len) != 0)	/* 2026-12-22: said, was ignored */
+			log_msg("memory %d: %s not sent", channel, raw == NULL ? "clear" : "write");
 		G_P.mem_written++;
 		mem_title();
 		return;
