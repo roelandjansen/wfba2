@@ -240,7 +240,10 @@ to see what a rig answers.
   nothing (one fixed filter there).
   The FILTER panel (FILTER, TWIN-PBT, PBT-CLR, NOTCH, APF, TPF, DIGI-SEL) and the gain
   panels (RF GAIN, SQL, AF, MUTE) have a MAIN and a SUB side. **MAIN** / **SUB** select
-  the receiver, **M=S** and **CHANGE** copy and swap, **RIT** / **dTX** / **CLEAR** and
+  the receiver, **M=S** and **CHANGE** copy and swap (CHANGE: SQL, RF GAIN, AF and MUTE
+  swap with frequency, mode and filter, 2026-12-22; SQL and RF GAIN as last known per
+  receiver: on the IC-7110 / 9700 once that receiver was selected or its slider moved),
+  **RIT** / **dTX** / **CLEAR** and
   the RIT dial (10 Hz a step, only while RIT or dTX is on, as the rig's knob) set the RIT;
   the offset shows above RIT / dTX on the LCD (+0.03). The MODE keys switch the selected receiver
   (SSB toggles LSB / USB, CW, RTTY and PSK their reverse), the BAND keys recall the rig's
