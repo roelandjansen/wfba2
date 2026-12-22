@@ -264,7 +264,9 @@ to see what a rig answers.
   IC-9700 10W on 23 cm; a 10 W portable such as the IC-705 5W on its battery or charger,
   Vd under 10 V), and beside **RF POWER** its setting in % and the watts that
   gives on MAIN's band (a quarter in AM). Safeguards from libx6100_app: no PTT without
-  a microphone or while another client holds TX, the PTT time-out from Connect Set (the
+  a microphone or while another client holds TX, none on WFM or the airband (108-137 MHz,
+  the rig cannot transmit there; the status bar says "No TX on ...", 2026-12-22; out of
+  band elsewhere still goes to the rig), the PTT time-out from Connect Set (the
   status bar counts down), PTT drops within a second if wfba2 stops (heartbeat), and
   after three SWR readings of 3:1 or more.
 - **SPLIT / DUP**: a click on SPLIT switches split off when it is on; on a rig with a
