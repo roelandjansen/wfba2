@@ -70,7 +70,7 @@ struct panels {
 	lv_obj_t *mem_title;
 	int mem_first;
 	int mem_count;
-	int mem_pick;
+	int mem_pick;		/* the channel picked, -1 none (channel 0 exists: MemStart 0, IC-705 / 7110) */
 	uint32_t mem_seq_shown;
 	bool mem_have_range;
 
@@ -396,7 +396,7 @@ static void mem_title(void)
 		snprintf(t, sizeof(t), "MEMORY   %s", G_P.mem_note);
 	else if (G_P.mem_edit.active && (n = memedit_pending(&G_P.mem_edit)) > 0)
 		snprintf(t, sizeof(t), "MEMORY   channel %d   %d changed: WRITE BACK or UNDO", G_P.mem_pick, n);
-	else if (G_P.mem_pick > 0)
+	else if (G_P.mem_pick >= 0)
 		snprintf(t, sizeof(t), "MEMORY   channel %d", G_P.mem_pick);
 	else
 		snprintf(t, sizeof(t), "MEMORY");
@@ -432,21 +432,21 @@ static void on_mem_read_all(lv_event_t *e)
 static void on_mem_recall(lv_event_t *e)
 {
 	(void)e;
-	if (G_P.mem_pick > 0)
+	if (G_P.mem_pick >= 0)
 		link_memory_recall(G_P.mem_pick);
 }
 
 static void on_mem_write(lv_event_t *e)
 {
 	(void)e;
-	if (G_P.mem_pick > 0)
+	if (G_P.mem_pick >= 0)
 		link_memory_write(G_P.mem_pick);
 }
 
 static void on_mem_clear(lv_event_t *e)
 {
 	(void)e;
-	if (G_P.mem_pick > 0)
+	if (G_P.mem_pick >= 0)
 		link_memory_clear(G_P.mem_pick);
 }
 
@@ -477,7 +477,7 @@ static void on_mem_edit(lv_event_t *e)
 	const int pos = G_P.mem_pick - G_P.mem_first;
 
 	G_P.mem_note[0] = '\0';
-	if (G_P.mem_pick <= 0) {
+	if (G_P.mem_pick < 0) {
 		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "pick a channel first");
 		mem_title();
 		return;
@@ -685,6 +685,7 @@ void ui_panels_create(lv_obj_t *screen, struct prefs *prefs, void (*changed)(voi
 	G_P.prefs = prefs;
 	G_P.changed = changed;
 	G_P.speed_shown = -1;
+	G_P.mem_pick = -1;
 	build_keyer(screen);
 	build_voice(screen);
 	build_setmode(screen);

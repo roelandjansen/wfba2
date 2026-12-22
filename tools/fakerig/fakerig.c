@@ -511,6 +511,25 @@ static size_t default_value(const struct fakerig *f, const char *type, const uin
 	return 1;
 }
 
+// A memory channel the rig file has (MemStart .. MemStart + Memories - 1; 2026-12-22: 1 ..
+// C_MEMORIES was taken for every rig, and the IC-705 / 7110 channel 0 was refused)
+static bool mem_ch_ok(const struct fakerig *f, int ch)
+{
+	const int n = f->def.memories > 0 ? f->def.memories : C_MEMORIES;
+
+	return ch >= f->def.mem_start && ch < f->def.mem_start + n && ch >= 0 && ch <= C_MEMORIES;
+}
+
+// The memory group bytes before the channel in 1A 00 (MemFormat %1.2a: IC-705 / 7110 two,
+// %1.1a: IC-9700 one; none on the IC-7610 / 785x / 7760)
+static size_t mem_group_len(const struct fakerig *f)
+{
+	for (size_t i = 0; i < f->def.n_memfmt; i++)
+		if (f->def.memfmt[i].spec == 'a' && f->def.memfmt[i].pos == 1)
+			return (size_t)f->def.memfmt[i].len;
+	return 0;
+}
+
 static struct value *value_find(struct fakerig *f, int cmd, int rx)
 {
 	for (size_t i = 0; i < f->n_values; i++) {
@@ -1204,15 +1223,23 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 	// TSQL (3), name (10); FF after the channel for an empty one
 	//
 	case K_MEM: {
-		const int ch = dl >= 2 ? unbcd2(d) : 0;
+		// The group bytes first where the rig file has them (IC-705 / 7110: 2, IC-9700: 1);
+		// d then points at the channel, as on the IC-7610 (2026-12-22)
+		const size_t g = mem_group_len(f);
+		const uint8_t *grp = d;
+		const int ch = dl >= g + 2 ? unbcd2(d + g) : -1;
 		struct mem *m;
 		size_t n = 0;
 
-		if (ch < 1 || ch > C_MEMORIES) {
+		if (!mem_ch_ok(f, ch)) {
 			civ_ack(f, from, false);
 			return;
 		}
+		d += g;
+		dl -= g;
 		m = &f->mem[ch];
+		for (size_t i = 0; i < g; i++)
+			out[n++] = grp[i];	/* the group as asked, before the channel */
 		if (dl > 2) {
 			// A write of the whole channel
 			m->used = d[2] != 0xff && dl >= 2 + 1 + 5 + 3;
@@ -1258,7 +1285,7 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		if (dl >= 2) {
 			const int ch = unbcd2(d);
 
-			if (ch < 1 || ch > C_MEMORIES) {
+			if (!mem_ch_ok(f, ch)) {	/* the rig file's range: channel 0 on the IC-705 / 7110 */
 				civ_ack(f, from, false);
 				return;
 			}
