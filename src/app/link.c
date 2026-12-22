@@ -1631,3 +1631,15 @@ int link_memory_name_len(void)
 			return def->memfmt[i].len;
 	return 0;
 }
+
+// A channel edited in place (2026-12-22, libx6100_app addition 84): frequency, mode, tone
+// and name as given, the rest as the rig holds it; an empty channel made. Read back after
+int link_memory_edit(int channel, const struct radio_mem_edit *e)
+{
+	if (G_LINK.s == NULL || e == NULL)
+		return -1;
+	log_msg("%s: memory %d edited: %llu Hz, mode %d, tone %d (%d / %d), name \"%s\"", G_LINK.label, channel,
+		(unsigned long long)e->freq_hz, e->mode_reg, e->tone_type, e->tone_tenths, e->tsql_tenths,
+		e->set_name ? e->name : "(kept)");
+	return session_memory_edit(G_LINK.s, channel, e);
+}

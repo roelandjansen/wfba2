@@ -229,6 +229,9 @@ int link_memory_write_raw(int channel, const uint8_t *raw, size_t len);
 // long a name can be on this rig (0: no names)
 int link_memory_name(int channel, const char *name);
 int link_memory_name_len(void);
+// A channel edited in place (libx6100_app addition 84; struct radio_mem_edit): an empty one
+// made, the rest of an existing one kept
+int link_memory_edit(int channel, const struct radio_mem_edit *e);
 int link_memory_group_step(int dir);		/* addition 60: GROUP down (-1) / up (+1); the channels read again */
 int link_memory_groups(void);			/* the rig's memory groups (MemGroups), 0 none */
 

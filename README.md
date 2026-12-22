@@ -397,11 +397,17 @@ to see what a rig answers.
   RECALL / WRITE / CLEAR wait. **WRITE BACK** writes the changed channels to the rig with
   every field as read (tone, duplex, DV call signs, name), clears the ones now empty and
   reads them all again; **UNDO** drops the edits. Editing needs every channel read
-  first. **NAME** shows the picked channel's name; type a new one and press Enter or
-  **SET NAME** (2026-12-22): only the name changes, the rest of the channel stays as the rig
-  holds it (16 characters on the IC-705 / 7110 / 9700, 10 on the IC-7610 / 785x; printable
-  ASCII). An empty channel is written first (WRITE or MW). NAME waits during an edit, as
-  RECALL / WRITE / CLEAR. Channel 0 (IC-705, IC-7110) works as any other. In the MEMORY
+  first. Under the table the picked channel's **NAME**, **FREQ** (MHz: 145.5, 145.500 or
+  145.500.000), **MODE** (the rig file's modes), **TONE** (KEEP, OFF, TONE, TSQL) and its
+  CTCSS tone; **SET**, or Enter in NAME or FREQ, writes them together (2026-12-22), the rest
+  of the channel as the rig holds it (duplex and offset, DTCS, D-STAR calls, the split TX
+  set). A channel is so made or changed without tuning the rig first: an empty channel gets
+  a FREQ and is made new (filter 1, no data mode, blank calls). KEEP leaves a DTCS or other
+  tone setting as it is; another mode drops the data mode. Names: 16 characters on the
+  IC-705 / 7110 / 9700, 10 on the IC-7610 / 785x, printable ASCII. The fields wait during an
+  edit, as RECALL / WRITE / CLEAR. Channel 0 (IC-705, IC-7110) works as any other. The
+  panel can be dragged by its title or any free spot, off the frequency while editing. In
+  the MEMORY
   panel of the main window **MEMO**
   down / up step through the channels, **MW** writes and **M-CLR** clears the one shown.
   **MP-W** / **MP-R** are memo pads kept by wfba2 (the rigs have no CI-V command for
