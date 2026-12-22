@@ -1607,3 +1607,27 @@ int link_memory_write_raw(int channel, const uint8_t *raw, size_t len)
 	log_msg("%s: memory %d written (%zu bytes as read)", G_LINK.label, channel, len);
 	return session_memory_write_raw(G_LINK.s, channel, raw, len);
 }
+
+// A channel's name (2026-12-22, libx6100_app addition 83): the rest of the channel as the
+// rig holds it; the core reads it back
+int link_memory_name(int channel, const char *name)
+{
+	if (G_LINK.s == NULL || name == NULL)
+		return -1;
+	log_msg("%s: memory %d named \"%s\"", G_LINK.label, channel, name);
+	return session_memory_name(G_LINK.s, channel, name);
+}
+
+// The name's length on this rig (its MemFormat z: 16 on the IC-705 / 7110 / 9700, 10 on
+// the IC-7610 / 785x); 0 when the rig file has no name field
+int link_memory_name_len(void)
+{
+	const struct rig_def *def = rig_def_now();
+
+	if (def == NULL)
+		return 0;
+	for (size_t i = 0; i < def->n_memfmt; i++)
+		if (def->memfmt[i].spec == 'z')
+			return def->memfmt[i].len;
+	return 0;
+}

@@ -82,6 +82,8 @@ struct panels {
 	int mem_to_write;
 	char mem_note[64];		/* why an edit did not go, or the write back's progress */
 	lv_obj_t *mem_direct[3];	/* RECALL, WRITE, CLEAR: off while editing */
+	lv_obj_t *mem_name;		/* the picked channel's name, set with SET NAME (2026-12-22) */
+	lv_obj_t *mem_name_btn;
 	lv_obj_t *mem_edit_btn[6];	/* up, down, INSERT, DELETE, WRITE BACK, UNDO */
 };
 
@@ -407,6 +409,47 @@ static void mem_editing(bool on)
 {
 	for (int i = 0; i < 3; i++)
 		lv_obj_set_state(G_P.mem_direct[i], LV_STATE_DISABLED, on);
+	lv_obj_set_state(G_P.mem_name, LV_STATE_DISABLED, on);	/* a name goes in after WRITE BACK / UNDO */
+	lv_obj_set_state(G_P.mem_name_btn, LV_STATE_DISABLED, on);
+}
+
+// The NAME field: the picked channel's name as read, at most as long as the rig takes
+static void mem_name_fill(void)
+{
+	struct radio_memory m;
+	const int max = link_memory_name_len();
+
+	lv_textarea_set_max_length(G_P.mem_name, (uint32_t)(max > 0 ? max : 1));
+	if (G_P.mem_pick >= 0 && link_memory_get(G_P.mem_pick, &m) && !m.empty)
+		lv_textarea_set_text(G_P.mem_name, m.name);
+	else
+		lv_textarea_set_text(G_P.mem_name, "");
+}
+
+// SET NAME or Enter in the field: the picked channel renamed, the rest of it unchanged
+// (libx6100_app addition 83); the table shows the name when the rig has it
+static void mem_name_set(void)
+{
+	struct radio_memory m;
+	const char *name = lv_textarea_get_text(G_P.mem_name);
+
+	if (G_P.mem_pick < 0)
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "pick a channel first");
+	else if (link_memory_name_len() <= 0)
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "this rig keeps no channel names");
+	else if (!link_memory_get(G_P.mem_pick, &m) || m.empty)
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d is empty: WRITE it first", G_P.mem_pick);
+	else if (link_memory_name(G_P.mem_pick, name) == 0)
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d named %s", G_P.mem_pick, name);
+	else
+		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d: name not sent", G_P.mem_pick);
+	mem_title();
+}
+
+static void on_mem_name(lv_event_t *e)
+{
+	(void)e;
+	mem_name_set();
 }
 
 static void on_mem_pick(lv_event_t *e)
@@ -419,6 +462,7 @@ static void on_mem_pick(lv_event_t *e)
 	if (row == LV_TABLE_CELL_NONE || row == 0 || (int)row > G_P.mem_count)
 		return;
 	G_P.mem_pick = G_P.mem_first + (int)row - 1;
+	mem_name_fill();
 	G_P.mem_note[0] = '\0';
 	mem_title();
 }
@@ -548,7 +592,7 @@ static void build_memory(lv_obj_t *scr)
 	G_P.mem_title = ui_text(p, 14, 6, "MEMORY", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	t = lv_table_create(p);
 	lv_obj_set_pos(t, 10, 30);
-	lv_obj_set_size(t, C_KEYER_W - 20, 238);
+	lv_obj_set_size(t, C_KEYER_W - 20, 204);	/* one row less for NAME (2026-12-22) */
 	lv_table_set_column_count(t, 4);
 	lv_table_set_column_width(t, 0, 56);
 	lv_table_set_column_width(t, 1, 140);
@@ -562,6 +606,26 @@ static void build_memory(lv_obj_t *scr)
 	lv_table_set_cell_value(t, 0, 3, "NAME");
 	lv_obj_add_event_cb(t, on_mem_pick, LV_EVENT_VALUE_CHANGED, NULL);
 	G_P.mem_table = t;
+
+	// The picked channel's name (2026-12-22): Enter or SET NAME writes it, the rest of the
+	// channel as the rig holds it. Printable ASCII only, as long as the rig takes
+	{
+		static char accepted[0x7f - 0x20 + 1];
+
+		for (int c = 0x20; c < 0x7f; c++)
+			accepted[c - 0x20] = (char)c;
+		ui_text(p, 14, 246, "NAME", UI_F_BUTTON, UI_C_PANEL_TITLE);
+		G_P.mem_name = lv_textarea_create(p);
+		lv_obj_set_pos(G_P.mem_name, 70, 240);
+		lv_obj_set_size(G_P.mem_name, 300, 28);
+		lv_textarea_set_one_line(G_P.mem_name, true);
+		lv_textarea_set_accepted_chars(G_P.mem_name, accepted);
+		lv_textarea_set_max_length(G_P.mem_name, 16);
+		lv_obj_set_style_text_font(G_P.mem_name, UI_F_TEXT, 0);
+		lv_obj_set_style_pad_ver(G_P.mem_name, 5, 0);
+		lv_obj_add_event_cb(G_P.mem_name, on_mem_name, LV_EVENT_READY, NULL);
+		G_P.mem_name_btn = panel_button(p, 380, 240, 110, "SET NAME", on_mem_name, NULL);
+	}
 
 	// The edit row
 	G_P.mem_edit_btn[0] = panel_button(p, 14, 278, 40, LV_SYMBOL_UP, on_mem_edit, (void *)(intptr_t)0);

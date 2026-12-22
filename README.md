@@ -397,6 +397,11 @@ to see what a rig answers.
   RECALL / WRITE / CLEAR wait. **WRITE BACK** writes the changed channels to the rig with
   every field as read (tone, duplex, DV call signs, name), clears the ones now empty and
   reads them all again; **UNDO** drops the edits. Editing needs every channel read
+  first. **NAME** shows the picked channel's name; type a new one and press Enter or
+  **SET NAME** (2026-12-22): only the name changes, the rest of the channel stays as the rig
+  holds it (16 characters on the IC-705 / 7110 / 9700, 10 on the IC-7610 / 785x; printable
+  ASCII). An empty channel is written first (WRITE or MW). NAME waits during an edit, as
+  RECALL / WRITE / CLEAR. Channel 0 (IC-705, IC-7110) works as any other. Editing needs every channel read
   first. In the MEMORY panel of the main window **MEMO**
   down / up step through the channels, **MW** writes and **M-CLR** clears the one shown.
   **MP-W** / **MP-R** are memo pads kept by wfba2 (the rigs have no CI-V command for

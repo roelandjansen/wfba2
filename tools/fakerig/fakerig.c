@@ -121,6 +121,8 @@ struct mem {
 	uint8_t filter;
 	uint8_t data;
 	char name[11];
+	uint8_t raw[128];	/* 2026-12-22: the record a client wrote after the channel, given back as is */
+	size_t raw_n;		/* 0: none (MW, clear): the IC-7610 layout is made up */
 };
 
 struct rx_state {
@@ -990,7 +992,7 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 	const struct rig_cmd *c;
 	enum kind k;
 	int rx;
-	uint8_t out[64];	/* a value, a memory channel, an IC-9700 band stacking register (47) */
+	uint8_t out[160];	/* a value, a memory channel (IC-705 / 7110: 115), an IC-9700 band stacking register (47) */
 
 	f->stats.civ_frames_in++;
 	if (len == 0)
@@ -1249,6 +1251,9 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 				m->filter = d[9];
 				m->data = (uint8_t)(d[10] >> 4);
 				memset(m->name, 0, sizeof(m->name));
+				m->raw_n = dl - 2 <= sizeof(m->raw) ? dl - 2 : 0;	/* given back as written */
+				if (m->raw_n > 0)
+					memcpy(m->raw, d + 2, m->raw_n);
 				if (dl >= 27)
 					memcpy(m->name, d + 17, 10);
 			}
@@ -1257,7 +1262,10 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		}
 		out[n++] = d[0];
 		out[n++] = d[1];
-		if (!m->used) {
+		if (m->used && m->raw_n > 0 && n + m->raw_n <= sizeof(out)) {
+			memcpy(out + n, m->raw, m->raw_n);	/* the record as a client wrote it */
+			n += m->raw_n;
+		} else if (!m->used) {
 			out[n++] = 0xff;
 		} else {
 			out[n++] = 0x00;
@@ -1274,6 +1282,24 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 			out[n++] = 0x85;
 			for (size_t i = 0; i < 10; i++)
 				out[n++] = m->name[i] != '\0' ? (uint8_t)m->name[i] : ' ';
+
+			// As long as the rig file's record, a name field past the made-up part blank
+			// (2026-12-22: the IC-705 / 7110 name is at 100-115, past the IC-7610 layout;
+			// the IC-7610's own name is in the made-up part and stays)
+			{
+				const size_t made = n;
+
+				for (size_t i = 0; i < f->def.n_memfmt; i++) {
+					const struct rig_memfield *mf = &f->def.memfmt[i];
+					const size_t start = (size_t)(mf->pos - 1);
+					const size_t end = start + (size_t)mf->len;
+
+					while (n < end && n < sizeof(out))
+						out[n++] = 0x00;
+					if (mf->spec == 'z' && start >= made && end <= sizeof(out))
+						memset(out + start, ' ', (size_t)mf->len);
+				}
+			}
 		}
 		civ_reply(f, from, -1, c->bytes, c->n, out, n);
 		return;
@@ -1315,6 +1341,7 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 		}
 
 		m->used = true;
+		m->raw_n = 0;	/* MW: made from the VFO, the IC-7610 layout */
 		m->freq = r->freq;
 		m->mode = r->mode;
 		m->filter = r->filter;
@@ -1469,6 +1496,7 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 
 	case K_MEM_CLEAR:
 		f->mem[f->mem_sel].used = false;
+		f->mem[f->mem_sel].raw_n = 0;
 		say(f, "memory %d cleared", f->mem_sel);
 		civ_ack(f, from, true);
 		return;
