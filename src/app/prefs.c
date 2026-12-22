@@ -17,7 +17,8 @@
 
 #include "app/paths.h"
 
-static const char *const C_WIN_KEYS[PREFS_WIN_COUNT] = { "main", "scope_main", "scope_sub", "cwdec", "ascope", "dstar" };
+static const char *const C_WIN_KEYS[PREFS_WIN_COUNT] = { "main", "scope_main", "scope_sub", "cwdec", "ascope", "dstar",
+	"memory" };
 
 void prefs_scope_defaults(struct prefs_scope *s)
 {

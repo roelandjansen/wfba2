@@ -20,6 +20,7 @@
 #include "app/link.h"
 #include "app/memedit.h"
 #include "app/scale.h"
+#include "ui/ui_sdl.h"	/* the Memory window (2026-12-22) */
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
 
@@ -92,8 +93,10 @@ struct panels {
 	lv_obj_t *mem_ctcss;
 	int mem_mode_reg[RIG_MAX_MODES];	/* the MODE list's registers, in its order */
 	int mem_mode_n;
+	char mem_filled_name[RADIO_MEM_NAME_LEN];	/* NAME and FREQ as last filled in: typed over when they differ */
+	char mem_filled_freq[32];
 	lv_obj_t *mem_name_btn;
-	lv_obj_t *mem_edit_btn[6];	/* up, down, INSERT, DELETE, WRITE BACK, UNDO */
+	lv_obj_t *mem_edit_btn[4];	/* up, down, INSERT, DELETE: each written at once (2026-12-22) */
 };
 
 static struct panels G_P;
@@ -389,9 +392,9 @@ static void update_setmode(const struct link_view *v)
 // VFO), WRITE (the selected receiver's VFO into it) and CLEAR. READ ALL reads every
 // channel again (a few a poll). The edit row (2026-12-11) rearranges the list here: up /
 // down move the picked channel, INSERT puts an empty one in before it (the last must be
-// empty), DELETE takes it out (the rest one up); changed rows are marked with *. WRITE
-// BACK writes the changed channels to the rig as they were read (libx6100_app addition
-// 68: every field kept), one a pass, then reads them all again; UNDO drops the edits
+// empty), DELETE takes it out (the rest one up); each edit is written at once (2026-12-22;
+// was kept until WRITE BACK): the changed channels to the rig as they were read (addition
+// 68: every field kept), one a pass, then all read again
 //
 
 #define C_MEM_ROWS_MAX	128
@@ -401,12 +404,14 @@ static void mem_title(void)
 	char t[96];
 	int n = 0;
 
+	if (G_P.mem_title == NULL)
+		return;	/* the Memory window closed (2026-12-22) */
 	if (G_P.mem_writing)
 		snprintf(t, sizeof(t), "MEMORY   writing %d of %d", G_P.mem_written, G_P.mem_to_write);
 	else if (G_P.mem_note[0] != '\0')
 		snprintf(t, sizeof(t), "MEMORY   %s", G_P.mem_note);
 	else if (G_P.mem_edit.active && (n = memedit_pending(&G_P.mem_edit)) > 0)
-		snprintf(t, sizeof(t), "MEMORY   channel %d   %d changed: WRITE BACK or UNDO", G_P.mem_pick, n);
+		snprintf(t, sizeof(t), "MEMORY   channel %d   %d to write", G_P.mem_pick, n);
 	else if (G_P.mem_pick >= 0)
 		snprintf(t, sizeof(t), "MEMORY   channel %d", G_P.mem_pick);
 	else
@@ -416,9 +421,11 @@ static void mem_title(void)
 
 static void mem_editing(bool on)
 {
+	if (G_P.memory_panel == NULL)
+		return;	/* the Memory window closed: opening it sets them */
 	for (int i = 0; i < 3; i++)
 		lv_obj_set_state(G_P.mem_direct[i], LV_STATE_DISABLED, on);
-	{	/* the fields go in after WRITE BACK / UNDO */
+	{	/* the fields wait while the edit is written */
 		lv_obj_t *const f[] = { G_P.mem_name, G_P.mem_freq, G_P.mem_mode, G_P.mem_tone, G_P.mem_ctcss };
 
 		for (size_t k = 0; k < sizeof(f) / sizeof(f[0]); k++)
@@ -477,11 +484,13 @@ static void mem_fields_fill(void)
 
 	lv_textarea_set_max_length(G_P.mem_name, (uint32_t)(max > 0 ? max : 1));
 	lv_textarea_set_text(G_P.mem_name, have ? m.name : "");
+	snprintf(G_P.mem_filled_name, sizeof(G_P.mem_filled_name), "%s", have ? m.name : "");
 	if (have)
 		snprintf(f, sizeof(f), "%u.%06u", (unsigned int)(m.freq_hz / 1000000u), (unsigned int)(m.freq_hz % 1000000u));
 	else
 		f[0] = '\0';	/* an empty channel: give one */
 	lv_textarea_set_text(G_P.mem_freq, f);
+	snprintf(G_P.mem_filled_freq, sizeof(G_P.mem_filled_freq), "%s", f);
 	mem_modes_fill(have ? m.mode_reg : -1);
 	lv_dropdown_set_selected(G_P.mem_tone, !have ? 1 : m.tone_type == 0 ? 1 : m.tone_type == 1 ? 2 :
 		m.tone_type == 2 ? 3 : 0);
@@ -567,10 +576,14 @@ static void mem_fields_set(void)
 		e.set_name = true;
 		snprintf(e.name, sizeof(e.name), "%s", name);
 	}
-	if (link_memory_edit(G_P.mem_pick, &e) == 0)
+	if (link_memory_edit(G_P.mem_pick, &e) == 0) {
+		// What was typed is the channel now: the read-back may fill the fields again
+		snprintf(G_P.mem_filled_name, sizeof(G_P.mem_filled_name), "%s", name);
+		snprintf(G_P.mem_filled_freq, sizeof(G_P.mem_filled_freq), "%s", freq);
 		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d set", G_P.mem_pick);
-	else
+	} else {
 		snprintf(G_P.mem_note, sizeof(G_P.mem_note), "channel %d: not sent", G_P.mem_pick);
+	}
 	mem_title();
 }
 
@@ -643,6 +656,10 @@ static bool mem_edit_on(void)
 	return true;
 }
 
+// The edits go to the rig at once (2026-12-22): they were kept until WRITE BACK, and
+// meanwhile RECALL / WRITE / CLEAR and the fields stood grey (the user took it for broken)
+static void on_mem_write_back(lv_event_t *e);
+
 static void on_mem_edit(lv_event_t *e)
 {
 	const int op = (int)(intptr_t)lv_event_get_user_data(e);
@@ -672,6 +689,7 @@ static void on_mem_edit(lv_event_t *e)
 	}
 	G_P.mem_dirty = true;
 	mem_title();
+	on_mem_write_back(NULL);	/* at once: grey only while the rig is written */
 }
 
 static void on_mem_write_back(lv_event_t *e)
@@ -693,27 +711,31 @@ static void on_mem_write_back(lv_event_t *e)
 	mem_title();
 }
 
-static void on_mem_undo(lv_event_t *e)
-{
-	(void)e;
-	if (G_P.mem_writing)
-		return;
-	memedit_end(&G_P.mem_edit);
-	mem_editing(false);
-	G_P.mem_note[0] = '\0';
-	G_P.mem_dirty = true;
-	mem_title();
-}
+//
+// The Memory window (2026-12-22): the panel on a window of its own, so it can go anywhere on
+// the screen, off the main window; its place is kept as the other windows' (main.c). CLOSE
+// asks main.c, which closes it outside the window's own event
+//
+
+static struct {
+	bool open;
+	bool close_req;
+	lv_display_t *disp;
+	uint32_t win_id;
+	lv_indev_t *mouse;
+	lv_indev_t *kbd;
+	lv_group_t *group;
+} G_MW;
 
 static void on_mem_close(lv_event_t *e)
 {
 	(void)e;
-	lv_obj_add_flag(G_P.memory_panel, LV_OBJ_FLAG_HIDDEN);
+	G_MW.close_req = true;
 }
 
 static void build_memory(lv_obj_t *scr)
 {
-	lv_obj_t *p = ui_panel(scr, C_KEYER_X, C_KEYER_Y, C_KEYER_W, C_MEM_H, NULL);
+	lv_obj_t *p = ui_panel(scr, 0, 0, C_KEYER_W, C_MEM_H, NULL);	/* the whole Memory window (2026-12-22) */
 	lv_obj_t *t;
 
 	G_P.memory_panel = p;
@@ -811,16 +833,12 @@ static void build_memory(lv_obj_t *scr)
 	G_P.mem_edit_btn[1] = panel_button(p, 58, 312, 40, LV_SYMBOL_DOWN, on_mem_edit, (void *)(intptr_t)1);
 	G_P.mem_edit_btn[2] = panel_button(p, 112, 312, 86, "INSERT", on_mem_edit, (void *)(intptr_t)2);
 	G_P.mem_edit_btn[3] = panel_button(p, 204, 312, 86, "DELETE", on_mem_edit, (void *)(intptr_t)3);
-	G_P.mem_edit_btn[4] = panel_button(p, 304, 312, 120, "WRITE BACK", on_mem_write_back, NULL);
-	G_P.mem_edit_btn[5] = panel_button(p, 430, 312, 80, "UNDO", on_mem_undo, NULL);
 
 	panel_button(p, 14, 346, 96, "READ ALL", on_mem_read_all, NULL);
 	G_P.mem_direct[0] = panel_button(p, 124, 346, 96, "RECALL", on_mem_recall, NULL);
 	G_P.mem_direct[1] = panel_button(p, 234, 346, 96, "WRITE", on_mem_write, NULL);
 	G_P.mem_direct[2] = panel_button(p, 344, 346, 96, "CLEAR", on_mem_clear, NULL);
 	panel_button(p, 476, 346, 80, "CLOSE", on_mem_close, NULL);
-	ui_panel_draggable(p);	/* 2026-12-22: moved off the frequency while editing */
-	lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
 }
 
 // Write back: one channel a pass; at the end every channel read again
@@ -917,6 +935,12 @@ static void update_memory(const struct link_view *v)
 			lv_table_set_cell_value(G_P.mem_table, row, 3, name);
 		}
 	}
+
+	// The fields after the picked channel as the table now has it (2026-12-22: after a DELETE
+	// they still showed the channel that went), not over what was typed into NAME or FREQ
+	if (strcmp(lv_textarea_get_text(G_P.mem_name), G_P.mem_filled_name) == 0 &&
+			strcmp(lv_textarea_get_text(G_P.mem_freq), G_P.mem_filled_freq) == 0)
+		mem_fields_fill();
 }
 
 //
@@ -933,7 +957,7 @@ void ui_panels_create(lv_obj_t *screen, struct prefs *prefs, void (*changed)(voi
 	build_keyer(screen);
 	build_voice(screen);
 	build_setmode(screen);
-	build_memory(screen);
+	/* Memory: a window of its own, opened from main.c (2026-12-22) */
 }
 
 void ui_panels_keyer_toggle(void)
@@ -968,6 +992,8 @@ void ui_panels_update(const struct link_view *v)
 		update_setmode(v);
 	if (G_P.memory_panel != NULL)
 		update_memory(v);
+	else
+		mem_write_step();	/* an edit being written goes on with the window closed */
 	update_keyer(v);
 }
 
@@ -1006,22 +1032,146 @@ bool ui_panels_setmode_open(void)
 	return G_P.setmode != NULL && !lv_obj_has_flag(G_P.setmode, LV_OBJ_FLAG_HIDDEN);
 }
 
-// Opening Memory reads the channels the first time
+// The Memory window's display scales with the window (ui_sdl); the layout stays
+static void mem_window_fit(lv_display_t *disp, int32_t w, int32_t h, void *user)
+{
+	(void)disp;
+	(void)w;
+	(void)h;
+	(void)user;
+}
+
+static bool mem_window_open(void)
+{
+	SDL_Window *sw;
+	lv_obj_t *scr;
+
+	if (G_MW.open)
+		return true;
+	memset(&G_MW, 0, sizeof(G_MW));
+	G_MW.disp = lv_sdl_window_create(C_KEYER_W, C_MEM_H);
+	if (G_MW.disp == NULL)
+		return false;
+	G_MW.open = true;
+	lv_sdl_window_set_title(G_MW.disp, "Memory");
+	ui_sdl_scalable(G_MW.disp, C_KEYER_W, C_MEM_H, mem_window_fit, NULL);
+	sw = SDL_RenderGetWindow(lv_sdl_window_get_renderer(G_MW.disp));
+	G_MW.win_id = sw != NULL ? SDL_GetWindowID(sw) : 0;
+	ui_sdl_owned(sw);	/* above the main window */
+
+	// Its own pointer and keyboard (NAME and FREQ are typed into), as the CW decoder window
+	G_MW.mouse = lv_sdl_mouse_create();
+	if (G_MW.mouse != NULL)
+		lv_indev_set_display(G_MW.mouse, G_MW.disp);
+	G_MW.group = lv_group_create();
+	G_MW.kbd = lv_sdl_keyboard_create();
+	if (G_MW.kbd != NULL) {
+		lv_indev_set_display(G_MW.kbd, G_MW.disp);
+		lv_indev_set_group(G_MW.kbd, G_MW.group);
+	}
+
+	scr = lv_display_get_screen_active(G_MW.disp);
+	lv_obj_set_style_bg_color(scr, lv_color_hex(UI_C_PANEL_BG), 0);
+	lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+	lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+	build_memory(scr);
+	lv_group_add_obj(G_MW.group, G_P.mem_name);
+	lv_group_add_obj(G_MW.group, G_P.mem_freq);
+	if (G_P.mem_edit.active)	/* an edit still being written */
+		mem_editing(true);
+	G_P.mem_have_range = false;	/* the table at the next update */
+	mem_fields_fill();
+	mem_title();
+	return true;
+}
+
+void ui_panels_memory_close(void)
+{
+	if (!G_MW.open)
+		return;
+	if (G_MW.mouse != NULL)
+		lv_indev_delete(G_MW.mouse);
+	if (G_MW.kbd != NULL)
+		lv_indev_delete(G_MW.kbd);
+	if (G_MW.group != NULL)
+		lv_group_delete(G_MW.group);
+	ui_sdl_forget(G_MW.disp);
+	lv_display_delete(G_MW.disp);	/* the SDL window and its widgets go with it */
+	memset(&G_MW, 0, sizeof(G_MW));
+
+	// No widget left to point at; the channel picked, the edit and the table cache stay
+	G_P.memory_panel = NULL;
+	G_P.mem_title = NULL;
+	G_P.mem_table = NULL;
+	G_P.mem_name = NULL;
+	G_P.mem_freq = NULL;
+	G_P.mem_mode = NULL;
+	G_P.mem_tone = NULL;
+	G_P.mem_ctcss = NULL;
+	G_P.mem_name_btn = NULL;
+	memset(G_P.mem_edit_btn, 0, sizeof(G_P.mem_edit_btn));
+	memset(G_P.mem_direct, 0, sizeof(G_P.mem_direct));
+}
+
+// Opening Memory reads the channels the first time; called from the main loop (main.c)
 void ui_panels_memory_toggle(void)
 {
 	int first;
 	int count;
 	struct radio_memory m;
 
-	toggle(G_P.memory_panel);
-	if (!ui_panels_memory_open())
+	if (G_MW.open) {
+		ui_panels_memory_close();
 		return;
-	G_P.mem_have_range = false;		/* shown again at the next update */
+	}
+	if (!mem_window_open())
+		return;
 	if (link_memory_range(&first, &count) && !link_memory_get(first, &m))
 		link_memory_read_all();
 }
 
 bool ui_panels_memory_open(void)
 {
-	return G_P.memory_panel != NULL && !lv_obj_has_flag(G_P.memory_panel, LV_OBJ_FLAG_HIDDEN);
+	return G_MW.open;
+}
+
+bool ui_panels_memory_take_close(void)
+{
+	const bool req = G_MW.open && G_MW.close_req;
+
+	G_MW.close_req = false;
+	return req;
+}
+
+bool ui_panels_memory_window(uint32_t sdl_window_id)
+{
+	return G_MW.open && sdl_window_id != 0 && sdl_window_id == G_MW.win_id;
+}
+
+bool ui_panels_memory_position(int *x, int *y)
+{
+	SDL_Window *sw = G_MW.open ? SDL_GetWindowFromID(G_MW.win_id) : NULL;
+
+	if (sw == NULL)
+		return false;
+	SDL_GetWindowPosition(sw, x, y);
+	return true;
+}
+
+bool ui_panels_memory_size(int *w, int *h)
+{
+	if (!G_MW.open)
+		return false;
+	ui_sdl_get_size(G_MW.disp, w, h);
+	return *w > 0 && *h > 0;
+}
+
+void ui_panels_memory_place(int x, int y, int w, int h)
+{
+	SDL_Window *sw = G_MW.open ? SDL_GetWindowFromID(G_MW.win_id) : NULL;
+
+	if (sw == NULL)
+		return;
+	SDL_SetWindowPosition(sw, x, y);
+	ui_sdl_set_size(G_MW.disp, w, h);
 }

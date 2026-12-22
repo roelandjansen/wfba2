@@ -77,6 +77,7 @@ struct prog {
 	size_t n_closed;
 	bool scope_toggle[2];
 	bool cwdec_toggle;	/* the CW decoder window: open or close it in the main loop */
+	bool memory_toggle;	/* the Memory window: the same (2026-12-22) */
 	bool dstar_toggle;	/* the D-STAR window: open or close it in the main loop */
 	bool dstar_held;	/* remembered open, closed while the rig in use has no D-STAR (2026-12-13) */
 	bool ascope_toggle;	/* the audio scope window: open or close it in the main loop */
@@ -139,7 +140,7 @@ static void handle_wheel(void)
 		if (scope >= 0)
 			ui_scope_wheel(scope, G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
 		else if (G.wheel[i].win == G.main_win && !ui_connect_is_open() && !ui_panels_keyer_open() && !ui_panels_voice_open() &&
-				!ui_panels_setmode_open() && !ui_panels_memory_open())
+				!ui_panels_setmode_open())	/* Memory: a window of its own (2026-12-22) */
 			ui_main_wheel(G.wheel[i].x, G.wheel[i].y, G.wheel[i].dy);
 	}
 	G.n_wheel = 0;
@@ -302,6 +303,49 @@ static void on_cwdec_toggle(void)
 }
 
 //
+// The Memory window (2026-12-22: was a panel inside the main window): where it was, opened
+// and closed in the main loop as the CW decoder window
+//
+
+static void remember_memory(bool open)
+{
+	struct prefs_win *w = &G.prefs.win[PREFS_WIN_MEMORY];
+	int x;
+	int y;
+	int width;
+	int height;
+
+	if (ui_panels_memory_position(&x, &y)) {
+		w->valid = true;
+		w->x = x;
+		w->y = y;
+		if (ui_panels_memory_size(&width, &height)) {
+			w->w = width;
+			w->h = height;
+		}
+	}
+	w->open = open;
+}
+
+static void memory_toggle_now(void)
+{
+	const struct prefs_win *w = &G.prefs.win[PREFS_WIN_MEMORY];
+
+	if (ui_panels_memory_open()) {
+		remember_memory(false);
+		ui_panels_memory_close();
+		return;
+	}
+	ui_panels_memory_toggle();
+	if (!ui_panels_memory_open()) {
+		ui_main_set_status("Could not open the Memory window");
+		return;
+	}
+	if (w->valid)
+		ui_panels_memory_place(w->x, w->y, w->w, w->h);
+}
+
+//
 // The audio scope window: as the CW decoder window
 //
 
@@ -385,6 +429,7 @@ static void remember_windows(void)
 	for (int ms = 0; ms < 2; ms++)
 		remember_scope(ms, ui_scope_is_open(ms));
 	remember_cwdec(ui_cwdec_is_open());
+	remember_memory(ui_panels_memory_open());
 	remember_dstar(ui_dstar_is_open() || G.dstar_held);	/* held: still open for a D-STAR rig */
 	remember_ascope(ui_ascope_is_open());
 }
@@ -418,6 +463,11 @@ static void handle_windows(void)
 			ui_dstar_close();
 			continue;
 		}
+		if (ui_panels_memory_window(G.closed[i])) {	/* the Memory window's close button */
+			remember_memory(false);
+			ui_panels_memory_close();
+			continue;
+		}
 		if (ui_cwdec_window(G.closed[i])) {	/* the CW decoder window's close button */
 			remember_cwdec(false);
 			ui_cwdec_close();
@@ -440,6 +490,14 @@ static void handle_windows(void)
 	if (G.dstar_toggle) {
 		G.dstar_toggle = false;
 		dstar_toggle_now();
+	}
+	if (ui_panels_memory_take_close()) {	/* its CLOSE button */
+		remember_memory(false);
+		ui_panels_memory_close();
+	}
+	if (G.memory_toggle) {
+		G.memory_toggle = false;
+		memory_toggle_now();
 	}
 	if (G.cwdec_toggle) {
 		G.cwdec_toggle = false;
@@ -600,7 +658,7 @@ static void on_setmode_toggle(void)
 
 static void on_memory_toggle(void)
 {
-	ui_panels_memory_toggle();
+	G.memory_toggle = true;	/* a window: opened in the main loop, outside the toolbar's event */
 }
 
 // AF / MUTE (wfba2's own level per receiver) into the settings
@@ -908,6 +966,7 @@ int main(int argc, char *argv[])
 	G.scope_toggle[0] = G_START_SCOPE[0];
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
+	G.memory_toggle = G.prefs.win[PREFS_WIN_MEMORY].open;
 	G.dstar_held = G.prefs.win[PREFS_WIN_DSTAR].open;	/* opened once a rig with D-STAR is connected */
 	ui_dstar_book(&G.prefs.dstar, &G.prefs.dstar_acc, prefs_store);
 	ui_dstar_my_locator(G.prefs.my_locator);

@@ -387,27 +387,28 @@ to see what a rig answers.
 - **Set Mode** (toolbar): the rig's level settings, NR, NB and APF level, DIGI-SEL
   shift and filter shape for the selected receiver, COMP level, MONI gain, VOX and
   anti-VOX gain for the rig, and the tone and TSQL frequencies (the CTCSS tones).
-- **Memory** (toolbar): the rig's memory channels in a table (read when it opens, or
-  **READ ALL**); pick a row for **RECALL** (to the VFO), **WRITE** (what the selected
-  receiver is on into it, also in DR: frequency, mode, duplex and offset, tones, UR / R1 /
-  R2, as a record over a channel already read; MW when none is) or **CLEAR**. The edit row
-  rearranges the list: **▲** / **▼**
-  move the picked channel, **INSERT** puts an empty channel in before it (the last channel
-  must be empty), **DELETE** takes it out (the rest move up); changed rows get a * and
-  RECALL / WRITE / CLEAR wait. **WRITE BACK** writes the changed channels to the rig with
-  every field as read (tone, duplex, DV call signs, name), clears the ones now empty and
-  reads them all again; **UNDO** drops the edits. Editing needs every channel read
-  first. Under the table the picked channel's **NAME**, **FREQ** (MHz: 145.5, 145.500 or
-  145.500.000), **MODE** (the rig file's modes), **TONE** (KEEP, OFF, TONE, TSQL) and its
+- **Memory** (toolbar): a window of its own (2026-12-22), so it can sit anywhere on the
+  screen, beside the main window; its place and size come back at the next start, as the
+  other windows'. The rig's memory channels in a table (read when it opens, or **READ
+  ALL**); pick a row for **RECALL** (to the VFO), **WRITE** (what the selected receiver is
+  on into it, also in DR: frequency, mode, duplex and offset, tones, UR / R1 / R2, as a
+  record over a channel already read; MW when none is) or **CLEAR**. The edit row
+  rearranges the list, each step written to the rig at once (2026-12-22; was kept until a
+  WRITE BACK, and meanwhile the other keys stood grey): **▲** / **▼** move the picked
+  channel, **INSERT** puts an empty channel in before it (the last channel must be empty),
+  **DELETE** takes it out (the rest move up). The channels that changed are written with
+  every field as read (tone, duplex, DV call signs, name), the ones now empty cleared, and
+  all read again; the keys are grey only while that is written. Editing needs every channel
+  read first. Under the table the picked channel's **NAME**, **FREQ** (MHz: 145.5, 145.500
+  or 145.500.000), **MODE** (the rig file's modes), **TONE** (KEEP, OFF, TONE, TSQL) and its
   CTCSS tone; **SET**, or Enter in NAME or FREQ, writes them together (2026-12-22), the rest
   of the channel as the rig holds it (duplex and offset, DTCS, D-STAR calls, the split TX
   set). A channel is so made or changed without tuning the rig first: an empty channel gets
   a FREQ and is made new (filter 1, no data mode, blank calls). KEEP leaves a DTCS or other
   tone setting as it is; another mode drops the data mode. Names: 16 characters on the
-  IC-705 / 7110 / 9700, 10 on the IC-7610 / 785x, printable ASCII. The fields wait during an
-  edit, as RECALL / WRITE / CLEAR. Channel 0 (IC-705, IC-7110) works as any other. The
-  panel can be dragged by its title or any free spot, off the frequency while editing. In
-  the MEMORY
+  IC-705 / 7110 / 9700, 10 on the IC-7610 / 785x, printable ASCII. The fields follow the
+  channel as read back, except what was just typed. Channel 0 (IC-705, IC-7110) works as any
+  other. In the MEMORY
   panel of the main window **MEMO**
   down / up step through the channels, **MW** writes and **M-CLR** clears the one shown.
   **MP-W** / **MP-R** are memo pads kept by wfba2 (the rigs have no CI-V command for

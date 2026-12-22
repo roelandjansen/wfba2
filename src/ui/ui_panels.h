@@ -11,6 +11,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include <lvgl.h>
 
@@ -30,4 +31,14 @@ bool ui_panels_keyer_open(void);
 bool ui_panels_voice_open(void);
 bool ui_panels_setmode_open(void);
 bool ui_panels_memory_open(void);
+
+// The Memory window (2026-12-22, a window of its own; toggle from the main loop): close it,
+// CLOSE pressed (taken once), an SDL event's window is it, its place and size, put it at a
+// place (w, h 0: the design size)
+void ui_panels_memory_close(void);
+bool ui_panels_memory_take_close(void);
+bool ui_panels_memory_window(uint32_t sdl_window_id);
+bool ui_panels_memory_position(int *x, int *y);
+bool ui_panels_memory_size(int *w, int *h);
+void ui_panels_memory_place(int x, int y, int w, int h);
 void ui_panels_update(const struct link_view *v);
