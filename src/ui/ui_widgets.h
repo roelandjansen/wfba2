@@ -24,9 +24,6 @@ enum ui_tag_style {
 
 lv_obj_t *ui_box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t bg);
 lv_obj_t *ui_panel(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, const char *title);
-// A panel moved by dragging it where it shows nothing to press (its title, between the
-// controls), kept inside its parent (2026-12-22: the Memory panel over the frequency)
-void ui_panel_draggable(lv_obj_t *panel);
 lv_obj_t *ui_text(lv_obj_t *parent, int32_t x, int32_t y, const char *text, const lv_font_t *font, uint32_t color);
 
 //

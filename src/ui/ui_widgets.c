@@ -66,56 +66,6 @@ lv_obj_t *ui_panel(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h,
 	return p;
 }
 
-// The drag from where it started: the pointer and the panel then, the panel moved by what
-// the pointer moved since (2026-12-22: by LVGL's per-event vector it lagged behind, about
-// 60 %, the screen's scrolling took the rest)
-static struct {
-	lv_point_t from;
-	int32_t x;
-	int32_t y;
-} G_DRAG;
-
-static void on_panel_drag(lv_event_t *e)
-{
-	lv_obj_t *p = lv_event_get_current_target(e);
-	lv_obj_t *parent = lv_obj_get_parent(p);
-	lv_indev_t *in = lv_indev_active();
-	lv_point_t at;
-	int32_t x;
-	int32_t y;
-
-	if (in == NULL || parent == NULL)
-		return;
-	lv_indev_get_point(in, &at);
-	if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
-		G_DRAG.from = at;
-		G_DRAG.x = lv_obj_get_x(p);
-		G_DRAG.y = lv_obj_get_y(p);
-		return;
-	}
-	x = G_DRAG.x + (at.x - G_DRAG.from.x);
-	y = G_DRAG.y + (at.y - G_DRAG.from.y);
-	// Inside the parent: never off the window
-	if (x > lv_obj_get_width(parent) - lv_obj_get_width(p))
-		x = lv_obj_get_width(parent) - lv_obj_get_width(p);
-	if (y > lv_obj_get_height(parent) - lv_obj_get_height(p))
-		y = lv_obj_get_height(parent) - lv_obj_get_height(p);
-	if (x < 0)
-		x = 0;
-	if (y < 0)
-		y = 0;
-	lv_obj_set_pos(p, x, y);
-}
-
-void ui_panel_draggable(lv_obj_t *panel)
-{
-	lv_obj_add_flag(panel, LV_OBJ_FLAG_CLICKABLE);
-	lv_obj_remove_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
-	lv_obj_remove_flag(panel, LV_OBJ_FLAG_SCROLL_CHAIN);	/* no screen scrolling with it */
-	lv_obj_add_event_cb(panel, on_panel_drag, LV_EVENT_PRESSED, NULL);
-	lv_obj_add_event_cb(panel, on_panel_drag, LV_EVENT_PRESSING, NULL);
-}
-
 //
 // Buttons: dark gradient, light text, optional indicator bar on the left; CHECKED
 // is the selected key (blue), DISABLED a flat grey
