@@ -245,7 +245,7 @@ struct ui_main {
 	lv_obj_t *btn_mode[7];		/* SSB, CW, RTTY, PSK, AM, FM (DV): the selected receiver's blue */
 	size_t n_mode_keys;
 	int active;			/* the selected receiver: 0 MAIN, 1 SUB */
-	int mem_channel;		/* the rig's memory channel, 0 unknown */
+	int mem_channel;		/* the rig's memory channel, -1 unknown (0 is a channel: MemStart 0) */
 	lv_obj_t *btn_group[2];	/* GROUP down / up: rigs with Memory Group (addition 60) */
 	bool connected;
 
@@ -323,13 +323,15 @@ static void on_setmode(lv_event_t *e)
 // receiver's VFO into the channel, M-CLR clears it
 //
 
+// The channel MW / M-CLR act on, -1 none (2026-12-22: 0 meant none, but the IC-705 and
+// IC-7110 have a channel 0 (MemStart 0): with the MEMO on it, MW and M-CLR did nothing)
 static int memo_channel(void)
 {
 	int first;
 	int count;
 
 	if (!link_memory_range(&first, &count))
-		return 0;
+		return -1;
 	return G_UI.mem_channel >= first && G_UI.mem_channel < first + count ? G_UI.mem_channel : first;
 }
 
@@ -369,14 +371,14 @@ static void on_memo_pad(lv_event_t *e)
 static void on_mw(lv_event_t *e)
 {
 	(void)e;
-	if (memo_channel() > 0)
+	if (memo_channel() >= 0)
 		link_memory_write(memo_channel());
 }
 
 static void on_mclr(lv_event_t *e)
 {
 	(void)e;
-	if (memo_channel() > 0)
+	if (memo_channel() >= 0)
 		link_memory_clear(memo_channel());
 }
 
@@ -2925,8 +2927,8 @@ void ui_main_update(const struct link_view *v)
 		char memo[48];
 		struct radio_memory m;
 
-		G_UI.mem_channel = connected && st->mem_channel.valid ? st->mem_channel.value : 0;
-		if (G_UI.mem_channel <= 0)
+		G_UI.mem_channel = connected && st->mem_channel.valid ? st->mem_channel.value : -1;
+		if (G_UI.mem_channel < 0)
 			snprintf(memo, sizeof(memo), "--");
 		else if (!link_memory_get(G_UI.mem_channel, &m))
 			snprintf(memo, sizeof(memo), "%d:", G_UI.mem_channel);
