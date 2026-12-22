@@ -401,8 +401,8 @@ to see what a rig answers.
   **SET NAME** (2026-12-22): only the name changes, the rest of the channel stays as the rig
   holds it (16 characters on the IC-705 / 7110 / 9700, 10 on the IC-7610 / 785x; printable
   ASCII). An empty channel is written first (WRITE or MW). NAME waits during an edit, as
-  RECALL / WRITE / CLEAR. Channel 0 (IC-705, IC-7110) works as any other. Editing needs every channel read
-  first. In the MEMORY panel of the main window **MEMO**
+  RECALL / WRITE / CLEAR. Channel 0 (IC-705, IC-7110) works as any other. In the MEMORY
+  panel of the main window **MEMO**
   down / up step through the channels, **MW** writes and **M-CLR** clears the one shown.
   **MP-W** / **MP-R** are memo pads kept by wfba2 (the rigs have no CI-V command for
   theirs), as the rig's: MP-W writes the selected receiver's frequency and mode to the
