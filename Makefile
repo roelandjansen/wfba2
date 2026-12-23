@@ -7,6 +7,9 @@
 # make shot            renders the main window to build/<variant>/shot.png
 # make static          build/<variant>/wfba2-static: SDL2 linked in (glibc, X11 / Wayland,
 #                      ALSA / PulseAudio stay shared), and stripped copies to compare sizes
+# make static SDL2_SRC=build   the same with SDL2 built from source (tools/sdl2-static.sh,
+#                      build/sdl2-static): only glibc linked; for distributions without
+#                      a static libSDL2.a (openSUSE Tumbleweed)
 # make dist            build/<variant>/dist/wfba2-<version>-linux-<arch>.tar.gz: the program,
 #                      its rig files and the licences
 # make deploy          make dist unpacked into DEPLOY_DIR (~/wfba2, replaced whole), with the

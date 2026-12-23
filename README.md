@@ -482,6 +482,16 @@ also writes stripped copies and lists the sizes; on Debian: 1.6 MB stripped as u
 with SDL2 inside (7.2 / 9.4 MB with debug information). A fully static binary would need
 SDL2 and alsa-lib built from source.
 
+`make static SDL2_SRC=build` builds SDL2 2.32.10 from source first (`tools/sdl2-static.sh`, once,
+into `build/sdl2-static`; `make clean` leaves it): the release tarball from GitHub, checked
+against its SHA-256, configured static only. That SDL loads X11 / Wayland and ALSA /
+PulseAudio itself when it starts, so the program links against glibc alone (`ldd`: libc,
+libm) and runs on whatever desktop the machine has; 4.0 MB stripped. For distributions without
+a static `libSDL2.a`, such as openSUSE Tumbleweed (sdl2-compat, shared only). It needs
+cmake, curl and the -devel packages of X11 (libX11, libXext, libXcursor, libXi, libXrandr,
+libXfixes, libXss), Wayland (wayland, libxkbcommon, libdecor), ALSA and PulseAudio to compile;
+a backend whose headers are missing is left out of that SDL.
+
 ## Testing without a radio: fakerig
 
 `fakerig` (built with wfba2) is a fake Icom LAN radio on this computer. It speaks the
