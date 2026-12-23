@@ -495,7 +495,10 @@ a backend whose headers are missing is left out of that SDL.
 Changing SDL2_SRC relinks the static program. `make dist-static` and `make deploy-static`
 are `make dist` / `make deploy` with it: `wfba2-<version>-linux-<arch>-static.tar.gz`, SDL2's
 licence in `share/doc/wfba2/licences/`; SDL2_SRC=build works for them too, e.g.
-`make deploy-static SDL2_SRC=build`.
+`make deploy-static SDL2_SRC=build`. `make install-static` is `make install` with it (SDL2's licence
+with the others; `make uninstall` as ever). SDL2_SRC need not be given: `system` where the
+compiler finds a `libSDL2.a`, else `build` (on Tumbleweed plain `make dist-static` builds SDL2).
+`make install` and the archives install the program stripped.
 
 ## Testing without a radio: fakerig
 

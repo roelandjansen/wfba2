@@ -18,6 +18,8 @@ set -euo pipefail
 # tools/install.sh install PROGRAM APP_DIR PREFIX [DESTDIR]
 # tools/install.sh uninstall PREFIX [DESTDIR]
 #
+# WFBA2_SDL2_LICENCE (make install-static): SDL2's licence file, installed in licences/
+#
 
 #
 # The rig files wfba2 can use: Icom CI-V rigs, the Icom default and the X6100
@@ -80,7 +82,7 @@ do_install() {
 	fi
 	install -d -m 0755 -- "${L_ROOT}/bin" "${L_SHARE}/wfba2/rigs" "${L_SHARE}/applications" \
 		"${L_SHARE}/doc/wfba2/licences"
-	install -m 0755 -- "${L_PROGRAM}" "${L_ROOT}/bin/wfba2"
+	install -s -m 0755 -- "${L_PROGRAM}" "${L_ROOT}/bin/wfba2"	# stripped (2026-12-23), as the archive
 	L_RIGS="$(copy_rigs "${L_APP}" "${L_SHARE}/wfba2/rigs")"
 
 	sed -e "s|^Exec=.*|Exec=${L_PREFIX}/bin/wfba2|" -- data/applications/wfba2.desktop > "${L_SHARE}/applications/wfba2.desktop"
@@ -95,6 +97,10 @@ do_install() {
 	install -m 0644 -- "${L_APP}/third_party/lvgl/LICENCE.txt" "${L_SHARE}/doc/wfba2/licences/lvgl-LICENCE.txt"
 	install -m 0644 -- "${L_APP}/third_party/opus/COPYING" "${L_SHARE}/doc/wfba2/licences/opus-COPYING"
 	install -m 0644 -- "${L_APP}/third_party/adpcm/license.txt" "${L_SHARE}/doc/wfba2/licences/adpcm-xq-license.txt"
+	# make install-static (2026-12-23): SDL2 is in the program, its licence with the others
+	if [[ -n "${WFBA2_SDL2_LICENCE:-}" ]]; then
+		install -m 0644 -- "${WFBA2_SDL2_LICENCE}" "${L_SHARE}/doc/wfba2/licences/SDL2-LICENSE.txt"
+	fi
 
 	if [[ -z "${L_DESTDIR}" ]]; then
 		refresh "${L_SHARE}"

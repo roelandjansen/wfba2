@@ -70,7 +70,11 @@ static: $(STATIC_OUT)
 	strip -o $(OUT)-stripped $(OUT)
 	@ls -l $(OUT) $(OUT)-stripped $(STATIC_OUT) $(STATIC_OUT)-stripped | awk '{ printf "%10d  %s\n", $$5, $$9 }'
 
-SDL2_SRC ?= system
+# system: the distribution's libSDL2.a; build: SDL2 from source (below). Not given: system
+# where the compiler finds a libSDL2.a, else build (2026-12-23: plain make dist-static on
+# openSUSE Tumbleweed stopped at "cannot find -lSDL2")
+C_SYS_SDL2_A := $(shell $(CC) -print-file-name=libSDL2.a 2>/dev/null)
+SDL2_SRC ?= $(if $(filter /%,$(C_SYS_SDL2_A)),system,build)
 
 # SDL2_SRC as last linked (2026-12-23): rewritten only when it changes, so switching
 # between system and build relinks the static program
@@ -197,6 +201,12 @@ DESTDIR ?=
 
 install: $(OUT)
 	tools/install.sh install $(OUT) $(APP) $(PREFIX) $(DESTDIR)
+
+# make install-static (2026-12-23): the same with the static program and SDL2's licence;
+# make uninstall removes either
+.PHONY: install-static
+install-static: $(STATIC_OUT)
+	WFBA2_SDL2_LICENCE="$(SDL2_LICENCE)" tools/install.sh install $(STATIC_OUT) $(APP) $(PREFIX) $(DESTDIR)
 
 uninstall:
 	tools/install.sh uninstall $(PREFIX) $(DESTDIR)
