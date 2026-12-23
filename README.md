@@ -469,6 +469,13 @@ program, else the submodule's `rigs/` in the source tree.
 
 `make shot` renders the main window to `build/release/shot.png` without a display.
 
+`make static` links SDL2 into the program (`build/release/wfba2-static`, 2026-12-23); glibc and
+the desktop libraries SDL uses (X11 / Wayland, ALSA / PulseAudio) stay shared: most
+distributions have no static library for them, and they belong to the machine anyway. It
+also writes stripped copies and lists the sizes; on Debian: 1.6 MB stripped as usual, 3.5 MB
+with SDL2 inside (7.2 / 9.4 MB with debug information). A fully static binary would need
+SDL2 and alsa-lib built from source.
+
 ## Testing without a radio: fakerig
 
 `fakerig` (built with wfba2) is a fake Icom LAN radio on this computer. It speaks the

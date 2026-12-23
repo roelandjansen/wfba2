@@ -5,6 +5,8 @@
 # make [DEBUG=1]
 # make test
 # make shot            renders the main window to build/<variant>/shot.png
+# make static          build/<variant>/wfba2-static: SDL2 linked in (glibc, X11 / Wayland,
+#                      ALSA / PulseAudio stay shared), and stripped copies to compare sizes
 # make dist            build/<variant>/dist/wfba2-<version>-linux-<arch>.tar.gz: the program,
 #                      its rig files and the licences
 # make deploy          make dist unpacked into DEPLOY_DIR (~/wfba2, replaced whole), with the
