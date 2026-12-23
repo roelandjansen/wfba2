@@ -826,6 +826,9 @@ static void build_memory(lv_obj_t *scr)
 	lv_obj_t *t;
 
 	G_P.memory_panel = p;
+	// The whole window: nothing to scroll (2026-12-22: a scroll bar stood along its right edge)
+	lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_scrollbar_mode(p, LV_SCROLLBAR_MODE_OFF);
 	G_P.mem_title = ui_text(p, 14, 6, "MEMORY", UI_F_BUTTON, UI_C_PANEL_TITLE);
 	t = lv_table_create(p);
 	lv_obj_set_pos(t, 10, 30);

@@ -645,6 +645,14 @@ bool ui_sdl_wheel_widget(uint32_t window_id, int dy)
 			}
 			return true;
 		}
+		// An open dropdown's list (2026-12-22: the Memory window's MODE list did not scroll
+		// on the wheel; it is on the top layer, found first)
+		if (lv_obj_check_type(o, &lv_dropdownlist_class)) {
+			const int32_t row = lv_font_get_line_height(lv_obj_get_style_text_font(o, LV_PART_MAIN)) + 8;
+
+			lv_obj_scroll_by_bounded(o, 0, dy * row, LV_ANIM_OFF);
+			return true;
+		}
 		if (lv_obj_check_type(o, &lv_table_class)) {
 			const int32_t row = lv_font_get_line_height(lv_obj_get_style_text_font(o, LV_PART_ITEMS)) + 6;
 
