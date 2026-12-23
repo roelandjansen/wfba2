@@ -10,6 +10,8 @@
 # make static SDL2_SRC=build   the same with SDL2 built from source (tools/sdl2-static.sh,
 #                      build/sdl2-static): only glibc linked; for distributions without
 #                      a static libSDL2.a (openSUSE Tumbleweed)
+# make dist-static     make dist with the static program: ...-linux-<arch>-static.tar.gz
+# make deploy-static   make deploy with that archive (SDL2_SRC=build works for both)
 # make dist            build/<variant>/dist/wfba2-<version>-linux-<arch>.tar.gz: the program,
 #                      its rig files and the licences
 # make deploy          make dist unpacked into DEPLOY_DIR (~/wfba2, replaced whole), with the

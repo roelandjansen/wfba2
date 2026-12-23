@@ -72,6 +72,17 @@ static: $(STATIC_OUT)
 
 SDL2_SRC ?= system
 
+# SDL2_SRC as last linked (2026-12-23): rewritten only when it changes, so switching
+# between system and build relinks the static program
+SDL2_SRC_STAMP := $(BUILD)/sdl2-src.stamp
+
+.PHONY: FORCE
+FORCE:
+
+$(SDL2_SRC_STAMP): FORCE
+	@mkdir -p $(BUILD)
+	@if [ "$$(cat $@ 2>/dev/null)" != "$(SDL2_SRC)" ]; then printf '%s\n' "$(SDL2_SRC)" > $@; fi
+
 ifeq ($(SDL2_SRC),build)
 #
 # SDL2_SRC=build (2026-12-23): SDL2 from source, static, by tools/sdl2-static.sh under
@@ -85,12 +96,12 @@ SDL2_STATIC_LIB := $(SDL2_STATIC_DIR)/install/lib/libSDL2.a
 $(SDL2_STATIC_LIB):
 	tools/sdl2-static.sh $(SDL2_STATIC_DIR) >/dev/null
 
-$(STATIC_OUT): $(OBJS) $(OUT) $(SDL2_STATIC_LIB)
+$(STATIC_OUT): $(OBJS) $(OUT) $(SDL2_STATIC_LIB) $(SDL2_SRC_STAMP)
 	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS) $(SDL2_STATIC_LIB) \
 		$$(PKG_CONFIG_PATH=$(SDL2_STATIC_DIR)/install/lib/pkgconfig pkg-config --libs --static sdl2 | \
 		sed -e 's/-lSDL2\b//' -e 's/-L[^ ]*//g') -lm -lpthread -ldl
 else
-$(STATIC_OUT): $(OBJS) $(OUT)
+$(STATIC_OUT): $(OBJS) $(OUT) $(SDL2_SRC_STAMP)
 	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS) -Wl,-Bstatic -lSDL2 -Wl,-Bdynamic $(C_SDL_STATIC_DEPS) -lm -lpthread -ldl
 endif
 
@@ -156,6 +167,25 @@ dist: $(OUT)
 DEPLOY_DIR ?= $(HOME)/wfba2
 
 deploy: dist
+	tools/deploy.sh "$(BUILD)/dist/$$(cat $(BUILD)/dist/LATEST)" "$(DEPLOY_DIR)"
+
+#
+# make dist-static / deploy-static (2026-12-23): the same with the static program (make
+# static, SDL2_SRC as there), the archive named ...-static, SDL2's licence in licences/.
+# deploy-static replaces DEPLOY_DIR as deploy does
+#
+
+# SDL2's licence: from the source build, else the distribution's copy (recursive: looked up
+# when the archive is made, after SDL2 is built)
+SDL2_LICENCE = $(firstword $(wildcard $(SDL2_STATIC_DIR)/SDL2-*/LICENSE.txt) \
+	$(wildcard /usr/share/doc/libsdl2-dev/copyright /usr/share/doc/libsdl2-2.0-0/copyright \
+	/usr/share/licenses/SDL2/LICENSE.txt /usr/share/licenses/libSDL2-2_0-0/LICENSE.txt))
+
+.PHONY: dist-static deploy-static
+dist-static: $(STATIC_OUT)
+	tools/dist.sh $(STATIC_OUT) $(APP) $(BUILD)/dist -static $(SDL2_LICENCE)
+
+deploy-static: dist-static
 	tools/deploy.sh "$(BUILD)/dist/$$(cat $(BUILD)/dist/LATEST)" "$(DEPLOY_DIR)"
 
 #

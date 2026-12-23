@@ -12,12 +12,17 @@ set -euo pipefail
 #	wfba2-<version>-linux-<arch>/share/doc/wfba2/README.md, LICENSE, licences/
 #	wfba2-<version>-linux-<arch>/INSTALL.md
 #
-# tools/dist.sh PROGRAM APP_DIR OUT_DIR
+# tools/dist.sh PROGRAM APP_DIR OUT_DIR [SUFFIX [LICENCE]]
+#
+# SUFFIX (make dist-static, 2026-12-23: "-static") goes after the archive's name; LICENCE is
+# one more file for licences/ (SDL2's, linked into the static program)
 #
 
 readonly C_PROGRAM="${1:?program}"
 readonly C_APP="${2:?libx6100_app directory}"
 readonly C_OUT="${3:?output directory}"
+readonly C_SUFFIX="${4:-}"
+readonly C_LICENCE="${5:-}"
 
 G_STAGE=""
 
@@ -116,7 +121,7 @@ main() {
 		exit 1
 	fi
 	L_VERSION="$(version)"
-	L_NAME="wfba2-${L_VERSION}-linux-$(uname -m)"
+	L_NAME="wfba2-${L_VERSION}-linux-$(uname -m)${C_SUFFIX}"
 	G_STAGE="$(mktemp -d)"
 	L_ROOT="${G_STAGE}/${L_NAME}"
 
@@ -132,6 +137,9 @@ main() {
 	cp -- "${C_APP}/third_party/opus/COPYING" "${L_ROOT}/share/doc/wfba2/licences/opus-COPYING"
 	cp -- "${C_APP}/third_party/adpcm/license.txt" "${L_ROOT}/share/doc/wfba2/licences/adpcm-xq-license.txt"
 	cp -- src/ui/ui_font_mono-LICENCE.txt "${L_ROOT}/share/doc/wfba2/licences/dejavu-LICENCE.txt"
+	if [[ -n "${C_LICENCE}" ]]; then
+		cp -- "${C_LICENCE}" "${L_ROOT}/share/doc/wfba2/licences/SDL2-LICENSE.txt"
+	fi
 	write_install "${L_ROOT}/INSTALL.md" "${L_NAME}"
 
 	mkdir -p -- "${C_OUT}"
