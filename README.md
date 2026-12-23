@@ -113,7 +113,8 @@ make test
 
 `make DEBUG=1` builds with AddressSanitizer and UBSan in `build/debug/`.
 
-`make dist` packs `build/release/dist/wfba2-<version>-linux-<arch>.tar.gz`: the program,
+`make dist` packs `build/release/dist/wfba2-<version>-linux-<arch>.tar.gz`: the program
+(stripped, 2026-12-23; `build/release/wfba2` keeps its debug information),
 the rig files it reads (`share/wfba2/rigs`, found next to the program) and the
 licences. Unpack it anywhere and run `bin/wfba2`; it needs SDL2 on the system.
 
