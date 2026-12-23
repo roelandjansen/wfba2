@@ -55,6 +55,25 @@ $(OUT): $(OBJS)
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
 
 #
+# make static (2026-12-23): SDL2 linked in (libSDL2.a), the rest shared: glibc and the
+# desktop libraries SDL talks to (X11 / Wayland, ALSA / PulseAudio), which have no static
+# library on most distributions and belong to the machine it runs on anyway. Also a
+# stripped copy, the size to compare with a stripped normal build
+#
+
+STATIC_OUT := $(BUILD)/wfba2-static
+C_SDL_STATIC_DEPS := $(filter-out -lSDL2,$(shell pkg-config --libs --static sdl2 2>/dev/null))
+
+.PHONY: static
+static: $(STATIC_OUT)
+	strip -o $(STATIC_OUT)-stripped $(STATIC_OUT)
+	strip -o $(OUT)-stripped $(OUT)
+	@ls -l $(OUT) $(OUT)-stripped $(STATIC_OUT) $(STATIC_OUT)-stripped | awk '{ printf "%10d  %s\n", $$5, $$9 }'
+
+$(STATIC_OUT): $(OBJS) $(OUT)
+	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS) -Wl,-Bstatic -lSDL2 -Wl,-Bdynamic $(C_SDL_STATIC_DEPS) -lm -lpthread -ldl
+
+#
 # Unit tests: each tests/*.c is one program, linked with wfba2's app layer and the core
 #
 
