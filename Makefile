@@ -12,6 +12,8 @@
 #                      a static libSDL2.a (openSUSE Tumbleweed)
 # make dist-static     make dist with the static program: ...-linux-<arch>-static.tar.gz
 # make deploy-static   make deploy with that archive (SDL2_SRC=build works for both)
+# make install-static  make install with the static program (make uninstall removes it)
+#                      SDL2_SRC not given: system where a libSDL2.a is found, else build
 # make dist            build/<variant>/dist/wfba2-<version>-linux-<arch>.tar.gz: the program,
 #                      its rig files and the licences
 # make deploy          make dist unpacked into DEPLOY_DIR (~/wfba2, replaced whole), with the
