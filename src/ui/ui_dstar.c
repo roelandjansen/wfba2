@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
@@ -24,6 +25,10 @@
 #define C_RX_H		152	/* + the GPS lines (addition 70) */
 #define C_GREEN		0x4caf50
 #define C_CELL_FONT	UI_F_CALL_MODE
+#define C_HIST_Y	(C_RX_Y + C_RX_H + 26)	/* RX history (2026-12-23), under the receive panel */
+#define C_HIST_H	196
+#define C_HIST_MAX	100		/* entries kept, newest first */
+#define C_HIST_REPEAT_MS	3000	/* busy again without a new caller this long: the same station again */
 
 // The route keys, left to right
 static const struct {
@@ -58,6 +63,28 @@ static struct {
 	char learned[3][DV_FIELD + 1];	/* UR / R1 / R2 last learned from */
 } G_BOOK;
 
+
+// RX history (2026-12-23): every caller heard, newest first, kept apart from the window (it
+// fills while that is closed too) for the session. A new caller (rx_seq) is an entry; the
+// same station again gives no new caller, so the RX status going busy without one for
+// C_HIST_REPEAT_MS is an entry too. Its message is put in when it comes after the call
+struct hist_entry {
+	char utc[9];			/* HH:MM:SS */
+	char call[DV_FIELD + 1];
+	char note[5];
+	char ur[DV_FIELD + 1];
+	char r1[DV_FIELD + 1];
+	char msg[21];
+};
+
+static struct {
+	struct hist_entry e[C_HIST_MAX];
+	int n;
+	uint32_t seq;			/* rx_seq of the newest entry */
+	bool busy_was;
+	uint32_t busy_from;		/* lv_tick_get() the status went busy without a new caller, 0 none */
+	uint32_t changes;		/* bumped with each change: the table again */
+} G_HIST;
 static struct {
 	bool open;
 	lv_display_t *disp;
@@ -99,6 +126,8 @@ static struct {
 	uint32_t rx_seq;
 	uint32_t rx_from;		/* lv_tick_get() last heard */
 
+	lv_obj_t *hist;			/* RX history table (2026-12-23) */
+	uint32_t hist_shown;		/* G_HIST.changes the table has */
 	uint32_t seq_shown;		/* the book as the drop-downs have it */
 	bool usable;			/* connected, the rig sets UR / R1 / R2, a repeater in R1 */
 } G;
@@ -306,6 +335,115 @@ static void fill_lists(void)
 	G.seq_shown = G_BOOK.seq;
 }
 
+
+//
+// RX history (2026-12-23)
+//
+
+// A field as shown in the table: trailing spaces off
+static void hist_copy(char *out, size_t size, const char *in)
+{
+	size_t k;
+
+	snprintf(out, size, "%s", in);
+	for (k = strlen(out); k > 0 && out[k - 1] == ' '; k--)
+		out[k - 1] = '\0';
+}
+
+static void hist_add(const struct link_view *v)
+{
+	struct hist_entry *h;
+	const time_t now = time(NULL);
+	struct tm tm;
+
+	if (G_HIST.n < C_HIST_MAX)
+		G_HIST.n++;
+	memmove(&G_HIST.e[1], &G_HIST.e[0], (size_t)(G_HIST.n - 1) * sizeof(G_HIST.e[0]));
+	h = &G_HIST.e[0];
+	memset(h, 0, sizeof(*h));
+	if (gmtime_r(&now, &tm) != NULL)
+		strftime(h->utc, sizeof(h->utc), "%H:%M:%S", &tm);
+	hist_copy(h->call, sizeof(h->call), v->radio.dv.rx_call);
+	hist_copy(h->note, sizeof(h->note), v->radio.dv.rx_note);
+	hist_copy(h->ur, sizeof(h->ur), v->radio.dv.rx_ur);
+	hist_copy(h->r1, sizeof(h->r1), v->radio.dv.rx_r1);
+	if (v->radio.dv.rx_msg_valid)
+		hist_copy(h->msg, sizeof(h->msg), v->radio.dv.rx_msg);
+	G_HIST.changes++;
+}
+
+// Each pass, the window open or not: a new caller, the same one again, a message late
+static void hist_follow(const struct link_view *v, bool on)
+{
+	const bool heard = on && v->radio.dv.rx_valid && v->radio.dv.rx_seq != 0 && v->radio.dv.rx_seen;
+	const int st = on && v->radio.dv.rx_status.valid ? v->radio.dv.rx_status.value : 0;
+	const bool busy = (st & (RADIO_DV_RX_VOICE | RADIO_DV_RX_SIGNAL)) != 0;
+
+	if (!heard) {
+		G_HIST.busy_was = busy;
+		G_HIST.busy_from = 0;
+		return;
+	}
+	if (v->radio.dv.rx_seq != G_HIST.seq) {
+		G_HIST.seq = v->radio.dv.rx_seq;
+		G_HIST.busy_from = 0;
+		hist_add(v);
+	} else if (busy && !G_HIST.busy_was) {
+		G_HIST.busy_from = lv_tick_get() != 0 ? lv_tick_get() : 1;
+	} else if (G_HIST.busy_from != 0 && lv_tick_elaps(G_HIST.busy_from) >= C_HIST_REPEAT_MS) {
+		G_HIST.busy_from = 0;
+		hist_add(v);	/* no new caller came: the same station again */
+	}
+	G_HIST.busy_was = busy;
+
+	// The message, when it came after the call
+	if (G_HIST.n > 0 && G_HIST.e[0].msg[0] == '\0' && v->radio.dv.rx_msg_valid && v->radio.dv.rx_msg[0] != '\0' &&
+			v->radio.dv.rx_seq == G_HIST.seq) {
+		hist_copy(G_HIST.e[0].msg, sizeof(G_HIST.e[0].msg), v->radio.dv.rx_msg);
+		G_HIST.changes++;
+	}
+}
+
+static void hist_show(void)
+{
+	if (G.hist == NULL || G.hist_shown == G_HIST.changes)
+		return;
+	G.hist_shown = G_HIST.changes;
+	lv_table_set_row_count(G.hist, (uint32_t)G_HIST.n + 1);
+	for (int i = 0; i < G_HIST.n; i++) {
+		const struct hist_entry *h = &G_HIST.e[i];
+		const uint32_t row = (uint32_t)i + 1;
+		char call[DV_FIELD + 8];
+
+		snprintf(call, sizeof(call), "%s%s%s", h->call, h->note[0] != '\0' ? "/" : "", h->note);
+		lv_table_set_cell_value(G.hist, row, 0, h->utc);
+		lv_table_set_cell_value(G.hist, row, 1, call);
+		lv_table_set_cell_value(G.hist, row, 2, h->ur);
+		lv_table_set_cell_value(G.hist, row, 3, h->r1);
+		lv_table_set_cell_value(G.hist, row, 4, h->msg);
+	}
+}
+
+// A row picked: its caller into CALL, to call it back with the CALL key
+static void on_hist_pick(lv_event_t *e)
+{
+	uint32_t row;
+	uint32_t col;
+
+	(void)e;
+	lv_table_get_selected_cell(G.hist, &row, &col);
+	if (row == LV_TABLE_CELL_NONE || row == 0 || (int)row > G_HIST.n || G_HIST.e[row - 1].call[0] == '\0')
+		return;
+	lv_textarea_set_text(G.ta[2], G_HIST.e[row - 1].call);
+	say("CALL filled from the history: CALL to call back");
+}
+
+static void on_hist_clear(lv_event_t *e)
+{
+	(void)e;
+	G_HIST.n = 0;
+	G_HIST.changes++;
+}
 static void build(lv_obj_t *scr)
 {
 	lv_obj_t *lcd;
@@ -431,6 +569,36 @@ static void build(lv_obj_t *scr)
 		lv_obj_set_width(G.rx_gps_msg, UI_DSTAR_W - 2 * C_PAD - 20);
 		lv_label_set_long_mode(G.rx_gps, LV_LABEL_LONG_CLIP);
 		lv_label_set_long_mode(G.rx_gps_msg, LV_LABEL_LONG_CLIP);
+	}
+
+	// RX history (2026-12-23): newest first; a row's caller into CALL; CLEAR empties it
+	{
+		static const char *const C_HEAD[5] = { "UTC", "FROM", "UR", "R1", "MESSAGE" };
+		static const int32_t C_COLW[5] = { 74, 112, 92, 92, 172 };
+		lv_obj_t *b;
+
+		ui_text(scr, C_PAD, C_HIST_Y - 20, "HISTORY", UI_F_TEXT, UI_C_PANEL_TITLE);
+		b = ui_button(scr, UI_DSTAR_W - C_PAD - 72, C_HIST_Y - 24, 72, 20, "CLEAR", false);
+		ui_button_on_click(b, on_hist_clear, NULL);
+		G.hist = lv_table_create(scr);
+		lv_obj_set_pos(G.hist, C_PAD, C_HIST_Y);
+		lv_obj_set_size(G.hist, UI_DSTAR_W - 2 * C_PAD, C_HIST_H);
+		lv_table_set_column_count(G.hist, 5);
+		for (uint32_t c = 0; c < 5; c++) {
+			lv_table_set_column_width(G.hist, c, C_COLW[c]);
+			lv_table_set_cell_value(G.hist, 0, c, C_HEAD[c]);
+		}
+		lv_obj_set_style_text_font(G.hist, UI_F_TEXT, LV_PART_ITEMS);
+		lv_obj_set_style_text_color(G.hist, lv_color_hex(UI_C_LCD_TEXT), LV_PART_ITEMS);
+		lv_obj_set_style_bg_color(G.hist, lv_color_hex(UI_C_LCD_BG), LV_PART_MAIN);
+		lv_obj_set_style_bg_color(G.hist, lv_color_hex(UI_C_LCD_BG), LV_PART_ITEMS);
+		lv_obj_set_style_border_color(G.hist, lv_color_hex(UI_C_PANEL_BORDER), LV_PART_MAIN);
+		lv_obj_set_style_border_width(G.hist, 1, LV_PART_MAIN);
+		lv_obj_set_style_border_width(G.hist, 0, LV_PART_ITEMS);
+		lv_obj_set_style_pad_ver(G.hist, 2, LV_PART_ITEMS);
+		lv_obj_set_style_pad_hor(G.hist, 6, LV_PART_ITEMS);
+		lv_obj_add_event_cb(G.hist, on_hist_pick, LV_EVENT_VALUE_CHANGED, NULL);
+		G.hist_shown = G_HIST.changes - 1;	/* filled at the next update */
 	}
 	fill_lists();
 }
@@ -696,6 +864,7 @@ void ui_dstar_update(const struct link_view *v)
 			book_changed();
 	}
 	// Addition 79: the access repeater the rig sits on, with its frequency and shift
+	hist_follow(v, on);	/* RX history: the window open or not */
 	if (v->dv_acc_valid && G_BOOK.acc != NULL && dv_access_add(G_BOOK.acc, &v->dv_acc))
 		book_changed();
 	if (!G.open)
@@ -747,6 +916,7 @@ void ui_dstar_update(const struct link_view *v)
 	if (strcmp(lv_label_get_text(G.note), t) != 0)
 		lv_label_set_text(G.note, t);
 	update_rx(v, on);
+	hist_show();
 }
 
 void ui_dstar_my_locator(const char *loc)
