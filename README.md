@@ -491,6 +491,10 @@ a static `libSDL2.a`, such as openSUSE Tumbleweed (sdl2-compat, shared only). It
 cmake, curl and the -devel packages of X11 (libX11, libXext, libXcursor, libXi, libXrandr,
 libXfixes, libXss), Wayland (wayland, libxkbcommon, libdecor), ALSA and PulseAudio to compile;
 a backend whose headers are missing is left out of that SDL.
+Changing SDL2_SRC relinks the static program. `make dist-static` and `make deploy-static`
+are `make dist` / `make deploy` with it: `wfba2-<version>-linux-<arch>-static.tar.gz`, SDL2's
+licence in `share/doc/wfba2/licences/`; SDL2_SRC=build works for them too, e.g.
+`make deploy-static SDL2_SRC=build`.
 
 ## Testing without a radio: fakerig
 
