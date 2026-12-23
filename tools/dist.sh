@@ -5,7 +5,7 @@ set -euo pipefail
 # make dist: a tar.gz with the wfba2 program, the rig files it reads (Icom CI-V and the
 # X6100; Kenwood and Yaesu left out) and the licences, laid out as wfba2 looks for them:
 #
-#	wfba2-<version>-linux-<arch>/bin/wfba2, install-desktop.sh
+#	wfba2-<version>-linux-<arch>/bin/wfba2 (stripped), install-desktop.sh
 #	wfba2-<version>-linux-<arch>/share/applications/wfba2.desktop
 #	wfba2-<version>-linux-<arch>/share/icons/hicolor/*/apps/wfba2.*
 #	wfba2-<version>-linux-<arch>/share/wfba2/rigs/*.rig
@@ -127,6 +127,7 @@ main() {
 
 	mkdir -p -- "${L_ROOT}/bin" "${L_ROOT}/share/wfba2/rigs" "${L_ROOT}/share/doc/wfba2/licences"
 	install -m 0755 -- "${C_PROGRAM}" "${L_ROOT}/bin/wfba2"
+	strip -- "${L_ROOT}/bin/wfba2"	# 2026-12-23: the archive stripped; the build keeps its debug info
 	install -m 0755 -- tools/install-desktop.sh "${L_ROOT}/bin/install-desktop.sh"
 	cp -R -- data/applications data/icons "${L_ROOT}/share/"
 	L_RIGS="$(copy_rigs "${L_ROOT}/share/wfba2/rigs")"
