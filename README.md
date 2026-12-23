@@ -345,6 +345,12 @@ to see what a rig answers.
   **REPLY** (top right of RECEIVED, 2026-12-14) sets UR to that caller through the gateway
   (Call PA3XYZ), as the app's route list and x6100_trx's route panel; only for a caller
   heard while connected, and the call goes into the CALL list.
+  **HISTORY** (under RECEIVED, 2026-12-23): every caller heard this session, newest first
+  (at most 100): UTC, caller and note, UR, R1 and its message; the same station again
+  counts too (the receive status busy again without a new caller). It fills while the
+  window is closed. A row puts its caller into CALL, to call it back with the CALL key;
+  **CLEAR** empties it. The window is 222 pixels taller for it (a size kept from before
+  scales it: drag it taller once).
   Decoded as Icom's CI-V reference has it and the IC-9700 answers (traces 2026-12-11;
   `--trace` logs it raw: `rig: DV RX call ... raw ...`). Under it the GPS / D-PRS position the
   caller sends (libx6100_app addition 70): locator, latitude / longitude as the rig shows
