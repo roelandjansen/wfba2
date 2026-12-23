@@ -70,8 +70,29 @@ static: $(STATIC_OUT)
 	strip -o $(OUT)-stripped $(OUT)
 	@ls -l $(OUT) $(OUT)-stripped $(STATIC_OUT) $(STATIC_OUT)-stripped | awk '{ printf "%10d  %s\n", $$5, $$9 }'
 
+SDL2_SRC ?= system
+
+ifeq ($(SDL2_SRC),build)
+#
+# SDL2_SRC=build (2026-12-23): SDL2 from source, static, by tools/sdl2-static.sh under
+# build/sdl2-static (shared by both variants, built once). It loads X11 / Wayland / ALSA /
+# PulseAudio itself at start, so only glibc is linked; for distributions without a static
+# libSDL2.a (openSUSE Tumbleweed). Its link flags come from its sdl2.pc, read when linking
+#
+SDL2_STATIC_DIR := build/sdl2-static
+SDL2_STATIC_LIB := $(SDL2_STATIC_DIR)/install/lib/libSDL2.a
+
+$(SDL2_STATIC_LIB):
+	tools/sdl2-static.sh $(SDL2_STATIC_DIR) >/dev/null
+
+$(STATIC_OUT): $(OBJS) $(OUT) $(SDL2_STATIC_LIB)
+	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS) $(SDL2_STATIC_LIB) \
+		$$(PKG_CONFIG_PATH=$(SDL2_STATIC_DIR)/install/lib/pkgconfig pkg-config --libs --static sdl2 | \
+		sed -e 's/-lSDL2\b//' -e 's/-L[^ ]*//g') -lm -lpthread -ldl
+else
 $(STATIC_OUT): $(OBJS) $(OUT)
 	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS) -Wl,-Bstatic -lSDL2 -Wl,-Bdynamic $(C_SDL_STATIC_DEPS) -lm -lpthread -ldl
+endif
 
 #
 # Unit tests: each tests/*.c is one program, linked with wfba2's app layer and the core
