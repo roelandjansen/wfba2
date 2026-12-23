@@ -785,6 +785,41 @@ static void on_mem_close(lv_event_t *e)
 	G_MW.close_req = true;
 }
 
+// The Memory window's dropdowns open upward, over the table (2026-12-22: down they had the
+// 80 pixels under the row, the window's edge; CW and the rest took scrolling). LVGL weighs
+// the room by the main window's height (LV_VER_RES, the default display), so it turned them
+// down again: the list is put above here once open (READY), as tall as the room there
+static void mem_dropdown_place(void *ud)
+{
+	lv_obj_t *dd = ud;
+	lv_obj_t *list = lv_obj_is_valid(dd) ? lv_dropdown_get_list(dd) : NULL;	/* the window may have closed */
+	lv_area_t a;
+	int32_t room;
+
+	if (list == NULL || !lv_dropdown_is_open(dd))
+		return;
+	lv_obj_update_layout(dd);
+	lv_obj_get_coords(dd, &a);
+	room = a.y1 - 4;
+	lv_obj_set_height(list, LV_SIZE_CONTENT);
+	lv_obj_set_style_max_height(list, room > 40 ? room : 40, 0);
+	lv_obj_update_layout(list);
+	lv_obj_align_to(list, dd, LV_ALIGN_OUT_TOP_LEFT, 0, 0);
+}
+
+// READY comes before LVGL places the list: placed after it, at the next timer pass
+static void on_mem_dropdown_open(lv_event_t *e)
+{
+	lv_async_call(mem_dropdown_place, lv_event_get_target(e));
+}
+
+static void mem_dropdown_up(lv_obj_t *dd)
+{
+	lv_dropdown_set_dir(dd, LV_DIR_TOP);
+	lv_dropdown_set_symbol(dd, LV_SYMBOL_UP);
+	lv_obj_add_event_cb(dd, on_mem_dropdown_open, LV_EVENT_READY, NULL);
+}
+
 static void build_memory(lv_obj_t *scr)
 {
 	lv_obj_t *p = ui_panel(scr, 0, 0, C_KEYER_W, C_MEM_H, NULL);	/* the whole Memory window (2026-12-22) */
@@ -852,6 +887,7 @@ static void build_memory(lv_obj_t *scr)
 		lv_obj_set_style_text_font(G_P.mem_mode, UI_F_TEXT, 0);
 		lv_obj_set_style_pad_ver(G_P.mem_mode, 4, 0);
 		lv_dropdown_set_options(G_P.mem_mode, "-");
+		mem_dropdown_up(G_P.mem_mode);
 
 		ui_text(p, 194, 280, "TONE", UI_F_BUTTON, UI_C_PANEL_TITLE);
 		G_P.mem_tone = lv_dropdown_create(p);
@@ -861,6 +897,7 @@ static void build_memory(lv_obj_t *scr)
 		lv_obj_set_style_pad_ver(G_P.mem_tone, 4, 0);
 		lv_dropdown_set_options(G_P.mem_tone, C_MEM_TONES);
 		lv_dropdown_set_selected(G_P.mem_tone, 1);
+		mem_dropdown_up(G_P.mem_tone);
 
 		tones[0] = '\0';
 		for (size_t k = 0; k < ctl_ctcss_count(); k++) {
@@ -878,6 +915,7 @@ static void build_memory(lv_obj_t *scr)
 		lv_obj_set_style_pad_ver(G_P.mem_ctcss, 4, 0);
 		lv_dropdown_set_options(G_P.mem_ctcss, tones);
 		lv_dropdown_set_selected(G_P.mem_ctcss, mem_ctcss_index(885));
+		mem_dropdown_up(G_P.mem_ctcss);
 
 		G_P.mem_name_btn = panel_button(p, 460, 274, 96, "SET", on_mem_set, NULL);
 	}
