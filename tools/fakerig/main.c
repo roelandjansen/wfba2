@@ -150,6 +150,9 @@ static void console_line(struct fakerig *f, char *line)
 		// A WAV as the receiver's audio, once (2026-12-24, RADE modem audio): wav main|sub FILE
 		if (fakerig_play_wav(f, receiver_of(a), b) != 0)
 			printf("wav: %s is no 16-bit mono PCM WAV\n", b);
+	} else if (strcmp(cmd, "scopetx") == 0 && a != NULL) {
+		// Scope rows while transmitting (2026-12-24): scopetx zero (all zero, as an IC-7110), scopetx on
+		fakerig_set_scope_tx_zero(f, strcmp(a, "zero") == 0);
 	} else if (strcmp(cmd, "txrec") == 0 && a != NULL) {
 		// The TX audio to a WAV (2026-12-24, RADE transmit checked): txrec FILE, txrec off
 		if (fakerig_tx_record(f, strcmp(a, "off") == 0 ? NULL : a) != 0)
@@ -191,7 +194,7 @@ static void console_line(struct fakerig *f, char *line)
 	} else if (strcmp(cmd, "quit") == 0) {
 		G_STOP = 1;
 	} else {
-		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, heard CALL [idle]|off, ovf on|off, wav main|sub FILE, txrec FILE|off, rxio main|sub 0-2, sql main|sub open|shut, gap PERCENT, status, values, quit\n");
+		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, heard CALL [idle]|off, ovf on|off, wav main|sub FILE, txrec FILE|off, scopetx zero|on, rxio main|sub 0-2, sql main|sub open|shut, gap PERCENT, status, values, quit\n");
 		fflush(stdout);
 	}
 }
