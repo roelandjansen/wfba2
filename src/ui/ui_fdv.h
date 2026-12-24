@@ -13,7 +13,7 @@
 #include "app/link.h"
 
 #define UI_FDV_W	520
-#define UI_FDV_H	112
+#define UI_FDV_H	144	/* + the call sign line (2026-12-24) */
 
 //
 // Window
