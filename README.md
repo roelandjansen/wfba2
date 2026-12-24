@@ -34,7 +34,12 @@ the IC-785x). GROUP down / up steps the memory groups 00-99 on the IC-705 and IC
 browses the other bands' memories on the IC-9700 (a channel picked there takes its band
 first); it stays disabled on rigs without groups.
 TPF and APF are dim outside RTTY and CW, VSC outside SSB, AM and FM,
-as on the rig.
+as on the rig. **OVF** on the LCD (right of VSC, 2026-12-24) lights red in the active
+receiver's half when the rig reports its ADC overflowing, and stays lit 2 s after the last
+read that had it: the rig is asked about twice a second, a snapshot each time, so a
+lasting overload shows steadily and a single peak caught does not flicker; a short peak
+between reads is not seen. The cue for ATT, P.AMP off or less RF GAIN. Not while
+transmitting.
 
 Every feature is checked against fakerig (`make test`, and by hand). On the radios
 (2026-12-01):
