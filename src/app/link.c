@@ -66,6 +66,7 @@ struct link {
 	// AF / MUTE per receiver: wfba2's own level (session_set_rx_volume)
 	int local_af[2];
 	bool local_mute[2];
+	bool fdv_mute[2];	/* FreeDV receive on that receiver (2026-12-24): its audio muted, the speech heard */
 	//
 	// SQL and RF gain per receiver as last known (2026-12-22, for CHANGE): a band exchange rig
 	// (IC-7110, 9700) answers them for the selected receiver only
@@ -336,7 +337,7 @@ const char *link_audio_opened(bool capture)
 static void local_apply(int ms)
 {
 	if (G_LINK.s != NULL)
-		session_set_rx_volume(G_LINK.s, ms, (uint8_t)(G_LINK.local_mute[ms] ? 0 : G_LINK.local_af[ms]));
+		session_set_rx_volume(G_LINK.s, ms, (uint8_t)(G_LINK.local_mute[ms] || G_LINK.fdv_mute[ms] ? 0 : G_LINK.local_af[ms]));
 }
 
 void link_set_local_af(int main_sub, int level)
@@ -352,6 +353,16 @@ void link_set_local_mute(int main_sub, bool on)
 	if (main_sub < 0 || main_sub > 1)
 		return;
 	G_LINK.local_mute[main_sub] = on;
+	local_apply(main_sub);
+}
+
+// FreeDV receive (2026-12-24): the receiver's audio muted while its speech is decoded; the
+// MUTE button and AF stay as they are
+void link_set_fdv_mute(int main_sub, bool on)
+{
+	if (main_sub < 0 || main_sub > 1)
+		return;
+	G_LINK.fdv_mute[main_sub] = on;
 	local_apply(main_sub);
 }
 

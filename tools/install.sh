@@ -98,6 +98,10 @@ do_install() {
 	install -m 0644 -- "${L_APP}/third_party/opus/COPYING" "${L_SHARE}/doc/wfba2/licences/opus-COPYING"
 	install -m 0644 -- "${L_APP}/third_party/adpcm/license.txt" "${L_SHARE}/doc/wfba2/licences/adpcm-xq-license.txt"
 	# make install-static (2026-12-23): SDL2 is in the program, its licence with the others
+	# rade_c (BSD 2-clause), in the program when built with RADE (2026-12-24)
+	if [[ -f build/rade/install/LICENSE-rade_c.txt ]]; then
+		install -m 0644 -- build/rade/install/LICENSE-rade_c.txt "${L_SHARE}/doc/wfba2/licences/rade_c-LICENSE.txt"
+	fi
 	if [[ -n "${WFBA2_SDL2_LICENCE:-}" ]]; then
 		install -m 0644 -- "${WFBA2_SDL2_LICENCE}" "${L_SHARE}/doc/wfba2/licences/SDL2-LICENSE.txt"
 	fi

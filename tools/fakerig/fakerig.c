@@ -201,6 +201,16 @@ struct fakerig {
 	char dvrx_call[37];	/* DV received (20 00): caller 8, note 4, UR, R1, R2 (8 each); "" none heard */
 	char dvrx_msg[21];	/* 20 01 */
 	bool dvrx_busy;		/* 20 02 bit 0: receiving */
+
+	//
+	// A WAV played as a receiver's audio (2026-12-24, console wav main|sub FILE: RADE modem
+	// audio for wfba2's FreeDV receiver): 16-bit mono at its own rate, once
+	//
+	int16_t *wav;
+	size_t wav_n;
+	uint32_t wav_rate;
+	int wav_rx;		/* 0 MAIN, 1 SUB, -1 none */
+	uint64_t wav_from;	/* audio_pos when it started */
 	uint8_t *cap;
 	size_t cap_max;
 	size_t cap_n;
@@ -2095,6 +2105,23 @@ static void send_audio_block(struct fakerig *f)
 		float m = 0.03f * noise(f) + 0.25f * cw_key(at, rate) * (float)sin(2.0 * C_PI * pitch * t);
 		float s = 0.03f * noise(f) + 0.15f * (float)sin(2.0 * C_PI * 500.0 * t);
 
+		// A WAV playing on a receiver (2026-12-24): in place of its sound, then back
+		if (f->wav_rx >= 0 && f->wav != NULL) {
+			const double pos = (double)(at - f->wav_from) * f->wav_rate / rate;
+			const size_t k = (size_t)pos;
+
+			if (k + 1 < f->wav_n) {
+				const double frac = pos - (double)k;
+				const float v = (float)(((1.0 - frac) * f->wav[k] + frac * f->wav[k + 1]) / 32768.0);
+
+				if (f->wav_rx == 0)
+					m = v;
+				else
+					s = v;
+			} else {
+				f->wav_rx = -1;	/* played */
+			}
+		}
 		m *= g_main;
 		s *= g_sub;
 		if (f->transmit) {
@@ -2197,6 +2224,7 @@ int fakerig_open(struct fakerig **out, const struct fakerig_opts *o, char *err, 
 	}
 	f->o = *o;
 	pthread_mutex_init(&f->lock, NULL);
+	f->wav_rx = -1;
 	for (int i = 0; i < FAKERIG_STREAMS; i++)
 		f->st[i].fd = -1;
 
@@ -2300,6 +2328,7 @@ void fakerig_close(struct fakerig *f)
 			close(f->st[i].fd);
 	}
 	pthread_mutex_destroy(&f->lock);
+	free(f->wav);
 	free(f);
 }
 
@@ -2531,6 +2560,68 @@ void fakerig_set_gateway(struct fakerig *f, int mode)
 	pthread_mutex_unlock(&f->lock);
 }
 
+
+// A 16-bit mono PCM WAV played once as a receiver's audio (2026-12-24, wfba2's FreeDV
+// receiver against RADE modem audio); 0, or -1 when the file is not one
+int fakerig_play_wav(struct fakerig *f, int receiver, const char *path)
+{
+	FILE *fp = fopen(path, "rb");
+	uint8_t h[12];
+	uint32_t rate = 0;
+	uint16_t channels = 0;
+	uint16_t bits = 0;
+	int16_t *data = NULL;
+	size_t n = 0;
+
+	if (fp == NULL || receiver < 0 || receiver > 1)
+		goto fail;
+	if (fread(h, 1, 12, fp) != 12 || memcmp(h, "RIFF", 4) != 0 || memcmp(h + 8, "WAVE", 4) != 0)
+		goto fail;
+	for (;;) {
+		uint8_t c[8];
+		uint32_t len;
+
+		if (fread(c, 1, 8, fp) != 8)
+			goto fail;
+		len = (uint32_t)c[4] | (uint32_t)c[5] << 8 | (uint32_t)c[6] << 16 | (uint32_t)c[7] << 24;
+		if (memcmp(c, "fmt ", 4) == 0 && len >= 16) {
+			uint8_t fmt[16];
+
+			if (fread(fmt, 1, 16, fp) != 16 || fseek(fp, (long)(len - 16), SEEK_CUR) != 0)
+				goto fail;
+			channels = (uint16_t)(fmt[2] | fmt[3] << 8);
+			rate = (uint32_t)fmt[4] | (uint32_t)fmt[5] << 8 | (uint32_t)fmt[6] << 16 | (uint32_t)fmt[7] << 24;
+			bits = (uint16_t)(fmt[14] | fmt[15] << 8);
+		} else if (memcmp(c, "data", 4) == 0) {
+			if (channels != 1 || bits != 16 || rate == 0 || len < 4)
+				goto fail;
+			n = len / 2;
+			data = malloc(n * sizeof(*data));
+			if (data == NULL || fread(data, sizeof(*data), n, fp) != n)
+				goto fail;
+			break;
+		} else if (fseek(fp, (long)len, SEEK_CUR) != 0) {
+			goto fail;
+		}
+	}
+	fclose(fp);
+	pthread_mutex_lock(&f->lock);
+	free(f->wav);
+	f->wav = data;
+	f->wav_n = n;
+	f->wav_rate = rate;
+	f->wav_from = f->audio_pos;
+	f->wav_rx = receiver;
+	say(f, "playing %s on %s: %.1f s at %u Hz", path, receiver == 0 ? "MAIN" : "SUB", (double)n / rate,
+		(unsigned int)rate);
+	pthread_mutex_unlock(&f->lock);
+	return 0;
+fail:
+	if (fp != NULL)
+		fclose(fp);
+	free(data);
+	return -1;
+}
 void fakerig_set_dv_heard(struct fakerig *f, const char *calls, const char *msg, bool busy)
 {
 	snprintf(f->dvrx_call, sizeof(f->dvrx_call), "%s", calls);
