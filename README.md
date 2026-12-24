@@ -120,7 +120,9 @@ make test
 
 FreeDV receive (2026-12-24) needs RADE: the first `make` fetches rade_c 2.0.0
 (github.com/freedv/rade_c, BSD 2-clause, checked against its SHA-256) and builds it with
-cmake under `build/rade` (`tools/rade-build.sh`, once; `make clean` leaves it). rade_c's
+cmake under `build/rade` (libx6100_app's `tools/rade-build.sh`, once; `make clean` leaves
+it). The receiver, the transmitter and FreeDV Reporter are libx6100_app additions 91 / 92;
+wfba2 is their host (`src/app/fdv_glue.c`) and draws their window. rade_c's
 build fetches Opus 1.6.1 from downloads.xiph.org (which may redirect to a mirror such as
 ftp.osuosl.org; checked against its SHA-256), with the vocoders. Its static archives go into
 the program, and that Opus serves the LAN audio too (the core's copy, 1.5.2, is then left
@@ -129,7 +131,7 @@ out). RADE's neural network weights are built in: the program grows from about 1
 The call sign text (FreeDV's reliable text, LDPC coded) comes from freedv-backend (BSD
 2-clause): v2.0.0's rade_text for V2, v1.0.1's for V1, both fetched from GitHub (SHA-256 checked)
 and compiled unchanged into `librade_text.a` (C++20; V1's names given `_v1`, the two share them).
-Needs cmake, a C++20 compiler and network access for that first build. `WFBA2_FDV_DUMP=file` writes the decoded
+Needs cmake, a C++20 compiler and network access for that first build. `FDV_DUMP=file` writes the decoded
 speech to a file as well (raw, 16-bit, 16 kHz), for checking a receive.
 
 `make dist` packs `build/release/dist/wfba2-<version>-linux-<arch>.tar.gz`: the program
@@ -421,7 +423,7 @@ to see what a rig answers.
   no-TX-on-WFM / airband check stay; the modem starts a quarter second after keying (a
   cushion, so it never runs dry). Set the rig to USB (or USB-D) with no compression and the
   ALC barely moving. Receiving pauses while transmitting (rade_c has one RADE for both).
-  `WFBA2_FDV_DUMP_TX=file` writes the speech the encoder got (raw, 16-bit, 16 kHz).
+  `FDV_DUMP_TX=file` writes the speech the encoder got (raw, 16-bit, 16 kHz).
   FreeDV Reporter (2026-12-24): with **REPORTER** lit (kept), MY CALL and **GRID** (the
   locator, 4 to 8 characters; the same `my_locator` the D-STAR distances use) set, the station
   is listed on [qso.freedv.org](https://qso.freedv.org/) while RECEIVE runs: the receiver's

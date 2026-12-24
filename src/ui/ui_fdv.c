@@ -8,8 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "app/fdv.h"
-#include "app/fdvr.h"
+#include "core/fdv.h"
+#include "core/fdv_reporter.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"

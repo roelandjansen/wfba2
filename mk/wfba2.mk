@@ -45,14 +45,14 @@ $(C_VERSION_H): FORCE
 		"$$(git -C $(APP) describe --always --dirty 2>/dev/null || printf 'unknown')" > $@.tmp
 	@if cmp -s -- $@.tmp $@; then rm -f -- $@.tmp; else mv -f -- $@.tmp $@; fi
 
-$(OBJDIR)/src/ui/ui_about.o $(OBJDIR)/src/app/fdvr.o: $(C_VERSION_H)
+$(OBJDIR)/src/ui/ui_about.o $(OBJDIR)/src/app/fdv_glue.o: $(C_VERSION_H)
 OBJS := $(call objs,$(SRC_WFBA2) $(SRC_APP) $(SRC_APP_AUDIO) $(SRC_LVGL))
 DEPS := $(OBJS:.o=.d)
 
 OUT := $(BUILD)/wfba2
 
 #
-# FreeDV receive with RADE (2026-12-24): rade_c built from source by tools/rade-build.sh
+# FreeDV RADE (2026-12-24; libx6100_app additions 91 / 92): rade_c built from source by the core's tools/rade-build.sh
 # under build/rade (once, both variants), its static archives linked into the program.
 # Its Opus (1.6.1, with the vocoders) then serves the core too: the core's own copy
 # (1.5.2) is left out of the program, the same API. make RADE=0 builds without it (the
@@ -65,8 +65,8 @@ RADE_LIBS := $(RADE_DIR)/install/lib/librade_text.a $(RADE_DIR)/install/lib/libr
 	$(RADE_DIR)/install/lib/libopus.a
 # rade_text is C++: its runtime (libc++ on macOS)
 C_CXX_RT := $(if $(filter Darwin,$(shell uname -s)),-lc++,-lstdc++)
-FDV_OBJ := $(OBJDIR)/src/app/fdv.o
-FDV_STUB_OBJ := $(OBJDIR)/src/app/fdv_stub.o
+FDV_OBJ := $(OBJDIR)/$(APP)/core/fdv.o
+FDV_STUB_OBJ := $(OBJDIR)/$(APP)/core/fdv_stub.o
 
 ifeq ($(RADE),1)
 OBJS_PROG := $(filter-out $(call objs,$(SRC_OPUS)),$(OBJS))
@@ -74,24 +74,24 @@ LIBS_PROG := $(RADE_LIBS)
 LDLIBS_PROG := $(C_CXX_RT)
 
 $(RADE_LIBS) &:
-	tools/rade-build.sh $(RADE_DIR) >/dev/null
+	$(APP)/tools/rade-build.sh $(RADE_DIR) >/dev/null
 
-$(FDV_OBJ): src/app/fdv.c $(RADE_LIBS)
+$(FDV_OBJ): $(APP)/core/fdv.c $(RADE_LIBS)
 	@mkdir -p -- $(dir $@)
-	$(CC) $(C_WFBA2_FLAGS) $(C_SDL_CFLAGS) -DWFBA2_RADE -isystem $(RADE_DIR)/install/include -c -o $@ $<
+	$(CC) $(C_CORE_FLAGS) -DFDV_RADE -isystem $(RADE_DIR)/install/include -c -o $@ $<
 else
 OBJS_PROG := $(OBJS)
 LIBS_PROG :=
 LDLIBS_PROG :=
 
-$(FDV_OBJ): src/app/fdv.c
+$(FDV_OBJ): $(APP)/core/fdv.c
 	@mkdir -p -- $(dir $@)
-	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
+	$(CC) $(C_CORE_FLAGS) -c -o $@ $<
 endif
 
-$(FDV_STUB_OBJ): src/app/fdv.c
+$(FDV_STUB_OBJ): $(APP)/core/fdv.c
 	@mkdir -p -- $(dir $@)
-	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
+	$(CC) $(C_CORE_FLAGS) -c -o $@ $<
 
 $(OUT): $(OBJS_PROG) $(LIBS_PROG)
 	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS_PROG) $(LIBS_PROG) $(LDLIBS_PROG) $(LDLIBS_ALL)
@@ -163,8 +163,8 @@ $(OBJDIR)/tests/%.o: tests/%.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
 
-$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(filter-out $(FDV_OBJ),$(call objs,$(SRC_WFBA2_APP))) $(FDV_STUB_OBJ) \
-		$(call objs,$(SRC_FAKERIG_LIB) $(SRC_APP) $(SRC_APP_AUDIO))
+$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(call objs,$(SRC_WFBA2_APP)) $(FDV_STUB_OBJ) \
+		$(filter-out $(FDV_OBJ),$(call objs,$(SRC_FAKERIG_LIB) $(SRC_APP) $(SRC_APP_AUDIO)))
 	@mkdir -p -- $(dir $@)
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
 
@@ -194,7 +194,7 @@ $(OBJDIR)/tools/fakerig/%.o: tools/fakerig/%.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
 
-$(FAKERIG): $(call objs,$(SRC_FAKERIG) $(SRC_APP))
+$(FAKERIG): $(filter-out $(FDV_OBJ),$(call objs,$(SRC_FAKERIG) $(SRC_APP))) $(FDV_STUB_OBJ)
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
 
 all: $(FAKERIG)
