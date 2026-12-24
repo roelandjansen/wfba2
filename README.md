@@ -422,6 +422,15 @@ to see what a rig answers.
   cushion, so it never runs dry). Set the rig to USB (or USB-D) with no compression and the
   ALC barely moving. Receiving pauses while transmitting (rade_c has one RADE for both).
   `WFBA2_FDV_DUMP_TX=file` writes the speech the encoder got (raw, 16-bit, 16 kHz).
+  FreeDV Reporter (2026-12-24): with **REPORTER** lit (kept), MY CALL and **GRID** (the
+  locator, 4 to 8 characters; the same `my_locator` the D-STAR distances use) set, the station
+  is listed on [qso.freedv.org](https://qso.freedv.org/) while RECEIVE runs: the receiver's
+  frequency and USB / LSB, RADEV1 / RADEV2 and whether it transmits, and each call sign
+  decoded with its SNR. The protocol is freedv-backend's (socket.io over a plain websocket
+  to port 80, role `report_wo` as ezDV: wfba2 sends, it shows no list of other stations); a
+  thread of its own does the network. The line under GRID says what it does: cyan while
+  listed, amber while it connects or failed (again in 30 s, 2 minutes after a refusal, with
+  the server's reason). `fdvr_host=host[:port]` in wfba2.conf points it at another server.
   Built without RADE (`make RADE=0`) the window says so.
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data

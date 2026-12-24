@@ -39,6 +39,7 @@
 #include "ui/ui_cwdec.h"
 #include "ui/ui_fdv.h"
 #include "app/fdv.h"
+#include "app/fdvr.h"
 #include "ui/ui_dstar.h"
 #include "ui/ui_main.h"
 #include "ui/ui_panels.h"
@@ -341,8 +342,14 @@ static void fdv_toggle_now(void)
 		ui_main_set_status("Could not open the FreeDV window");
 		return;
 	}
-	if (w->valid)
-		ui_fdv_place(w->x, w->y, w->w, w->h);
+	// A size kept from another layout (the window grew a row for REPORTER, 2026-12-24): the
+	// position only, the design size
+	if (w->valid) {
+		const long shape = (long)w->w * UI_FDV_H - (long)w->h * UI_FDV_W;
+		const bool same = w->w > 0 && w->h > 0 && labs(shape) * 50 <= (long)w->w * UI_FDV_H;
+
+		ui_fdv_place(w->x, w->y, same ? w->w : 0, same ? w->h : 0);
+	}
 }
 
 static void on_fdv_toggle(void)
@@ -479,6 +486,7 @@ static void remember_windows(void)
 	remember_cwdec(ui_cwdec_is_open());
 	remember_fdv(ui_fdv_is_open());
 	snprintf(G.prefs.fdv_call, sizeof(G.prefs.fdv_call), "%s", fdv_callsign());
+	G.prefs.fdvr_on = fdvr_enabled();
 	remember_memory(ui_panels_memory_open());
 	remember_dstar(ui_dstar_is_open() || G.dstar_held);	/* held: still open for a D-STAR rig */
 	remember_ascope(ui_ascope_is_open());
@@ -806,6 +814,7 @@ static void poll_timer(lv_timer_t *t)
 	rxtap_pump(v.connected ? link_session() : NULL);	/* the pass's RX audio for the decoder and the audio scope */
 	ui_cwdec_update(&v);	/* the decoder fed every 50 ms */
 	fdv_feed();		/* FreeDV receive: the pass's audio to its worker (2026-12-24) */
+	fdvr_update(&v.radio, v.connected);	/* FreeDV Reporter: what to report */
 	ui_fdv_update(&v);
 	ui_dstar_update(&v);	/* the D-STAR book learns, the window */
 	ui_ascope_update(&v);
@@ -1029,6 +1038,10 @@ int main(int argc, char *argv[])
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
 	G.fdv_toggle = G.prefs.win[PREFS_WIN_FDV].open;
 	fdv_set_callsign(G.prefs.fdv_call);	/* the call sign RADE transmit sends */
+	fdvr_set_host(G.prefs.fdvr_host);	/* FreeDV Reporter (2026-12-24): grid square = my_locator */
+	fdvr_set_grid(G.prefs.my_locator);
+	fdvr_set_enabled(G.prefs.fdvr_on);
+	ui_fdv_my_locator(G.prefs.my_locator, sizeof(G.prefs.my_locator));
 	G.memory_toggle = G.prefs.win[PREFS_WIN_MEMORY].open;
 	G.dstar_held = G.prefs.win[PREFS_WIN_DSTAR].open;	/* opened once a rig with D-STAR is connected */
 	ui_dstar_book(&G.prefs.dstar, &G.prefs.dstar_acc, prefs_store);
@@ -1050,6 +1063,7 @@ int main(int argc, char *argv[])
 	// Leave the radio cleanly: PTT off and disconnect go out before the window closes;
 	// the window positions and the open scope windows kept for the next run
 	//
+	fdvr_shutdown();	/* off qso.freedv.org */
 	fdv_shutdown();	/* FreeDV receive stopped, the receiver's audio back (2026-12-24) */
 	remember_windows();
 	prefs_store();

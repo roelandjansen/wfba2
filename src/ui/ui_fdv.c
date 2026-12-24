@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "app/fdv.h"
+#include "app/fdvr.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
@@ -21,6 +22,10 @@ static struct {
 	int rx;
 	bool v2;
 } G_SEL = { 0, true };
+
+// The station's locator (prefs my_locator), edited by GRID in place
+static char *G_LOC;
+static size_t G_LOC_N;
 
 static struct {
 	bool open;
@@ -44,6 +49,9 @@ static struct {
 	lv_obj_t *tune;			/* V2: tune lower / higher */
 	lv_obj_t *eoo;
 	lv_obj_t *call;			/* DE and the call sign decoded (2026-12-24) */
+	lv_obj_t *btn_rep;		/* REPORTER: FreeDV Reporter on (2026-12-24) */
+	lv_obj_t *grid;			/* GRID: the station's locator */
+	lv_obj_t *rep;			/* the reporter's state */
 	lv_obj_t *note;
 } G;
 
@@ -101,6 +109,43 @@ static void on_my_call(lv_event_t *e)
 	fdv_set_callsign(lv_textarea_get_text(G.my_call));
 	if (strcmp(lv_textarea_get_text(G.my_call), fdv_callsign()) != 0)
 		lv_textarea_set_text(G.my_call, fdv_callsign());
+}
+
+// REPORTER: on qso.freedv.org while RECEIVE runs (kept)
+static void on_rep(lv_event_t *e)
+{
+	(void)e;
+	fdvr_set_enabled(!fdvr_enabled());
+	ui_button_set_led(G.btn_rep, fdvr_enabled());
+}
+
+// GRID: the locator, upper case letters and digits, 4 to 8 (prefs my_locator: the D-STAR
+// distances use it too)
+static void on_grid(lv_event_t *e)
+{
+	const char *t = lv_textarea_get_text(G.grid);
+	char loc[16];
+	size_t k = 0;
+
+	(void)e;
+	for (size_t i = 0; t[i] != '\0' && k + 1 < sizeof(loc); i++) {
+		const char c = t[i] >= 'a' && t[i] <= 'z' ? (char)(t[i] - 'a' + 'A') : t[i];
+
+		if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+			loc[k++] = c;
+	}
+	loc[k] = '\0';
+	if (G_LOC != NULL && G_LOC_N > 0)
+		snprintf(G_LOC, G_LOC_N, "%s", loc);
+	fdvr_set_grid(G_LOC != NULL ? G_LOC : loc);
+	if (G_LOC != NULL && strcmp(t, G_LOC) != 0)
+		lv_textarea_set_text(G.grid, G_LOC);
+}
+
+void ui_fdv_my_locator(char *loc, size_t n)
+{
+	G_LOC = loc;
+	G_LOC_N = n;
 }
 
 static void on_on(lv_event_t *e)
@@ -169,7 +214,30 @@ static void build(lv_obj_t *scr)
 	lv_obj_add_event_cb(G.my_call, on_my_call, LV_EVENT_DEFOCUSED, NULL);
 	if (G.group != NULL)
 		lv_group_add_obj(G.group, G.my_call);	/* typed into */
-	G.note = ui_text(scr, C_PAD, 114, "", UI_F_SMALL, UI_C_LCD_DIM);
+	// FreeDV Reporter (2026-12-24): REPORTER, GRID, and its state
+	G.btn_rep = ui_button(scr, C_PAD, 114, 96, 24, "REPORTER", true);
+	lv_obj_add_event_cb(G.btn_rep, on_rep, LV_EVENT_CLICKED, NULL);
+	ui_button_set_led(G.btn_rep, fdvr_enabled());
+	if (!have)
+		lv_obj_add_state(G.btn_rep, LV_STATE_DISABLED);
+	ui_text(scr, C_PAD + 300, 120, "GRID", UI_F_SMALL, UI_C_LCD_DIM);
+	G.grid = lv_textarea_create(scr);
+	lv_obj_set_pos(G.grid, C_PAD + 360, 112);
+	lv_obj_set_size(G.grid, UI_FDV_W - 2 * C_PAD - 360, 30);
+	lv_textarea_set_one_line(G.grid, true);
+	lv_textarea_set_max_length(G.grid, 8);
+	lv_obj_set_style_text_font(G.grid, UI_F_TEXT, 0);
+	lv_obj_set_style_pad_ver(G.grid, 4, 0);
+	lv_textarea_set_placeholder_text(G.grid, "JO22");
+	lv_textarea_set_text(G.grid, G_LOC != NULL ? G_LOC : "");
+	lv_obj_add_event_cb(G.grid, on_grid, LV_EVENT_READY, NULL);
+	lv_obj_add_event_cb(G.grid, on_grid, LV_EVENT_DEFOCUSED, NULL);
+	if (G.group != NULL)
+		lv_group_add_obj(G.group, G.grid);
+	G.rep = ui_text(scr, C_PAD, 150, "", UI_F_SMALL, UI_C_LCD_DIM);
+	lv_obj_set_width(G.rep, UI_FDV_W - 2 * C_PAD);
+	lv_label_set_long_mode(G.rep, LV_LABEL_LONG_CLIP);
+	G.note = ui_text(scr, C_PAD, 166, "", UI_F_SMALL, UI_C_LCD_DIM);
 	lv_obj_set_width(G.note, UI_FDV_W - 2 * C_PAD);
 	lv_label_set_long_mode(G.note, LV_LABEL_LONG_CLIP);
 	show_choice();
@@ -314,6 +382,17 @@ void ui_fdv_update(const struct link_view *v)
 	else
 		t[0] = '\0';
 	set_text(G.call, t);
+
+	// FreeDV Reporter: cyan while on qso.freedv.org, amber while it fails or connects
+	{
+		struct fdvr_status rs;
+
+		fdvr_get(&rs);
+		ui_button_set_led(G.btn_rep, rs.state != FDVR_OFF);
+		set_text(G.rep, rs.note);
+		lv_obj_set_style_text_color(G.rep, lv_color_hex(rs.state == FDVR_ON ? UI_C_TOOL_ACTIVE :
+			rs.state == FDVR_FAILED || rs.state == FDVR_CONNECTING ? 0xffb020 : UI_C_LCD_DIM), 0);
+	}
 
 	ui_button_set_led(G.btn_tx, st.tx_armed);
 	lv_obj_set_style_text_color(G.btn_tx, lv_color_hex(st.tx ? 0xff5252 : UI_C_BTN_TEXT), 0);	/* red on air */
