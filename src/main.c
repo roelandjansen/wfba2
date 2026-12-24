@@ -38,8 +38,9 @@
 #include "ui/ui_connect.h"
 #include "ui/ui_cwdec.h"
 #include "ui/ui_fdv.h"
-#include "app/fdv.h"
-#include "app/fdvr.h"
+#include "core/fdv.h"
+#include "core/fdv_reporter.h"
+#include "app/fdv_glue.h"
 #include "ui/ui_dstar.h"
 #include "ui/ui_main.h"
 #include "ui/ui_panels.h"
@@ -813,8 +814,7 @@ static void poll_timer(lv_timer_t *t)
 	ui_panels_update(&v);
 	rxtap_pump(v.connected ? link_session() : NULL);	/* the pass's RX audio for the decoder and the audio scope */
 	ui_cwdec_update(&v);	/* the decoder fed every 50 ms */
-	fdv_feed();		/* FreeDV receive: the pass's audio to its worker (2026-12-24) */
-	fdvr_update(&v.radio, v.connected);	/* FreeDV Reporter: what to report */
+	fdv_glue_pass(&v);	/* FreeDV RADE and Reporter (core additions 91 / 92): the pass's audio and frequency */
 	ui_fdv_update(&v);
 	ui_dstar_update(&v);	/* the D-STAR book learns, the window */
 	ui_ascope_update(&v);
@@ -1037,6 +1037,7 @@ int main(int argc, char *argv[])
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
 	G.fdv_toggle = G.prefs.win[PREFS_WIN_FDV].open;
+	fdv_glue_init();	/* the core's FreeDV with wfba2 as its host */
 	fdv_set_callsign(G.prefs.fdv_call);	/* the call sign RADE transmit sends */
 	fdvr_set_host(G.prefs.fdvr_host);	/* FreeDV Reporter (2026-12-24): grid square = my_locator */
 	fdvr_set_grid(G.prefs.my_locator);

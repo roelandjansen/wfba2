@@ -33,7 +33,7 @@
 #include "ui/ui_audio.h"
 #include "ui/ui_cwdec.h"
 #include "ui/ui_fdv.h"
-#include "app/fdv.h"
+#include "core/fdv.h"
 #include "ui/ui_dstar.h"
 #include "ui/ui_panels.h"
 #include "ui/ui_sdl.h"
