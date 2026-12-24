@@ -410,7 +410,17 @@ to see what a rig answers.
   RECEIVE again, or quitting, stops it. The caller's call sign shows as DE PA3XYZ (FreeDV's
   reliable text: in V2 streamed through the over, decoded after one cycle of the text, some
   4.5 s for a call sign of up to 8 characters, and again each cycle; in V1 sent once in the
-  end-of-over frame), and in the log; it stays until the next one. Transmit is not there yet.
+  end-of-over frame), and in the log; it stays until the next one.
+  Transmit (2026-12-24): with **TX RADE** lit (not kept between runs, so TRANSMIT does not
+  send RADE by surprise) and RECEIVE on, TRANSMIT keys the rig and sends RADE (the V1 / V2
+  chosen) made from the microphone, with **MY CALL** (kept) in the reliable text: streamed
+  in V2, in the end-of-over in V1. TRANSMIT again sends the end-of-over frame, then PTT
+  drops (at most 1.5 s later). The modem audio takes the microphone's place (libx6100_app
+  addition 89), so the LAN TX level of MIC SET sets its level and the PTT time-out and the
+  no-TX-on-WFM / airband check stay; the modem starts a quarter second after keying (a
+  cushion, so it never runs dry). Set the rig to USB (or USB-D) with no compression and the
+  ALC barely moving. Receiving pauses while transmitting (rade_c has one RADE for both).
+  `WFBA2_FDV_DUMP_TX=file` writes the speech the encoder got (raw, 16-bit, 16 kHz).
   Built without RADE (`make RADE=0`) the window says so.
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data

@@ -29,6 +29,9 @@ struct fdv_status {
 	uint32_t frames;		/* 10 ms speech frames decoded */
 	char callsign[16];		/* the last call sign decoded (FreeDV reliable text), "" none yet */
 	uint32_t calls;			/* call signs decoded */
+	bool tx_armed;			/* TX RADE on: TRANSMIT sends RADE (2026-12-24) */
+	bool tx;			/* transmitting RADE now (until the end of over is out) */
+	char note_tx[64];		/* why RADE transmit does not run, or "" */
 	char note[64];			/* why it does not run, or "" */
 };
 
@@ -38,3 +41,16 @@ void fdv_stop(void);
 void fdv_feed(void);			/* each main loop pass, after rxtap_pump */
 void fdv_get(struct fdv_status *out);
 void fdv_shutdown(void);		/* at exit */
+
+//
+// Transmit (2026-12-24): with TX RADE armed, TRANSMIT keys the rig and sends RADE made from
+// the microphone (libx6100_app addition 89: the modem audio in place of the mic) with the
+// call sign in FreeDV's reliable text; off, the end-of-over frame goes out, then PTT drops.
+// Uses the receiver's RADE context (rade_c has one): receiving must be on
+//
+
+void fdv_tx_arm(bool on);
+bool fdv_tx_armed(void);
+int fdv_tx_key(bool on);		/* TRANSMIT: 0, or -1 (fdv_status note_tx says why) */
+void fdv_set_callsign(const char *call);	/* the call sign sent, "" none */
+const char *fdv_callsign(void);

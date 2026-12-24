@@ -36,6 +36,8 @@ static struct {
 	lv_obj_t *btn_rx[2];		/* MAIN / SUB */
 	lv_obj_t *btn_mode[2];		/* V1 / V2 */
 	lv_obj_t *btn_on;
+	lv_obj_t *btn_tx;		/* TX RADE: TRANSMIT sends RADE (2026-12-24) */
+	lv_obj_t *my_call;		/* MY CALL: the call sign transmit sends */
 	lv_obj_t *sync;			/* SYNC: green in sync */
 	lv_obj_t *snr;
 	lv_obj_t *foff;
@@ -84,6 +86,23 @@ static void on_mode(lv_event_t *e)
 	restart_if_running();
 }
 
+// TX RADE: TRANSMIT in the main window sends RADE while this is lit (not kept between runs)
+static void on_tx(lv_event_t *e)
+{
+	(void)e;
+	fdv_tx_arm(!fdv_tx_armed());
+	ui_button_set_led(G.btn_tx, fdv_tx_armed());
+}
+
+// MY CALL taken (Enter or leaving the field): kept, as sent (upper case, no spaces)
+static void on_my_call(lv_event_t *e)
+{
+	(void)e;
+	fdv_set_callsign(lv_textarea_get_text(G.my_call));
+	if (strcmp(lv_textarea_get_text(G.my_call), fdv_callsign()) != 0)
+		lv_textarea_set_text(G.my_call, fdv_callsign());
+}
+
 static void on_on(lv_event_t *e)
 {
 	struct fdv_status st;
@@ -115,6 +134,11 @@ static void build(lv_obj_t *scr)
 		ui_button_on_click(G.btn_mode[i], on_mode, (void *)(intptr_t)i);
 	}
 	ui_button_on_click(G.btn_on, on_on, NULL);
+	G.btn_tx = ui_button(scr, C_PAD + 304, 8, 96, 24, "TX RADE", true);
+	ui_button_on_click(G.btn_tx, on_tx, NULL);
+	ui_button_set_led(G.btn_tx, fdv_tx_armed());
+	if (!have)
+		lv_obj_add_state(G.btn_tx, LV_STATE_DISABLED);
 	if (!have)
 		lv_obj_add_state(G.btn_on, LV_STATE_DISABLED);
 
@@ -130,7 +154,21 @@ static void build(lv_obj_t *scr)
 	lv_obj_set_width(G.eoo, 100);
 	lv_obj_set_style_text_align(G.eoo, LV_TEXT_ALIGN_RIGHT, 0);
 	G.call = ui_text(scr, C_PAD, 74, "", UI_F_CALL_MODE, UI_C_LCD_TEXT);
-	lv_obj_set_width(G.call, UI_FDV_W - 2 * C_PAD);
+	lv_obj_set_width(G.call, 280);
+	ui_text(scr, C_PAD + 300, 80, "MY CALL", UI_F_SMALL, UI_C_LCD_DIM);
+	G.my_call = lv_textarea_create(scr);
+	lv_obj_set_pos(G.my_call, C_PAD + 360, 72);
+	lv_obj_set_size(G.my_call, UI_FDV_W - 2 * C_PAD - 360, 30);
+	lv_textarea_set_one_line(G.my_call, true);
+	lv_textarea_set_max_length(G.my_call, 15);
+	lv_obj_set_style_text_font(G.my_call, UI_F_TEXT, 0);
+	lv_obj_set_style_pad_ver(G.my_call, 4, 0);
+	lv_textarea_set_placeholder_text(G.my_call, "PA0ABC");
+	lv_textarea_set_text(G.my_call, fdv_callsign());
+	lv_obj_add_event_cb(G.my_call, on_my_call, LV_EVENT_READY, NULL);
+	lv_obj_add_event_cb(G.my_call, on_my_call, LV_EVENT_DEFOCUSED, NULL);
+	if (G.group != NULL)
+		lv_group_add_obj(G.group, G.my_call);	/* typed into */
 	G.note = ui_text(scr, C_PAD, 114, "", UI_F_SMALL, UI_C_LCD_DIM);
 	lv_obj_set_width(G.note, UI_FDV_W - 2 * C_PAD);
 	lv_label_set_long_mode(G.note, LV_LABEL_LONG_CLIP);
@@ -277,8 +315,19 @@ void ui_fdv_update(const struct link_view *v)
 		t[0] = '\0';
 	set_text(G.call, t);
 
+	ui_button_set_led(G.btn_tx, st.tx_armed);
+	lv_obj_set_style_text_color(G.btn_tx, lv_color_hex(st.tx ? 0xff5252 : UI_C_BTN_TEXT), 0);	/* red on air */
 	if (!fdv_available() || st.note[0] != '\0')
 		snprintf(t, sizeof(t), "%s", st.note[0] != '\0' ? st.note : "built without RADE");
+	else if (st.tx)
+		snprintf(t, sizeof(t), "TRANSMITTING RADE %s%s%s", st.v2 ? "V2" : "V1", fdv_callsign()[0] != '\0' ? " as " : "",
+			fdv_callsign());
+	else if (st.note_tx[0] != '\0' && st.tx_armed)
+		snprintf(t, sizeof(t), "TX RADE: %s", st.note_tx);
+	else if (st.tx_armed && fdv_callsign()[0] == '\0')
+		snprintf(t, sizeof(t), "TX RADE armed: TRANSMIT sends RADE (no call sign: MY CALL)");
+	else if (st.tx_armed && !st.running)
+		snprintf(t, sizeof(t), "TX RADE armed: RECEIVE first, transmit uses its RADE");
 	else if (!st.running)
 		snprintf(t, sizeof(t), "RECEIVE: RADE %s on %s, the speech in place of its audio (USB, a 3 kHz filter)",
 			G_SEL.v2 ? "V2" : "V1", G_SEL.rx == 0 ? "MAIN" : "SUB");

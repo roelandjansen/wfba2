@@ -183,6 +183,9 @@ struct fakerig {
 	uint32_t token;
 	uint8_t rx_codec;
 	uint8_t tx_codec;
+	uint32_t tx_rate;	/* the TX audio's rate (connection info, 2026-12-24) */
+	FILE *txrec;		/* console txrec FILE: the TX audio (16-bit mono PCM) recorded as a WAV */
+	uint32_t txrec_bytes;
 	uint32_t rx_rate;
 	bool audio_ok;
 	uint64_t audio_pos;	/* samples sent */
@@ -1775,6 +1778,7 @@ static void handle_control(struct fakerig *f, const uint8_t *b, size_t len)
 	} else if (len == PROTO_CONNINFO_SIZE && b[0x15] == 0x03) {
 		f->rx_codec = b[0x72];
 		f->tx_codec = b[0x73];
+		f->tx_rate = proto_get_be32(b + 0x78);
 		f->rx_rate = proto_get_be32(b + 0x74);
 		f->audio_ok = f->rx_codec == 0x01 || f->rx_codec == 0x02 || f->rx_codec == 0x04 ||
 			f->rx_codec == 0x08 || f->rx_codec == 0x10 || f->rx_codec == 0x20;
@@ -1867,6 +1871,10 @@ static void handle_packet(struct fakerig *f, int sid, const uint8_t *b, size_t l
 	case ST_AUDIO:
 		if (len > 0x18)
 			f->stats.audio_bytes_in += (uint32_t)(len - 0x18);
+		if (len > 0x18 && f->txrec != NULL) {	/* the core sends TX audio while keyed only */
+			fwrite(b + 0x18, 1, len - 0x18, f->txrec);
+			f->txrec_bytes += (uint32_t)(len - 0x18);
+		}
 		break;
 	default:
 		break;
@@ -2561,6 +2569,63 @@ void fakerig_set_gateway(struct fakerig *f, int mode)
 }
 
 
+
+// The 44-byte header of a 16-bit mono PCM WAV of bytes at rate
+static void wav_header(FILE *fp, uint32_t rate, uint32_t bytes)
+{
+	uint8_t h[44];
+	const uint32_t riff = bytes + 36;
+	const uint32_t brate = rate * 2;
+
+	memcpy(h, "RIFF", 4);
+	memcpy(h + 8, "WAVEfmt ", 8);
+	memcpy(h + 36, "data", 4);
+	for (int i = 0; i < 4; i++) {
+		h[4 + i] = (uint8_t)(riff >> (8 * i));
+		h[24 + i] = (uint8_t)(rate >> (8 * i));
+		h[28 + i] = (uint8_t)(brate >> (8 * i));
+		h[40 + i] = (uint8_t)(bytes >> (8 * i));
+	}
+	h[16] = 16;
+	h[17] = h[18] = h[19] = 0;
+	h[20] = 1;
+	h[21] = 0;
+	h[22] = 1;
+	h[23] = 0;
+	h[32] = 2;
+	h[33] = 0;
+	h[34] = 16;
+	h[35] = 0;
+	fseek(fp, 0, SEEK_SET);
+	fwrite(h, 1, sizeof(h), fp);
+	fseek(fp, 0, SEEK_END);
+}
+
+// The TX audio recorded to a WAV (2026-12-24, wfba2's RADE transmit checked): path starts
+// it, NULL ends it (the header then written); 16-bit mono PCM (TX codec 0x04) as sent
+int fakerig_tx_record(struct fakerig *f, const char *path)
+{
+	int rc = 0;
+
+	pthread_mutex_lock(&f->lock);
+	if (f->txrec != NULL) {
+		wav_header(f->txrec, f->tx_rate != 0 ? f->tx_rate : 48000, f->txrec_bytes);
+		fclose(f->txrec);
+		say(f, "TX audio recorded: %u bytes at %u Hz (codec 0x%02x)", (unsigned int)f->txrec_bytes,
+			(unsigned int)f->tx_rate, f->tx_codec);
+		f->txrec = NULL;
+	}
+	if (path != NULL) {
+		f->txrec = fopen(path, "wb");
+		f->txrec_bytes = 0;
+		if (f->txrec != NULL)
+			wav_header(f->txrec, 48000, 0);
+		else
+			rc = -1;
+	}
+	pthread_mutex_unlock(&f->lock);
+	return rc;
+}
 // A 16-bit mono PCM WAV played once as a receiver's audio (2026-12-24, wfba2's FreeDV
 // receiver against RADE modem audio); 0, or -1 when the file is not one
 int fakerig_play_wav(struct fakerig *f, int receiver, const char *path)
