@@ -27,6 +27,8 @@ struct fdv_status {
 	int mistune;			/* V2: -1 tune lower, +1 tune higher, 0 within range */
 	uint32_t eoo;			/* ends of over seen */
 	uint32_t frames;		/* 10 ms speech frames decoded */
+	char callsign[16];		/* the last call sign decoded (FreeDV reliable text), "" none yet */
+	uint32_t calls;			/* call signs decoded */
 	char note[64];			/* why it does not run, or "" */
 };
 

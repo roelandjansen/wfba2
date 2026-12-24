@@ -55,6 +55,14 @@ void fdv_shutdown(void)
 #include "platform/native/audio_sdl.h"
 #include <rade/rade_api.h>
 #include <rade/rade_speech.h>
+#include <rade/rade_text.h>
+
+// RADE V1's reliable text (freedv-backend v1.0.1, built with its names given _v1 by
+// tools/rade-build.sh: the same names as V2's otherwise): the call sign in the end-of-over
+rade_text_t rade_text_create_v1(void);
+void rade_text_destroy_v1(rade_text_t ptr);
+void rade_text_set_rx_callback_v1(rade_text_t ptr, on_text_rx_t text_rx_fn, void *state);
+void rade_text_rx_v1(rade_text_t ptr, float *syms, int symSize);
 
 #define C_PI		3.14159265358979323846
 #define C_RATE		RADE_MODEM_SAMPLE_RATE		/* 8000: the modem's */
@@ -202,6 +210,27 @@ static void speech_out(rade_bwe *bwe, const float *pcm16k)
 	}
 }
 
+// A call sign decoded (the text's callback, on the worker thread, which holds no lock then)
+static void on_text(rade_text_t rt, const char *txt, int length, void *state)
+{
+	char call[sizeof(G.st.callsign)];
+	size_t n = 0;
+
+	(void)rt;
+	(void)state;
+	for (int i = 0; i < length && n + 1 < sizeof(call); i++)
+		if (txt[i] > ' ' && txt[i] < 0x7f)	/* printable, no spaces */
+			call[n++] = txt[i];
+	call[n] = '\0';
+	if (n == 0)
+		return;
+	pthread_mutex_lock(&G.lock);
+	snprintf(G.st.callsign, sizeof(G.st.callsign), "%s", call);
+	G.st.calls++;
+	pthread_mutex_unlock(&G.lock);
+	log_msg("FreeDV: heard %s", call);
+}
+
 static void *worker_main(void *arg)
 {
 	struct rade *r = arg;
@@ -209,9 +238,22 @@ static void *worker_main(void *arg)
 	rade_bwe *bwe = rade_bwe_open();
 	const int nin_max = rade_nin_max(r);
 	const int nfeat = rade_n_features_in_out(r);
+	const int n_eoo = rade_n_eoo_bits(r);		/* V1; 0 for V2 */
+	const bool v2 = n_eoo == 0;
 	RADE_COMP *rx = calloc((size_t)nin_max, sizeof(*rx));
 	float *feat = calloc((size_t)nfeat, sizeof(*feat));
+	float *eoo = calloc((size_t)(n_eoo > 0 ? n_eoo : 1), sizeof(*eoo));	/* rade_rx writes V1's bits there */
+	// The call sign (2026-12-24): FreeDV's reliable text, V2 streamed in the data symbols,
+	// V1 in the end-of-over frame
+	rade_text_t text = v2 ? rade_text_create() : rade_text_create_v1();
 	bool was_sync = false;
+
+	if (text != NULL) {
+		if (v2)
+			rade_text_set_rx_callback(text, on_text, NULL);
+		else
+			rade_text_set_rx_callback_v1(text, on_text, NULL);
+	}
 
 	for (;;) {
 		const int nin = rade_nin(r);
@@ -234,12 +276,19 @@ static void *worker_main(void *arg)
 		G.count -= (size_t)nin;
 		pthread_mutex_unlock(&G.lock);
 
-		n_out = rade_rx(r, feat, &has_eoo, NULL, rx);
+		n_out = rade_rx(r, feat, &has_eoo, eoo, rx);
 		sync = rade_sync(r) != 0;
 		if (sync && !was_sync)
 			rade_speech_dec_reset(dec);	/* a new over: the synthesizer from silence */
+		if (text != NULL && v2 && n_out > 0)
+			rade_text_rx_symbol(text, rade_rx_get_data_symbol(r));	/* once per frame, as freedv-backend */
+		if (text != NULL && v2 && was_sync && !sync)
+			rade_text_rx_reset(text);	/* the place in the sender's cycle is lost */
+		if (text != NULL && !v2 && has_eoo)
+			rade_text_rx_v1(text, eoo, n_eoo);
 		was_sync = sync;
-		for (int f = 0; n_out > 0 && f + RADE_SPEECH_NB_FEATURES <= n_out; f += RADE_SPEECH_NB_FEATURES) {
+		// The end-of-over frame's features are no speech (freedv-backend leaves them out too)
+		for (int f = 0; !has_eoo && n_out > 0 && f + RADE_SPEECH_NB_FEATURES <= n_out; f += RADE_SPEECH_NB_FEATURES) {
 			float pcm[RADE_SPEECH_FRAME_SAMPLES];
 
 			rade_speech_dec_frame(dec, feat + f, pcm);
@@ -259,8 +308,15 @@ static void *worker_main(void *arg)
 			G.st.frames += (uint32_t)(n_out / RADE_SPEECH_NB_FEATURES);
 		pthread_mutex_unlock(&G.lock);
 	}
+	if (text != NULL) {
+		if (v2)
+			rade_text_destroy(text);
+		else
+			rade_text_destroy_v1(text);
+	}
 	free(rx);
 	free(feat);
+	free(eoo);
 	if (bwe != NULL)
 		rade_bwe_close(bwe);
 	if (dec != NULL)

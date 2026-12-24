@@ -41,6 +41,7 @@ static struct {
 	lv_obj_t *foff;
 	lv_obj_t *tune;			/* V2: tune lower / higher */
 	lv_obj_t *eoo;
+	lv_obj_t *call;			/* DE and the call sign decoded (2026-12-24) */
 	lv_obj_t *note;
 } G;
 
@@ -128,7 +129,9 @@ static void build(lv_obj_t *scr)
 	G.eoo = ui_text(scr, UI_FDV_W - C_PAD - 100, 48, "", UI_F_TEXT, UI_C_LCD_DIM);
 	lv_obj_set_width(G.eoo, 100);
 	lv_obj_set_style_text_align(G.eoo, LV_TEXT_ALIGN_RIGHT, 0);
-	G.note = ui_text(scr, C_PAD, 80, "", UI_F_SMALL, UI_C_LCD_DIM);
+	G.call = ui_text(scr, C_PAD, 74, "", UI_F_CALL_MODE, UI_C_LCD_TEXT);
+	lv_obj_set_width(G.call, UI_FDV_W - 2 * C_PAD);
+	G.note = ui_text(scr, C_PAD, 114, "", UI_F_SMALL, UI_C_LCD_DIM);
 	lv_obj_set_width(G.note, UI_FDV_W - 2 * C_PAD);
 	lv_label_set_long_mode(G.note, LV_LABEL_LONG_CLIP);
 	show_choice();
@@ -267,6 +270,12 @@ void ui_fdv_update(const struct link_view *v)
 	else
 		t[0] = '\0';
 	set_text(G.eoo, t);
+	// The call sign of the over (FreeDV reliable text), kept until the next one or a restart
+	if (st.running && st.callsign[0] != '\0')
+		snprintf(t, sizeof(t), "DE %s", st.callsign);
+	else
+		t[0] = '\0';
+	set_text(G.call, t);
 
 	if (!fdv_available() || st.note[0] != '\0')
 		snprintf(t, sizeof(t), "%s", st.note[0] != '\0' ? st.note : "built without RADE");

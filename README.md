@@ -126,7 +126,10 @@ ftp.osuosl.org; checked against its SHA-256), with the vocoders. Its static arch
 the program, and that Opus serves the LAN audio too (the core's copy, 1.5.2, is then left
 out). RADE's neural network weights are built in: the program grows from about 1.6 MB to
 27.6 MB stripped. `make RADE=0` builds without it, small, with the FreeDV window saying so.
-Needs cmake and network access for that first build. `WFBA2_FDV_DUMP=file` writes the decoded
+The call sign text (FreeDV's reliable text, LDPC coded) comes from freedv-backend (BSD
+2-clause): v2.0.0's rade_text for V2, v1.0.1's for V1, both fetched from GitHub (SHA-256 checked)
+and compiled unchanged into `librade_text.a` (C++20; V1's names given `_v1`, the two share them).
+Needs cmake, a C++20 compiler and network access for that first build. `WFBA2_FDV_DUMP=file` writes the decoded
 speech to a file as well (raw, 16-bit, 16 kHz), for checking a receive.
 
 `make dist` packs `build/release/dist/wfba2-<version>-linux-<arch>.tar.gz`: the program
@@ -404,8 +407,11 @@ to see what a rig answers.
   shows SYNC (green), the SNR, the frequency offset, TUNE HIGHER / LOWER when the signal is
   outside the receiver's range (V2) and the ends of over. Tune the rig in USB to the
   station's frequency with a filter of about 3 kHz. Closing the window leaves it receiving;
-  RECEIVE again, or quitting, stops it. Transmit is not there yet, nor the call sign sent at
-  the end of an over. Built without RADE (`make RADE=0`) the window says so.
+  RECEIVE again, or quitting, stops it. The caller's call sign shows as DE PA3XYZ (FreeDV's
+  reliable text: in V2 streamed through the over, decoded after one cycle of the text, some
+  4.5 s for a call sign of up to 8 characters, and again each cycle; in V1 sent once in the
+  end-of-over frame), and in the log; it stays until the next one. Transmit is not there yet.
+  Built without RADE (`make RADE=0`) the window says so.
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before
