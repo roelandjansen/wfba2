@@ -127,7 +127,7 @@ main() {
 
 	mkdir -p -- "${L_ROOT}/bin" "${L_ROOT}/share/wfba2/rigs" "${L_ROOT}/share/doc/wfba2/licences"
 	install -m 0755 -- "${C_PROGRAM}" "${L_ROOT}/bin/wfba2"
-	strip -- "${L_ROOT}/bin/wfba2"	# 2026-12-23: the archive stripped; the build keeps its debug info
+	strip "${L_ROOT}/bin/wfba2"	# 2026-12-23: the archive stripped; the build keeps its debug info (no --: macOS strip)
 	install -m 0755 -- tools/install-desktop.sh "${L_ROOT}/bin/install-desktop.sh"
 	cp -R -- data/applications data/icons "${L_ROOT}/share/"
 	L_RIGS="$(copy_rigs "${L_ROOT}/share/wfba2/rigs")"

@@ -499,6 +499,8 @@ licence in `share/doc/wfba2/licences/`; SDL2_SRC=build works for them too, e.g.
 with the others; `make uninstall` as ever). SDL2_SRC need not be given: `system` where the
 compiler finds a `libSDL2.a`, else `build` (on Tumbleweed plain `make dist-static` builds SDL2).
 `make install` and the archives install the program stripped.
+The static build works on macOS too, Intel and Apple Silicon (SDL2_SRC=build: no static
+SDL2 found there; fixes by Pascal, PA5CAL, 2026-12-24).
 
 ## Testing without a radio: fakerig
 

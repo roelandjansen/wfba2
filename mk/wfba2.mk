@@ -103,7 +103,7 @@ $(SDL2_STATIC_LIB):
 $(STATIC_OUT): $(OBJS) $(OUT) $(SDL2_STATIC_LIB) $(SDL2_SRC_STAMP)
 	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS) $(SDL2_STATIC_LIB) \
 		$$(PKG_CONFIG_PATH=$(SDL2_STATIC_DIR)/install/lib/pkgconfig pkg-config --libs --static sdl2 | \
-		sed -e 's/-lSDL2\b//' -e 's/-L[^ ]*//g') -lm -lpthread -ldl
+		sed -e 's/-lSDL2//' -e 's/-L[^ ]*//g') -lm -lpthread -ldl
 else
 $(STATIC_OUT): $(OBJS) $(OUT) $(SDL2_SRC_STAMP)
 	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS) -Wl,-Bstatic -lSDL2 -Wl,-Bdynamic $(C_SDL_STATIC_DEPS) -lm -lpthread -ldl
