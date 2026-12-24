@@ -146,6 +146,11 @@ static void console_line(struct fakerig *f, char *line)
 		const uint8_t v = strcmp(a, "+") == 0 ? 0x12 : strcmp(a, "-") == 0 ? 0x11 : 0x10;
 
 		fakerig_set_value(f, "Split/Duplex", -1, &v, 1);
+	} else if (strcmp(cmd, "ovf") == 0 && a != NULL) {
+		// The ADC overflowing (Overflow Status, 15 07, 2026-12-24): ovf on|off
+		const uint8_t v = strcmp(a, "on") == 0 ? 1 : 0;
+
+		fakerig_set_value(f, "Overflow Status", -1, &v, 1);
 	} else if (strcmp(cmd, "gw") == 0 && a != NULL) {
 		fakerig_set_gateway(f, strcmp(a, "term") == 0 ? 1 : strcmp(a, "ap") == 0 ? 2 : 0);
 	} else if (strcmp(cmd, "heard") == 0 && a != NULL) {
@@ -178,7 +183,7 @@ static void console_line(struct fakerig *f, char *line)
 	} else if (strcmp(cmd, "quit") == 0) {
 		G_STOP = 1;
 	} else {
-		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, heard CALL [idle]|off, rxio main|sub 0-2, sql main|sub open|shut, gap PERCENT, status, values, quit\n");
+		printf("commands: freq main|sub HZ, mode main|sub REG, select main|sub, tx on|off, dup +|-|off, dw on|off, gw term|ap|off, heard CALL [idle]|off, ovf on|off, rxio main|sub 0-2, sql main|sub open|shut, gap PERCENT, status, values, quit\n");
 		fflush(stdout);
 	}
 }

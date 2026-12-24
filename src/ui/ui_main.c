@@ -91,6 +91,8 @@ struct rx_lcd {
 	lv_obj_t *nb;
 	lv_obj_t *nr;
 	lv_obj_t *vsc;
+	lv_obj_t *ovf;		/* OVF (2026-12-24): the rig's ADC overflow, held 2 s, in the active half */
+	bool ovf_lit;
 	lv_obj_t *memo;		/* the memory channel and its name */
 	lv_obj_t *group_tag;		/* GROUP row: hidden with the arc meters (they take its place) */
 	lv_obj_t *group_val;
@@ -172,6 +174,7 @@ struct ui_main {
 	lv_obj_t *tx_lamp;
 	lv_obj_t *rx_lamp;
 	lv_obj_t *rit_tag;
+	uint32_t ovf_seen;		/* lv_tick_get() an overflow was last read (OVF held 2 s), 0 never */
 	lv_obj_t *rit_hz_tag;	/* the RIT / dTX offset, kHz, above RIT and dTX */
 	lv_obj_t *dtx_tag;
 	lv_obj_t *dualw_tag;
@@ -1600,6 +1603,7 @@ static void build_rx(lv_obj_t *lcd, struct rx_lcd *r, int32_t off, bool main_rx)
 	r->nb = ui_tag(lcd, x0 + 236, 78, 0, "NB", UI_TAG_DIM);
 	r->nr = ui_tag(lcd, x0 + 272, 78, 0, "NR", UI_TAG_DIM);
 	r->vsc = ui_tag(lcd, x0 + 120, 102, 0, "VSC", UI_TAG_DIM);
+	r->ovf = ui_tag(lcd, x0 + 170, 102, 0, "OVF", UI_TAG_DIM);	/* right of VSC: the TX lamp on the left, RIT's offset further right */
 
 	r->mode = ui_tag(lcd, x0 + (main_rx ? 52 : 72), 128, 92, "---", UI_TAG_FILL);
 	lv_obj_set_style_text_font(r->mode, UI_F_MODE, 0);
@@ -2395,6 +2399,27 @@ static void update_rx_tags(struct rx_lcd *r, const struct radio_state *st, int m
 	ui_tag_set(r->nb, "NB", on && ctl_get(st, CTL_NB, ms, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
 	ui_tag_set(r->nr, "NR", on && ctl_get(st, CTL_NR, ms, &v) && v != 0 ? UI_TAG_BOX : UI_TAG_DIM);
 	ui_tag_set(r->vsc, "VSC", UI_TAG_DIM);
+
+	// OVF (2026-12-24): the rig's ADC overflow (Overflow Status, read about twice a second,
+	// a snapshot each time), red in the active half for 2 s after the last read that had
+	// it: a lasting overload shows steadily, a single peak caught does not flicker. Not
+	// while transmitting. One value for the rig, so one half shows it
+	{
+		const bool tx = st->transmit.valid && st->transmit.value != 0;
+		bool lit;
+
+		if (on && !tx && st->overflow.valid && st->overflow.value != 0)
+			G_UI.ovf_seen = lv_tick_get() != 0 ? lv_tick_get() : 1;
+		lit = on && !tx && ms == G_UI.active && G_UI.ovf_seen != 0 && lv_tick_elaps(G_UI.ovf_seen) < 2000u;
+		ui_tag_set(r->ovf, "OVF", lit ? UI_TAG_BOX : UI_TAG_DIM);
+		if (lit != r->ovf_lit) {	/* red only on a change: a poll does not redraw the LCD */
+			r->ovf_lit = lit;
+			if (lit) {
+				lv_obj_set_style_text_color(r->ovf, lv_color_hex(UI_C_LCD_TX), 0);
+				lv_obj_set_style_border_color(r->ovf, lv_color_hex(UI_C_LCD_TX), 0);
+			}
+		}
+	}
 }
 
 // While transmitting with DUP- / DUP+ (Split/Duplex 11 / 12) the receive frequency from
