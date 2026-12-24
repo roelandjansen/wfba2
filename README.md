@@ -118,6 +118,17 @@ make test
 
 `make DEBUG=1` builds with AddressSanitizer and UBSan in `build/debug/`.
 
+FreeDV receive (2026-12-24) needs RADE: the first `make` fetches rade_c 2.0.0
+(github.com/freedv/rade_c, BSD 2-clause, checked against its SHA-256) and builds it with
+cmake under `build/rade` (`tools/rade-build.sh`, once; `make clean` leaves it). rade_c's
+build fetches Opus 1.6.1 from downloads.xiph.org (which may redirect to a mirror such as
+ftp.osuosl.org; checked against its SHA-256), with the vocoders. Its static archives go into
+the program, and that Opus serves the LAN audio too (the core's copy, 1.5.2, is then left
+out). RADE's neural network weights are built in: the program grows from about 1.6 MB to
+27.6 MB stripped. `make RADE=0` builds without it, small, with the FreeDV window saying so.
+Needs cmake and network access for that first build. `WFBA2_FDV_DUMP=file` writes the decoded
+speech to a file as well (raw, 16-bit, 16 kHz), for checking a receive.
+
 `make dist` packs `build/release/dist/wfba2-<version>-linux-<arch>.tar.gz`: the program
 (stripped, 2026-12-23; `build/release/wfba2` keeps its debug information),
 the rig files it reads (`share/wfba2/rigs`, found next to the program) and the
@@ -386,6 +397,15 @@ to see what a rig answers.
   when the rig gives no position); the route the rig transmits with (amber for Echo / Info
   / Unlink) and `R1 ... to ...`. It goes 10 seconds after the caller ends, or at a click,
   till the next caller. The rules are the core's (core/dv_card.c).
+- **FreeDV (RADE)** (View > FreeDV (RADE), 2026-12-24): receives FreeDV's RADE digital voice
+  (V1 or V2) on MAIN or SUB. RECEIVE starts it: the receiver's audio goes through the RADE
+  decoder (rade_c, FreeDV's C library) and the decoded speech is played in place of the
+  modem tones, at that receiver's AF and MUTE; silence while there is no sync. The window
+  shows SYNC (green), the SNR, the frequency offset, TUNE HIGHER / LOWER when the signal is
+  outside the receiver's range (V2) and the ends of over. Tune the rig in USB to the
+  station's frequency with a filter of about 3 kHz. Closing the window leaves it receiving;
+  RECEIVE again, or quitting, stops it. Transmit is not there yet, nor the call sign sent at
+  the end of an over. Built without RADE (`make RADE=0`) the window says so.
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before

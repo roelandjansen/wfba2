@@ -51,8 +51,44 @@ DEPS := $(OBJS:.o=.d)
 
 OUT := $(BUILD)/wfba2
 
-$(OUT): $(OBJS)
-	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
+#
+# FreeDV receive with RADE (2026-12-24): rade_c built from source by tools/rade-build.sh
+# under build/rade (once, both variants), its static archives linked into the program.
+# Its Opus (1.6.1, with the vocoders) then serves the core too: the core's own copy
+# (1.5.2) is left out of the program, the same API. make RADE=0 builds without it (the
+# FreeDV window then says so); the tests always link the stub
+#
+RADE ?= 1
+RADE_DIR := build/rade
+RADE_LIBS := $(RADE_DIR)/install/lib/librade_internal.a $(RADE_DIR)/install/lib/libopus.a
+FDV_OBJ := $(OBJDIR)/src/app/fdv.o
+FDV_STUB_OBJ := $(OBJDIR)/src/app/fdv_stub.o
+
+ifeq ($(RADE),1)
+OBJS_PROG := $(filter-out $(call objs,$(SRC_OPUS)),$(OBJS))
+LIBS_PROG := $(RADE_LIBS)
+
+$(RADE_LIBS) &:
+	tools/rade-build.sh $(RADE_DIR) >/dev/null
+
+$(FDV_OBJ): src/app/fdv.c $(RADE_LIBS)
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_WFBA2_FLAGS) $(C_SDL_CFLAGS) -DWFBA2_RADE -isystem $(RADE_DIR)/install/include -c -o $@ $<
+else
+OBJS_PROG := $(OBJS)
+LIBS_PROG :=
+
+$(FDV_OBJ): src/app/fdv.c
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
+endif
+
+$(FDV_STUB_OBJ): src/app/fdv.c
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
+
+$(OUT): $(OBJS_PROG) $(LIBS_PROG)
+	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS_PROG) $(LIBS_PROG) $(LDLIBS_ALL)
 
 #
 # make static (2026-12-23): SDL2 linked in (libSDL2.a), the rest shared: glibc and the
@@ -100,13 +136,13 @@ SDL2_STATIC_LIB := $(SDL2_STATIC_DIR)/install/lib/libSDL2.a
 $(SDL2_STATIC_LIB):
 	tools/sdl2-static.sh $(SDL2_STATIC_DIR) >/dev/null
 
-$(STATIC_OUT): $(OBJS) $(OUT) $(SDL2_STATIC_LIB) $(SDL2_SRC_STAMP)
-	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS) $(SDL2_STATIC_LIB) \
+$(STATIC_OUT): $(OBJS_PROG) $(LIBS_PROG) $(OUT) $(SDL2_STATIC_LIB) $(SDL2_SRC_STAMP)
+	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS_PROG) $(LIBS_PROG) $(SDL2_STATIC_LIB) \
 		$$(PKG_CONFIG_PATH=$(SDL2_STATIC_DIR)/install/lib/pkgconfig pkg-config --libs --static sdl2 | \
 		sed -e 's/-lSDL2//' -e 's/-L[^ ]*//g') -lm -lpthread -ldl
 else
-$(STATIC_OUT): $(OBJS) $(OUT) $(SDL2_SRC_STAMP)
-	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS) -Wl,-Bstatic -lSDL2 -Wl,-Bdynamic $(C_SDL_STATIC_DEPS) -lm -lpthread -ldl
+$(STATIC_OUT): $(OBJS_PROG) $(LIBS_PROG) $(OUT) $(SDL2_SRC_STAMP)
+	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS_PROG) $(LIBS_PROG) -Wl,-Bstatic -lSDL2 -Wl,-Bdynamic $(C_SDL_STATIC_DEPS) -lm -lpthread -ldl
 endif
 
 #
@@ -121,7 +157,8 @@ $(OBJDIR)/tests/%.o: tests/%.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
 
-$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(call objs,$(SRC_WFBA2_APP) $(SRC_FAKERIG_LIB) $(SRC_APP) $(SRC_APP_AUDIO))
+$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(filter-out $(FDV_OBJ),$(call objs,$(SRC_WFBA2_APP))) $(FDV_STUB_OBJ) \
+		$(call objs,$(SRC_FAKERIG_LIB) $(SRC_APP) $(SRC_APP_AUDIO))
 	@mkdir -p -- $(dir $@)
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
 

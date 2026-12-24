@@ -32,6 +32,7 @@
 #include "ui/ui_ascope.h"
 #include "ui/ui_audio.h"
 #include "ui/ui_cwdec.h"
+#include "ui/ui_fdv.h"
 #include "ui/ui_dstar.h"
 #include "ui/ui_panels.h"
 #include "ui/ui_sdl.h"
@@ -808,6 +809,7 @@ static void ev_keyer(void) { if (G_UI.ev->keyer_toggle != NULL) G_UI.ev->keyer_t
 static void ev_setmode(void) { if (G_UI.ev->setmode_toggle != NULL) G_UI.ev->setmode_toggle(); }
 static void ev_cwdec(void) { if (G_UI.ev->cwdec_toggle != NULL) G_UI.ev->cwdec_toggle(); }
 static void ev_dstar(void) { if (G_UI.ev->dstar_toggle != NULL) G_UI.ev->dstar_toggle(); }
+static void ev_fdv(void) { if (G_UI.ev->fdv_toggle != NULL) G_UI.ev->fdv_toggle(); }
 static void on_dstar_tool(lv_event_t *e) { (void)e; ev_dstar(); }
 static void ev_ascope(void) { if (G_UI.ev->ascope_toggle != NULL) G_UI.ev->ascope_toggle(); }
 static void ev_mic_set(void) { on_mic_set(NULL); }
@@ -848,6 +850,7 @@ static const struct menu_item C_MENU_VIEW[] = {
 	{ "CW Keyer", NULL, NULL, ui_panels_keyer_open, ev_keyer, NULL },
 	{ "CW Decoder", NULL, NULL, ui_cwdec_is_open, ev_cwdec, NULL },
 	{ "D-STAR", NULL, NULL, ui_dstar_is_open, ev_dstar, NULL },
+	{ "FreeDV (RADE)", NULL, NULL, ui_fdv_is_open, ev_fdv, NULL },
 	{ "Set Mode", NULL, NULL, ui_panels_setmode_open, ev_setmode, NULL },
 };
 

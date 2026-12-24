@@ -1,0 +1,431 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// FreeDV receive with RADE. See fdv.h.
+//
+
+#include "app/fdv.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "app/link.h"
+#include "app/log.h"
+#include "app/rxtap.h"
+
+#ifndef WFBA2_RADE
+
+bool fdv_available(void)
+{
+	return false;
+}
+
+int fdv_start(int rx, bool v2)
+{
+	(void)rx;
+	(void)v2;
+	return -1;
+}
+
+void fdv_stop(void)
+{
+}
+
+void fdv_feed(void)
+{
+}
+
+void fdv_get(struct fdv_status *out)
+{
+	memset(out, 0, sizeof(*out));
+	snprintf(out->note, sizeof(out->note), "built without RADE (make RADE=0)");
+}
+
+void fdv_shutdown(void)
+{
+}
+
+#else
+
+#include <math.h>
+#include <pthread.h>
+#include <stdlib.h>
+
+#include <stdatomic.h>
+
+#include "platform/native/audio_sdl.h"
+#include <rade/rade_api.h>
+#include <rade/rade_speech.h>
+
+#define C_PI		3.14159265358979323846
+#define C_RATE		RADE_MODEM_SAMPLE_RATE		/* 8000: the modem's */
+#define C_RING		(C_RATE * 4)			/* 4 s of modem audio queued for the worker */
+#define C_TAPS_PER	15				/* FIR taps per decimation step */
+#define C_TAPS_MAX	(C_TAPS_PER * 6 + 1)		/* 48 kHz: 6 */
+#define C_OUT_RATE	48000
+#define C_SPK		(C_OUT_RATE / 2)		/* 500 ms of speech for the playback mix; more is dropped */
+// rxtap gives +-1.0 at full scale; rade_rx takes int16 * 2 / RADE_INT16_SCALE for a real
+// (not IQ) signal (rade_rx_wav.c), i.e. 4.0 at full scale. Its AGC (V2) does the rest
+#define C_IN_GAIN	(2.0f * 32768.0f / RADE_INT16_SCALE)
+
+static struct {
+	pthread_mutex_t lock;
+	pthread_cond_t cond;
+	pthread_t worker;
+	bool worker_on;
+	bool stop;
+	bool inited;			/* rade_initialize() done */
+
+	// Settings and state for fdv_get (under lock)
+	struct fdv_status st;
+
+	// Modem audio, main loop -> worker (under lock)
+	float ring[C_RING];
+	size_t head;
+	size_t count;
+
+	// Decimation to 8 kHz (main loop only)
+	uint32_t in_rate;
+	int dec;			/* in_rate / 8000 */
+	int ntaps;
+	float taps[C_TAPS_MAX];
+	float hist[C_TAPS_MAX];
+	int hpos;
+	int phase;
+
+	// Output; WFBA2_FDV_DUMP=file: the decoded speech also there (raw, 16-bit, 16 kHz)
+	FILE *dump;
+
+	// Speech to the playback (addition 88 mix): worker writes, the audio callback reads
+	float spk[C_SPK];
+	_Atomic size_t spk_w;		/* samples written, ever */
+	_Atomic size_t spk_r;		/* samples read, ever */
+	double spk_phase;		/* audio callback only: 48 kHz to the device rate */
+	_Atomic int gain;		/* the receiver's AF 0-255, 0 muted (main loop sets)*/
+} G = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER };
+
+//
+// Decimation: a windowed-sinc low pass at 3.6 kHz, every dec-th output kept
+//
+
+static bool dec_setup(uint32_t rate)
+{
+	const int d = rate % C_RATE == 0 ? (int)(rate / C_RATE) : 0;
+
+	G.in_rate = rate;
+	G.dec = d;
+	if (d < 1 || d > 6)
+		return false;
+	G.ntaps = C_TAPS_PER * d + 1;
+	for (int i = 0; i < G.ntaps; i++) {
+		const double m = (double)i - (double)(G.ntaps - 1) / 2.0;
+		const double fc = 3600.0 / (double)rate;		/* cycles a sample */
+		const double sinc = m == 0.0 ? 2.0 * fc : sin(2.0 * C_PI * fc * m) / (C_PI * m);
+		const double w = 0.42 - 0.5 * cos(2.0 * C_PI * i / (G.ntaps - 1)) + 0.08 * cos(4.0 * C_PI * i / (G.ntaps - 1));
+
+		G.taps[i] = (float)(sinc * w);
+	}
+	memset(G.hist, 0, sizeof(G.hist));
+	G.hpos = 0;
+	G.phase = 0;
+	return true;
+}
+
+// The pass's samples down to 8 kHz, into the ring
+static void dec_push(const float *in, size_t n)
+{
+	float out[RXTAP_MAX];
+	size_t m = 0;
+
+	for (size_t i = 0; i < n; i++) {
+		G.hist[G.hpos] = in[i];
+		G.hpos = (G.hpos + 1) % G.ntaps;
+		if (++G.phase < G.dec)
+			continue;
+		G.phase = 0;
+		{
+			float acc = 0.0f;
+
+			for (int k = 0; k < G.ntaps; k++)
+				acc += G.taps[k] * G.hist[(G.hpos + k) % G.ntaps];
+			out[m++] = acc * C_IN_GAIN;
+		}
+	}
+	pthread_mutex_lock(&G.lock);
+	for (size_t i = 0; i < m; i++) {
+		G.ring[(G.head + G.count) % C_RING] = out[i];
+		if (G.count < C_RING)
+			G.count++;
+		else
+			G.head = (G.head + 1) % C_RING;		/* the worker fell behind: the oldest go */
+	}
+	pthread_cond_signal(&G.cond);
+	pthread_mutex_unlock(&G.lock);
+}
+
+//
+// Worker: the RADE receiver, the vocoder, bandwidth expansion, out
+//
+
+// One 10 ms frame of 16 kHz speech to the output, at 48 kHz
+static void speech_out(rade_bwe *bwe, const float *pcm16k)
+{
+	int16_t in[RADE_SPEECH_FRAME_SAMPLES];
+	int16_t out[RADE_SPEECH_FRAME_SAMPLES * RADE_BWE_OUTPUT_PER_INPUT];
+	int n = 0;
+
+	for (int i = 0; i < RADE_SPEECH_FRAME_SAMPLES; i++) {
+		float v = pcm16k[i] * 32768.0f;
+
+		v = v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v;
+		in[i] = (int16_t)lrintf(v);
+	}
+	if (G.dump != NULL)
+		fwrite(in, sizeof(in[0]), RADE_SPEECH_FRAME_SAMPLES, G.dump);
+	if (bwe != NULL)
+		n = rade_bwe_process(bwe, in, RADE_SPEECH_FRAME_SAMPLES, out);
+	if (n <= 0) {	/* no bandwidth expansion: each sample three times, a plain lift to 48 kHz */
+		for (int i = 0; i < RADE_SPEECH_FRAME_SAMPLES; i++)
+			out[3 * i] = out[3 * i + 1] = out[3 * i + 2] = in[i];
+		n = RADE_SPEECH_FRAME_SAMPLES * 3;
+	}
+	// Into the ring for the playback mix, at the receiver's AF; dropped when it is full
+	{
+		const size_t w = atomic_load_explicit(&G.spk_w, memory_order_relaxed);
+		const size_t r = atomic_load_explicit(&G.spk_r, memory_order_acquire);
+		const float g = (float)atomic_load_explicit(&G.gain, memory_order_relaxed) / (255.0f * 32768.0f);
+
+		if (C_SPK - (w - r) >= (size_t)n) {
+			for (int i = 0; i < n; i++)
+				G.spk[(w + (size_t)i) % C_SPK] = (float)out[i] * g;
+			atomic_store_explicit(&G.spk_w, w + (size_t)n, memory_order_release);
+		}
+	}
+}
+
+static void *worker_main(void *arg)
+{
+	struct rade *r = arg;
+	rade_speech_dec *dec = rade_speech_dec_open();
+	rade_bwe *bwe = rade_bwe_open();
+	const int nin_max = rade_nin_max(r);
+	const int nfeat = rade_n_features_in_out(r);
+	RADE_COMP *rx = calloc((size_t)nin_max, sizeof(*rx));
+	float *feat = calloc((size_t)nfeat, sizeof(*feat));
+	bool was_sync = false;
+
+	for (;;) {
+		const int nin = rade_nin(r);
+		int has_eoo = 0;
+		int n_out;
+		bool sync;
+
+		pthread_mutex_lock(&G.lock);
+		while (!G.stop && G.count < (size_t)nin)
+			pthread_cond_wait(&G.cond, &G.lock);
+		if (G.stop || rx == NULL || feat == NULL || dec == NULL) {
+			pthread_mutex_unlock(&G.lock);
+			break;
+		}
+		for (int i = 0; i < nin; i++) {
+			rx[i].real = G.ring[G.head];
+			rx[i].imag = 0.0f;	/* real SSB audio: the mirror falls outside the carriers */
+			G.head = (G.head + 1) % C_RING;
+		}
+		G.count -= (size_t)nin;
+		pthread_mutex_unlock(&G.lock);
+
+		n_out = rade_rx(r, feat, &has_eoo, NULL, rx);
+		sync = rade_sync(r) != 0;
+		if (sync && !was_sync)
+			rade_speech_dec_reset(dec);	/* a new over: the synthesizer from silence */
+		was_sync = sync;
+		for (int f = 0; n_out > 0 && f + RADE_SPEECH_NB_FEATURES <= n_out; f += RADE_SPEECH_NB_FEATURES) {
+			float pcm[RADE_SPEECH_FRAME_SAMPLES];
+
+			rade_speech_dec_frame(dec, feat + f, pcm);
+			speech_out(bwe, pcm);
+		}
+
+		pthread_mutex_lock(&G.lock);
+		G.st.sync = sync;
+		if (sync) {
+			G.st.snr_db = rade_snrdB_3k_est(r);
+			G.st.foff_hz = rade_freq_offset(r);
+		}
+		G.st.mistune = G.st.v2 ? rade_mistune(r) : 0;
+		if (has_eoo)
+			G.st.eoo++;
+		if (n_out > 0)
+			G.st.frames += (uint32_t)(n_out / RADE_SPEECH_NB_FEATURES);
+		pthread_mutex_unlock(&G.lock);
+	}
+	free(rx);
+	free(feat);
+	if (bwe != NULL)
+		rade_bwe_close(bwe);
+	if (dec != NULL)
+		rade_speech_dec_close(dec);
+	rade_close(r);
+	return NULL;
+}
+
+//
+// Interface
+//
+
+bool fdv_available(void)
+{
+	return true;
+}
+
+static void note(const char *text)
+{
+	pthread_mutex_lock(&G.lock);
+	snprintf(G.st.note, sizeof(G.st.note), "%s", text);
+	pthread_mutex_unlock(&G.lock);
+}
+
+// The audio callback (libx6100_app addition 88): the speech added to both channels of the
+// playback, 48 kHz taken to the device's rate; nothing queued, nothing added
+static void spk_mix(float *stereo, size_t frames, uint32_t rate, void *ud)
+{
+	const size_t w = atomic_load_explicit(&G.spk_w, memory_order_acquire);
+	size_t r = atomic_load_explicit(&G.spk_r, memory_order_relaxed);
+	const double step = rate > 0 ? (double)C_OUT_RATE / (double)rate : 1.0;
+
+	(void)ud;
+	for (size_t i = 0; i < frames && r < w; i++) {
+		const float v = G.spk[r % C_SPK];
+
+		stereo[2 * i] += v;
+		stereo[2 * i + 1] += v;
+		G.spk_phase += step;
+		while (G.spk_phase >= 1.0 && r < w) {
+			G.spk_phase -= 1.0;
+			r++;
+		}
+	}
+	atomic_store_explicit(&G.spk_r, r, memory_order_release);
+}
+
+int fdv_start(int rx, bool v2)
+{
+	char model[] = "";	/* built-in weights */
+	struct rade *r;
+
+	fdv_stop();
+	if (!G.inited) {
+		rade_initialize();
+		G.inited = true;
+	}
+	r = rade_open(model, RADE_VERBOSE_0 | (v2 ? RADE_MODE_V2 : 0));	/* as rade_rx_wav.c */
+	if (r == NULL) {
+		note("RADE did not start");
+		return -1;
+	}
+	atomic_store(&G.spk_w, 0);
+	atomic_store(&G.spk_r, 0);
+	G.spk_phase = 0.0;
+	audio_sdl_set_mix(spk_mix, NULL);	/* the speech goes out with the rig's audio */
+	{
+		const char *path = getenv("WFBA2_FDV_DUMP");
+
+		G.dump = path != NULL && path[0] != '\0' ? fopen(path, "wb") : NULL;
+	}
+
+	pthread_mutex_lock(&G.lock);
+	memset(&G.st, 0, sizeof(G.st));
+	G.st.running = true;
+	G.st.rx = rx;
+	G.st.v2 = v2;
+	G.head = 0;
+	G.count = 0;
+	G.stop = false;
+	pthread_mutex_unlock(&G.lock);
+	G.in_rate = 0;
+	if (pthread_create(&G.worker, NULL, worker_main, r) != 0) {
+		audio_sdl_set_mix(NULL, NULL);
+		rade_close(r);
+		pthread_mutex_lock(&G.lock);
+		G.st.running = false;
+		pthread_mutex_unlock(&G.lock);
+		note("no worker thread");
+		return -1;
+	}
+	G.worker_on = true;
+	link_set_fdv_mute(rx, true);	/* the modem tones not heard, the speech is */
+	log_msg("FreeDV: RADE %s receive on %s", v2 ? "V2" : "V1", rx == 0 ? "MAIN" : "SUB");
+	return 0;
+}
+
+void fdv_stop(void)
+{
+	int rx;
+
+	if (!G.worker_on)
+		return;
+	pthread_mutex_lock(&G.lock);
+	G.stop = true;
+	rx = G.st.rx;
+	G.st.running = false;
+	G.st.sync = false;
+	pthread_cond_signal(&G.cond);
+	pthread_mutex_unlock(&G.lock);
+	pthread_join(G.worker, NULL);
+	G.worker_on = false;
+	if (G.dump != NULL) {
+		fclose(G.dump);
+		G.dump = NULL;
+	}
+	audio_sdl_set_mix(NULL, NULL);
+	link_set_fdv_mute(rx, false);
+	log_msg("FreeDV: receive off");
+}
+
+void fdv_feed(void)
+{
+	const uint32_t rate = rxtap_rate();
+	const float *s;
+	size_t n;
+	int rx;
+
+	if (!G.worker_on)
+		return;
+	pthread_mutex_lock(&G.lock);
+	rx = G.st.rx;
+	pthread_mutex_unlock(&G.lock);
+	// The speech at that receiver's AF and MUTE, as its own audio would be
+	atomic_store_explicit(&G.gain, link_local_mute(rx) ? 0 : link_local_af(rx), memory_order_relaxed);
+	if (rate == 0)
+		return;
+	if (rate != G.in_rate && !dec_setup(rate)) {
+		char t[64];
+
+		snprintf(t, sizeof(t), "RX audio at %u Hz: no 8 kHz multiple", (unsigned int)rate);
+		note(t);
+		return;
+	}
+	if (G.dec < 1)
+		return;
+	n = rxtap_get(rx, &s);
+	if (n > 0)
+		dec_push(s, n);
+}
+
+void fdv_get(struct fdv_status *out)
+{
+	pthread_mutex_lock(&G.lock);
+	*out = G.st;
+	pthread_mutex_unlock(&G.lock);
+}
+
+void fdv_shutdown(void)
+{
+	fdv_stop();
+	if (G.inited) {
+		rade_finalize();
+		G.inited = false;
+	}
+}
+
+#endif

@@ -101,6 +101,7 @@ const char *link_audio_opened(bool capture);
 
 void link_set_local_af(int main_sub, int level);		/* 0-255 */
 void link_set_local_mute(int main_sub, bool on);
+void link_set_fdv_mute(int main_sub, bool on);	/* FreeDV receive: the receiver's audio muted */
 int link_local_af(int main_sub);
 bool link_local_mute(int main_sub);
 

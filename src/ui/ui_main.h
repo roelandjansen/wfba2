@@ -59,6 +59,7 @@ struct ui_main_events {
 	void (*cwdec_toggle)(void);
 	void (*ascope_toggle)(void);	/* toolbar Scope(Audio): the audio scope window opened or closed */
 	void (*dstar_toggle)(void);	/* View > D-STAR: the D-STAR window opened or closed */
+	void (*fdv_toggle)(void);	/* View > FreeDV: the FreeDV window opened or closed (2026-12-24) */
 
 	//
 	// MP-W (write true) / MP-R: the memo pads, for MAIN (0) or SUB (1), the selected receiver

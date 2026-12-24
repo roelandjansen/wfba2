@@ -26,6 +26,7 @@ enum prefs_window {
 	PREFS_WIN_ASCOPE,	/* the audio scope window */
 	PREFS_WIN_DSTAR,	/* the D-STAR window */
 	PREFS_WIN_MEMORY,	/* the Memory window (2026-12-22: was a panel in the main window) */
+	PREFS_WIN_FDV,		/* the FreeDV window (2026-12-24) */
 	PREFS_WIN_COUNT
 };
 

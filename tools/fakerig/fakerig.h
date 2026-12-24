@@ -133,6 +133,7 @@ void fakerig_set_gateway(struct fakerig *f, int mode);
 // 20 00 (caller 8, note 4, UR, R1, R2 8 each), its message (20), and whether it is still
 // being received (20 02 bit 0)
 void fakerig_set_dv_heard(struct fakerig *f, const char *calls, const char *msg, bool busy);
+int fakerig_play_wav(struct fakerig *f, int receiver, const char *path);	/* 16-bit mono WAV once as its audio */
 
 // A memory channel (1-101): its frequency and name, false if empty
 bool fakerig_memory(struct fakerig *f, int channel, uint64_t *hz, char *name, size_t size);
