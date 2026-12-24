@@ -17,7 +17,7 @@ C_WFBA2_UI_FLAGS := -DLV_CONF_INCLUDE_SIMPLE -Isrc/ui -I$(BUILD)/gen -isystem $(
 
 $(OBJDIR)/src/app/%.o: src/app/%.c
 	@mkdir -p -- $(dir $@)
-	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
+	$(CC) $(C_WFBA2_FLAGS) -I$(BUILD)/gen -c -o $@ $<
 
 $(OBJDIR)/src/ui/%.o: src/ui/%.c
 	@mkdir -p -- $(dir $@)
@@ -45,7 +45,7 @@ $(C_VERSION_H): FORCE
 		"$$(git -C $(APP) describe --always --dirty 2>/dev/null || printf 'unknown')" > $@.tmp
 	@if cmp -s -- $@.tmp $@; then rm -f -- $@.tmp; else mv -f -- $@.tmp $@; fi
 
-$(OBJDIR)/src/ui/ui_about.o: $(C_VERSION_H)
+$(OBJDIR)/src/ui/ui_about.o $(OBJDIR)/src/app/fdvr.o: $(C_VERSION_H)
 OBJS := $(call objs,$(SRC_WFBA2) $(SRC_APP) $(SRC_APP_AUDIO) $(SRC_LVGL))
 DEPS := $(OBJS:.o=.d)
 
