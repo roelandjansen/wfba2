@@ -185,6 +185,7 @@ struct fakerig {
 	uint8_t tx_codec;
 	uint32_t tx_rate;	/* the TX audio's rate (connection info, 2026-12-24) */
 	FILE *txrec;		/* console txrec FILE: the TX audio (16-bit mono PCM) recorded as a WAV */
+	bool scope_tx_zero;	/* console scopetx zero: all-zero scope rows while transmitting (IC-7110) */
 	uint32_t txrec_bytes;
 	uint32_t rx_rate;
 	bool audio_ok;
@@ -1959,6 +1960,11 @@ static void send_scope_row(struct fakerig *f, int rx, int64_t t)
 		f->rx[rx].have_bins = true;
 	}
 	memcpy(bins, f->rx[rx].bins, sizeof(bins));
+	if (f->scope_tx_zero && f->transmit)
+		memset(bins, 0, sizeof(bins));	/* as an IC-7110 sends while transmitting: zero but for its own signal (2026-12-24) */
+	if (f->scope_tx_zero && f->transmit)
+		for (int i = len / 2 - 1; i <= len / 2 + 1 && i >= 0 && i < (int)sizeof(bins); i++)
+			bins[i] = 120;
 
 	for (int seq = 1; seq <= seq_max; seq++) {
 		size_t k = 0;
@@ -2411,6 +2417,14 @@ void fakerig_set_mode(struct fakerig *f, int receiver, int mode_reg)
 	pthread_mutex_unlock(&f->lock);
 }
 
+
+// All-zero scope rows while transmitting, as an IC-7110 sends (2026-12-24, console scopetx)
+void fakerig_set_scope_tx_zero(struct fakerig *f, bool on)
+{
+	pthread_mutex_lock(&f->lock);
+	f->scope_tx_zero = on;
+	pthread_mutex_unlock(&f->lock);
+}
 void fakerig_set_transmit(struct fakerig *f, bool on)
 {
 	pthread_mutex_lock(&f->lock);
