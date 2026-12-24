@@ -342,13 +342,13 @@ static void fdv_toggle_now(void)
 		ui_main_set_status("Could not open the FreeDV window");
 		return;
 	}
-	// A size kept from another layout (the window grew a row for REPORTER, 2026-12-24): the
-	// position only, the design size
+	// A size with the shape of the layout before REPORTER (520 x 144, 2026-12-24): the
+	// position only, the design size; any other size as it was left
 	if (w->valid) {
-		const long shape = (long)w->w * UI_FDV_H - (long)w->h * UI_FDV_W;
-		const bool same = w->w > 0 && w->h > 0 && labs(shape) * 50 <= (long)w->w * UI_FDV_H;
+		const long shape = (long)w->w * 144 - (long)w->h * 520;
+		const bool old = w->w > 0 && w->h > 0 && labs(shape) * 50 <= (long)w->w * 144;
 
-		ui_fdv_place(w->x, w->y, same ? w->w : 0, same ? w->h : 0);
+		ui_fdv_place(w->x, w->y, old ? 0 : w->w, old ? 0 : w->h);
 	}
 }
 
