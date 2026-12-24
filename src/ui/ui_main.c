@@ -117,6 +117,9 @@ struct ui_main {
 	lv_obj_t *tool_ascope_tile;	/* Scope(Audio) */
 	lv_obj_t *tool_dstar_tile;	/* D-STAR: rigs with D-STAR call signs (2026-12-10) */
 	lv_obj_t *tool_dstar_cap;
+	lv_obj_t *tool_fdv_tile;	/* FreeDV: the FreeDV (RADE) window, wfba2 built with RADE (2026-12-24) */
+	lv_obj_t *tool_fdv_cap;
+	int tool_fdv_state;		/* caption colour shown: 0 off, 1 receiving, 2 transmitting, -1 none yet */
 	bool scope_open[2];		/* the scope windows, for View */
 
 	// Menu bar: the titles, the open menu (-1 none) and the click catcher under it
@@ -824,6 +827,7 @@ static void ev_cwdec(void) { if (G_UI.ev->cwdec_toggle != NULL) G_UI.ev->cwdec_t
 static void ev_dstar(void) { if (G_UI.ev->dstar_toggle != NULL) G_UI.ev->dstar_toggle(); }
 static void ev_fdv(void) { if (G_UI.ev->fdv_toggle != NULL) G_UI.ev->fdv_toggle(); }
 static void on_dstar_tool(lv_event_t *e) { (void)e; ev_dstar(); }
+static void on_fdv_tool(lv_event_t *e) { (void)e; ev_fdv(); }
 static void ev_ascope(void) { if (G_UI.ev->ascope_toggle != NULL) G_UI.ev->ascope_toggle(); }
 static void ev_mic_set(void) { on_mic_set(NULL); }
 static bool is_connected(void) { return G_UI.connected; }
@@ -1159,9 +1163,19 @@ static void build_toolbar(lv_obj_t *scr)
 	G_UI.tool_dstar_tile = tool(bar, 634, LV_SYMBOL_SHUFFLE, "D-STAR", on_dstar_tool, &G_UI.tool_dstar_cap);
 	lv_obj_add_flag(G_UI.tool_dstar_tile, LV_OBJ_FLAG_HIDDEN);	/* shown for a rig with D-STAR */
 	lv_obj_add_flag(G_UI.tool_dstar_cap, LV_OBJ_FLAG_HIDDEN);
-	G_UI.tool_tail[0] = tool(bar, 634, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, &G_UI.tool_tail_cap[0]);
-	G_UI.tool_tail[1] = tool(bar, 712, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, &G_UI.tool_tail_cap[1]);
-	G_UI.tool_tail[2] = tool(bar, 790, LV_SYMBOL_CLOSE, "Exit", on_quit, &G_UI.tool_tail_cap[2]);
+	G_UI.tool_fdv_tile = tool(bar, 634, LV_SYMBOL_CALL, "FreeDV", on_fdv_tool, &G_UI.tool_fdv_cap);
+	G_UI.tool_fdv_state = -1;
+	{	/* after FreeDV when built with RADE, until a rig places them (D-STAR) */
+		const int32_t t = fdv_available() ? 78 : 0;
+
+		if (t == 0) {
+			lv_obj_add_flag(G_UI.tool_fdv_tile, LV_OBJ_FLAG_HIDDEN);
+			lv_obj_add_flag(G_UI.tool_fdv_cap, LV_OBJ_FLAG_HIDDEN);
+		}
+		G_UI.tool_tail[0] = tool(bar, 634 + t, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, &G_UI.tool_tail_cap[0]);
+		G_UI.tool_tail[1] = tool(bar, 712 + t, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, &G_UI.tool_tail_cap[1]);
+		G_UI.tool_tail[2] = tool(bar, 790 + t, LV_SYMBOL_CLOSE, "Exit", on_quit, &G_UI.tool_tail_cap[2]);
+	}
 }
 
 //
@@ -2190,6 +2204,9 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	G_UI.tool_ascope_cap = keep.tool_ascope_cap;
 	G_UI.tool_dstar_tile = keep.tool_dstar_tile;
 	G_UI.tool_dstar_cap = keep.tool_dstar_cap;
+	G_UI.tool_fdv_tile = keep.tool_fdv_tile;
+	G_UI.tool_fdv_cap = keep.tool_fdv_cap;
+	G_UI.tool_fdv_state = -1;
 	memcpy(G_UI.tool_tail, keep.tool_tail, sizeof(G_UI.tool_tail));
 	memcpy(G_UI.tool_tail_cap, keep.tool_tail_cap, sizeof(G_UI.tool_tail_cap));
 	memcpy(G_UI.scope_open, keep.scope_open, sizeof(G_UI.scope_open));
@@ -2249,10 +2266,18 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 
 		lv_obj_update_flag(G_UI.tool_dstar_tile, LV_OBJ_FLAG_HIDDEN, !dv);
 		lv_obj_update_flag(G_UI.tool_dstar_cap, LV_OBJ_FLAG_HIDDEN, !dv);
+		// FreeDV (2026-12-24): after D-STAR (or Scope(Audio)), when built with RADE
+		const bool fdv = fdv_available();
+		const int32_t xf = x + (dv ? 78 : 0);
+
 		lv_obj_set_x(G_UI.tool_dstar_tile, x + 10);
 		lv_obj_set_x(G_UI.tool_dstar_cap, x - 5);
+		lv_obj_update_flag(G_UI.tool_fdv_tile, LV_OBJ_FLAG_HIDDEN, !fdv);
+		lv_obj_update_flag(G_UI.tool_fdv_cap, LV_OBJ_FLAG_HIDDEN, !fdv);
+		lv_obj_set_x(G_UI.tool_fdv_tile, xf + 10);
+		lv_obj_set_x(G_UI.tool_fdv_cap, xf - 5);
 		for (int i = 0; i < 3; i++) {
-			const int32_t xt = x + (dv ? 78 : 0) + i * 78;
+			const int32_t xt = xf + (fdv ? 78 : 0) + i * 78;
 
 			lv_obj_set_x(G_UI.tool_tail[i], xt + 10);
 			lv_obj_set_x(G_UI.tool_tail_cap[i], xt - 5);
@@ -2825,6 +2850,23 @@ void ui_main_update(const struct link_view *v)
 		lv_color_hex(connected ? UI_C_TOOL_ACTIVE : (open ? 0xffb020 : UI_C_TOOL_TEXT)), 0);
 	lv_obj_set_style_bg_color(G_UI.tool_connect_tile, lv_color_hex(connected ? 0x1f6fc0 : UI_C_TOOL_TILE), 0);
 	lv_obj_set_style_bg_grad_color(G_UI.tool_connect_tile, lv_color_hex(connected ? 0x0c3a78 : UI_C_TOOL_TILE2), 0);
+
+	//
+	// Toolbar FreeDV (2026-12-24): cyan caption while RADE receive runs, red while it
+	// transmits, so it shows with the window closed
+	//
+	{
+		struct fdv_status fs;
+		int state;
+
+		fdv_get(&fs);
+		state = fs.tx ? 2 : fs.running ? 1 : 0;
+		if (state != G_UI.tool_fdv_state) {
+			G_UI.tool_fdv_state = state;
+			lv_obj_set_style_text_color(G_UI.tool_fdv_cap,
+				lv_color_hex(state == 2 ? 0xff5252 : state == 1 ? UI_C_TOOL_ACTIVE : UI_C_TOOL_TEXT), 0);
+		}
+	}
 
 	//
 	// Toolbar Remote: a blue tile while the rig is on; "Off?" while a switch-off waits for

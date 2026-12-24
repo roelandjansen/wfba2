@@ -400,7 +400,8 @@ to see what a rig answers.
   when the rig gives no position); the route the rig transmits with (amber for Echo / Info
   / Unlink) and `R1 ... to ...`. It goes 10 seconds after the caller ends, or at a click,
   till the next caller. The rules are the core's (core/dv_card.c).
-- **FreeDV (RADE)** (View > FreeDV (RADE), 2026-12-24): receives FreeDV's RADE digital voice
+- **FreeDV (RADE)** (toolbar FreeDV, also View > FreeDV (RADE), 2026-12-24; the tile's caption
+  cyan while it receives, red while it transmits): receives FreeDV's RADE digital voice
   (V1 or V2) on MAIN or SUB. RECEIVE starts it: the receiver's audio goes through the RADE
   decoder (rade_c, FreeDV's C library) and the decoded speech is played in place of the
   modem tones, at that receiver's AF and MUTE; silence while there is no sync. The window
