@@ -108,6 +108,7 @@ struct prefs {
 	struct dv_book dstar;
 	struct dv_access_book dstar_acc;	/* dstar_acc: access repeaters with frequency and shift (core addition 79) */
 	char my_locator[9];	/* my_locator: the station's locator, for distances when the rig has no position */
+	char fdv_call[16];	/* fdv_call: the call sign FreeDV RADE transmit sends (2026-12-24) */
 
 	//
 	// CW keyer memories M1-M8

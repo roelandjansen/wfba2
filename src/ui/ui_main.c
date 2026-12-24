@@ -33,6 +33,7 @@
 #include "ui/ui_audio.h"
 #include "ui/ui_cwdec.h"
 #include "ui/ui_fdv.h"
+#include "app/fdv.h"
 #include "ui/ui_dstar.h"
 #include "ui/ui_panels.h"
 #include "ui/ui_sdl.h"
@@ -583,6 +584,18 @@ static void tx_refused_say(int rc)
 static void on_transmit(lv_event_t *e)
 {
 	(void)e;
+	// TX RADE armed in the FreeDV window (2026-12-24): RADE from the microphone, the end of
+	// over before PTT drops
+	if (fdv_tx_armed()) {
+		struct fdv_status st;
+
+		fdv_get(&st);
+		if (fdv_tx_key(!st.tx) != 0 && !st.tx) {
+			fdv_get(&st);
+			ui_main_set_status(st.note_tx[0] != '\0' ? st.note_tx : "RADE transmit did not start");
+		}
+		return;
+	}
 	tx_refused_say(link_ptt_toggle());
 }
 

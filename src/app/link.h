@@ -193,6 +193,7 @@ int link_dup_offset(uint64_t hz);	/* the duplex offset of the selected band (Sen
 //
 
 int link_ptt(bool on);
+bool link_ptt_state(void);	/* PTT as the session last reported it */
 int link_ptt_toggle(void);
 int link_atu_tune(void);			/* TUNE */
 const char *link_tx_inhibited(void);	/* addition 86: "WFM" / "AIRBAND" where the rig cannot transmit, else NULL */

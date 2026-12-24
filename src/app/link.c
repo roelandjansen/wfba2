@@ -1314,6 +1314,12 @@ int link_ptt(bool on)
 	return rc;
 }
 
+// PTT as the session last reported it (FreeDV transmit watches it, 2026-12-24)
+bool link_ptt_state(void)
+{
+	return G_LINK.last_ptt;
+}
+
 int link_ptt_toggle(void)
 {
 	struct session_info info;

@@ -478,6 +478,7 @@ static void remember_windows(void)
 		remember_scope(ms, ui_scope_is_open(ms));
 	remember_cwdec(ui_cwdec_is_open());
 	remember_fdv(ui_fdv_is_open());
+	snprintf(G.prefs.fdv_call, sizeof(G.prefs.fdv_call), "%s", fdv_callsign());
 	remember_memory(ui_panels_memory_open());
 	remember_dstar(ui_dstar_is_open() || G.dstar_held);	/* held: still open for a D-STAR rig */
 	remember_ascope(ui_ascope_is_open());
@@ -1027,6 +1028,7 @@ int main(int argc, char *argv[])
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
 	G.fdv_toggle = G.prefs.win[PREFS_WIN_FDV].open;
+	fdv_set_callsign(G.prefs.fdv_call);	/* the call sign RADE transmit sends */
 	G.memory_toggle = G.prefs.win[PREFS_WIN_MEMORY].open;
 	G.dstar_held = G.prefs.win[PREFS_WIN_DSTAR].open;	/* opened once a rig with D-STAR is connected */
 	ui_dstar_book(&G.prefs.dstar, &G.prefs.dstar_acc, prefs_store);

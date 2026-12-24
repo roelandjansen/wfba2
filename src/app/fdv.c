@@ -12,7 +12,41 @@
 #include "app/log.h"
 #include "app/rxtap.h"
 
+// The call sign RADE transmit sends (both builds keep it, for the settings)
+static char G_CALL[16];
+
+void fdv_set_callsign(const char *call)
+{
+	size_t n = 0;
+
+	for (size_t i = 0; call != NULL && call[i] != '\0' && n + 1 < sizeof(G_CALL); i++)
+		if (call[i] > ' ' && call[i] < 0x7f)
+			G_CALL[n++] = (char)(call[i] >= 'a' && call[i] <= 'z' ? call[i] - 'a' + 'A' : call[i]);
+	G_CALL[n] = '\0';
+}
+
+const char *fdv_callsign(void)
+{
+	return G_CALL;
+}
+
 #ifndef WFBA2_RADE
+
+void fdv_tx_arm(bool on)
+{
+	(void)on;
+}
+
+bool fdv_tx_armed(void)
+{
+	return false;
+}
+
+int fdv_tx_key(bool on)
+{
+	(void)on;
+	return -1;
+}
 
 bool fdv_available(void)
 {
@@ -48,10 +82,12 @@ void fdv_shutdown(void)
 
 #include <math.h>
 #include <pthread.h>
+#include <time.h>
 #include <stdlib.h>
 
 #include <stdatomic.h>
 
+#include "core/udp_socket.h"	/* clock_mono_ms */
 #include "platform/native/audio_sdl.h"
 #include <rade/rade_api.h>
 #include <rade/rade_speech.h>
@@ -63,6 +99,7 @@ rade_text_t rade_text_create_v1(void);
 void rade_text_destroy_v1(rade_text_t ptr);
 void rade_text_set_rx_callback_v1(rade_text_t ptr, on_text_rx_t text_rx_fn, void *state);
 void rade_text_rx_v1(rade_text_t ptr, float *syms, int symSize);
+void rade_text_generate_tx_string_v1(rade_text_t ptr, const char *str, int strlength, float *syms, int symSize);
 
 #define C_PI		3.14159265358979323846
 #define C_RATE		RADE_MODEM_SAMPLE_RATE		/* 8000: the modem's */
@@ -74,6 +111,25 @@ void rade_text_rx_v1(rade_text_t ptr, float *syms, int symSize);
 // rxtap gives +-1.0 at full scale; rade_rx takes int16 * 2 / RADE_INT16_SCALE for a real
 // (not IQ) signal (rade_rx_wav.c), i.e. 4.0 at full scale. Its AGC (V2) does the rest
 #define C_IN_GAIN	(2.0f * 32768.0f / RADE_INT16_SCALE)
+
+// Transmit (2026-12-24)
+#define C_MIC		48000		/* mic samples queued for the worker: 1 s at 48 kHz */
+#define C_MOD		96000		/* modem samples queued for the capture callback: 2 s */
+#define C_FIR_MAX	(C_TAPS_PER * 6 + 1)
+#define C_TX_DRAIN_MS	1500		/* the end of over not gone in this long: PTT off all the same */
+#define C_TX_KEY_MS	1500		/* PTT not on this long after keying (refused, dropped): off */
+// rade_tx gives +-1.0 nominal, RADE_INT16_SCALE of int16 full scale: 0.5 of the float's
+#define C_OUT_GAIN	(RADE_INT16_SCALE / 32768.0f)
+
+enum { C_TX_OFF, C_TX_ON, C_TX_EOO, C_TX_DRAIN };
+
+// A FIR filter: windowed-sinc low pass, a sample in, a sample out
+struct fir {
+	int n;
+	float taps[C_FIR_MAX];
+	float hist[C_FIR_MAX];
+	int pos;
+};
 
 static struct {
 	pthread_mutex_t lock;
@@ -109,7 +165,24 @@ static struct {
 	_Atomic size_t spk_r;		/* samples read, ever */
 	double spk_phase;		/* audio callback only: 48 kHz to the device rate */
 	_Atomic int gain;		/* the receiver's AF 0-255, 0 muted (main loop sets)*/
-} G = { .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER };
+
+	//
+	// Transmit (2026-12-24): the capture callback (addition 89 filter) hands the mic to the
+	// worker and takes the modem audio back, both through lock-free rings
+	//
+	_Atomic int tx;			/* C_TX_* */
+	bool tx_armed;			/* main loop: TX RADE */
+	int64_t tx_key_ms;		/* main loop: keyed then */
+	int64_t tx_eoo_ms;		/* main loop: TRANSMIT off then */
+	_Atomic uint32_t cap_rate;	/* the capture rate the filter saw */
+	float mic[C_MIC];
+	_Atomic size_t mic_w;
+	_Atomic size_t mic_r;
+	float mod[C_MOD];
+	_Atomic size_t mod_w;
+	_Atomic size_t mod_r;
+	_Atomic bool mod_go;		/* the modem audio started: a cushion built up first, so it never runs dry */
+} G ={ .lock = PTHREAD_MUTEX_INITIALIZER, .cond = PTHREAD_COND_INITIALIZER };
 
 //
 // Decimation: a windowed-sinc low pass at 3.6 kHz, every dec-th output kept
@@ -210,6 +283,198 @@ static void speech_out(rade_bwe *bwe, const float *pcm16k)
 	}
 }
 
+//
+// Transmit (2026-12-24)
+//
+
+static void fir_design(struct fir *f, int n, double fc, float gain)
+{
+	f->n = n < C_FIR_MAX ? n : C_FIR_MAX;
+	for (int i = 0; i < f->n; i++) {
+		const double m = (double)i - (double)(f->n - 1) / 2.0;
+		const double sinc = m == 0.0 ? 2.0 * fc : sin(2.0 * C_PI * fc * m) / (C_PI * m);
+		const double w = 0.42 - 0.5 * cos(2.0 * C_PI * i / (f->n - 1)) + 0.08 * cos(4.0 * C_PI * i / (f->n - 1));
+
+		f->taps[i] = (float)(sinc * w) * gain;
+	}
+	memset(f->hist, 0, sizeof(f->hist));
+	f->pos = 0;
+}
+
+static float fir_step(struct fir *f, float x)
+{
+	float acc = 0.0f;
+
+	f->hist[f->pos] = x;
+	f->pos = (f->pos + 1) % f->n;
+	for (int k = 0; k < f->n; k++)
+		acc += f->taps[k] * f->hist[(f->pos + k) % f->n];
+	return acc;
+}
+
+// The capture callback (libx6100_app addition 89): while transmitting RADE the mic goes to
+// the worker and the modem audio takes its place (silence until the first frame is out)
+static void cap_filter(float *mono, size_t n, uint32_t rate, void *ud)
+{
+	const int st = atomic_load_explicit(&G.tx, memory_order_acquire);
+
+	(void)ud;
+	atomic_store_explicit(&G.cap_rate, rate, memory_order_relaxed);
+	if (st == C_TX_OFF)
+		return;
+	if (st == C_TX_ON) {
+		size_t w = atomic_load_explicit(&G.mic_w, memory_order_relaxed);
+		const size_t r = atomic_load_explicit(&G.mic_r, memory_order_acquire);
+
+		for (size_t i = 0; i < n && w - r < C_MIC; i++, w++)
+			G.mic[w % C_MIC] = mono[i];
+		atomic_store_explicit(&G.mic_w, w, memory_order_release);
+	}
+	{
+		const size_t w = atomic_load_explicit(&G.mod_w, memory_order_acquire);
+		size_t r = atomic_load_explicit(&G.mod_r, memory_order_relaxed);
+
+		// A quarter second built up before the first sample goes: the worker makes a whole
+		// RADE frame at a time (V1 120 ms) once its microphone audio is in, so taken as it
+		// came the ring ran dry before each frame and the gaps broke the modem's symbols
+		if (!atomic_load_explicit(&G.mod_go, memory_order_relaxed)) {
+			if (w - r < (size_t)(rate / 4) && st == C_TX_ON) {
+				memset(mono, 0, n * sizeof(*mono));
+				return;
+			}
+			atomic_store_explicit(&G.mod_go, true, memory_order_relaxed);
+		}
+		for (size_t i = 0; i < n; i++)
+			mono[i] = r < w ? G.mod[r++ % C_MOD] : 0.0f;
+		atomic_store_explicit(&G.mod_r, r, memory_order_release);
+	}
+}
+
+// The worker's transmit state
+struct tx_work {
+	bool begun;
+	int dec;			/* capture rate / 16 kHz */
+	int up;				/* capture rate / 8 kHz */
+	int dph;
+	struct fir down;		/* the mic to 16 kHz */
+	struct fir upf;			/* the modem to the capture rate */
+	int16_t pcm[RADE_SPEECH_FRAME_SAMPLES];
+	int pcm_n;
+	float *feat;
+	int feat_n;
+	RADE_COMP *out;
+	float *eoo_syms;		/* V1: the call sign in the end-of-over */
+	bool text;			/* a call sign to send */
+	FILE *dump;			/* WFBA2_FDV_DUMP_TX=file: the speech the encoder gets (raw, 16-bit, 16 kHz) */
+};
+
+// Modem samples (8 kHz) up to the capture rate, into the ring for the capture callback
+static void mod_push(struct tx_work *t, const RADE_COMP *s, int n)
+{
+	size_t w = atomic_load_explicit(&G.mod_w, memory_order_relaxed);
+	const size_t r = atomic_load_explicit(&G.mod_r, memory_order_acquire);
+
+	for (int i = 0; i < n; i++)
+		for (int k = 0; k < t->up; k++) {
+			const float y = fir_step(&t->upf, k == 0 ? s[i].real * C_OUT_GAIN : 0.0f);
+
+			if (w - r < C_MOD)
+				G.mod[w++ % C_MOD] = y;
+		}
+	atomic_store_explicit(&G.mod_w, w, memory_order_release);
+}
+
+static void tx_nap(void)
+{
+	const struct timespec ts = { 0, 5 * 1000 * 1000 };
+
+	nanosleep(&ts, NULL);
+}
+
+// One pass of the worker while transmitting; false when it cannot (the note says why)
+static bool tx_step(struct rade *r, rade_speech_enc *enc, rade_text_t text, bool v2, int n_eoo, int nfeat,
+		struct tx_work *t)
+{
+	const int st = atomic_load_explicit(&G.tx, memory_order_acquire);
+
+	if (!t->begun) {
+		const uint32_t rate = atomic_load_explicit(&G.cap_rate, memory_order_relaxed);
+
+		if (rate == 0 || rate % 16000 != 0 || rate > 48000 || enc == NULL || t->feat == NULL || t->out == NULL) {
+			pthread_mutex_lock(&G.lock);
+			snprintf(G.st.note_tx, sizeof(G.st.note_tx), rate == 0 ? "no microphone audio" :
+				"microphone at %u Hz: no 16 kHz multiple", (unsigned int)rate);
+			pthread_mutex_unlock(&G.lock);
+			return false;
+		}
+		t->dec = (int)(rate / 16000);
+		t->up = (int)(rate / 8000);
+		fir_design(&t->down, C_TAPS_PER * t->dec + 1, 7000.0 / (double)rate, 1.0f);
+		fir_design(&t->upf, C_TAPS_PER * t->up + 1, 3800.0 / (double)rate, (float)t->up);
+		t->dph = 0;
+		t->pcm_n = 0;
+		t->feat_n = 0;
+		rade_speech_enc_reset(enc);
+		{
+			const char *path = getenv("WFBA2_FDV_DUMP_TX");
+
+			t->dump = path != NULL && path[0] != '\0' ? fopen(path, "ab") : NULL;
+		}
+		t->text = G_CALL[0] != '\0' && text != NULL;
+		if (t->text && v2) {
+			rade_text_generate_tx_string(text, G_CALL, (int)strlen(G_CALL));
+		} else if (t->text && n_eoo > 0 && t->eoo_syms != NULL) {
+			rade_text_generate_tx_string_v1(text, G_CALL, (int)strlen(G_CALL), t->eoo_syms, n_eoo);
+			rade_tx_set_eoo_bits(r, t->eoo_syms);
+		}
+		pthread_mutex_lock(&G.lock);
+		G.count = 0;		/* what was received before keying goes */
+		G.st.sync = false;
+		pthread_mutex_unlock(&G.lock);
+		t->begun = true;
+	}
+
+	if (st == C_TX_ON) {
+		const size_t w = atomic_load_explicit(&G.mic_w, memory_order_acquire);
+		size_t rd = atomic_load_explicit(&G.mic_r, memory_order_relaxed);
+
+		if (rd == w) {
+			tx_nap();
+			return true;
+		}
+		for (; rd < w; rd++) {
+			const float y = fir_step(&t->down, G.mic[rd % C_MIC]);
+			float v;
+
+			if (++t->dph < t->dec)
+				continue;
+			t->dph = 0;
+			v = y * 32768.0f;
+			t->pcm[t->pcm_n++] = (int16_t)lrintf(v > 32767.0f ? 32767.0f : v < -32767.0f ? -32767.0f : v);
+			if (t->pcm_n < RADE_SPEECH_FRAME_SAMPLES)
+				continue;
+			t->pcm_n = 0;
+			if (t->dump != NULL)
+				fwrite(t->pcm, sizeof(t->pcm[0]), RADE_SPEECH_FRAME_SAMPLES, t->dump);
+			rade_speech_enc_frame(enc, t->pcm, t->feat + t->feat_n);
+			t->feat_n += RADE_SPEECH_NB_FEATURES;
+			if (t->feat_n < nfeat)
+				continue;
+			t->feat_n = 0;
+			if (t->text && v2)
+				rade_tx_set_data_symbol(r, rade_text_tx_next_symbol(text));	/* one bit a frame */
+			mod_push(t, t->out, rade_tx(r, t->out, t->feat));
+		}
+		atomic_store_explicit(&G.mic_r, rd, memory_order_release);
+	} else if (st == C_TX_EOO) {
+		mod_push(t, t->out, rade_tx_eoo(r, t->out));	/* the end of over, then PTT off (main loop) */
+		atomic_store_explicit(&G.tx, C_TX_DRAIN, memory_order_release);
+	} else {
+		tx_nap();
+	}
+	return true;
+}
+
 // A call sign decoded (the text's callback, on the worker thread, which holds no lock then)
 static void on_text(rade_text_t rt, const char *txt, int length, void *state)
 {
@@ -247,7 +512,15 @@ static void *worker_main(void *arg)
 	// V1 in the end-of-over frame
 	rade_text_t text = v2 ? rade_text_create() : rade_text_create_v1();
 	bool was_sync = false;
+	// Transmit (2026-12-24): the same RADE context (rade_c has one), receiving paused meanwhile
+	rade_speech_enc *enc = rade_speech_enc_open();
+	const int n_out_max = rade_n_tx_out(r) > rade_n_tx_eoo_out(r) ? rade_n_tx_out(r) : rade_n_tx_eoo_out(r);
+	struct tx_work tw;
 
+	memset(&tw, 0, sizeof(tw));
+	tw.feat = calloc((size_t)nfeat, sizeof(float));
+	tw.out = calloc((size_t)n_out_max, sizeof(RADE_COMP));
+	tw.eoo_syms = n_eoo > 0 ? calloc((size_t)n_eoo, sizeof(float)) : NULL;
 	if (text != NULL) {
 		if (v2)
 			rade_text_set_rx_callback(text, on_text, NULL);
@@ -262,11 +535,27 @@ static void *worker_main(void *arg)
 		bool sync;
 
 		pthread_mutex_lock(&G.lock);
-		while (!G.stop && G.count < (size_t)nin)
+		while (!G.stop && G.count < (size_t)nin && atomic_load(&G.tx) == C_TX_OFF)
 			pthread_cond_wait(&G.cond, &G.lock);
 		if (G.stop || rx == NULL || feat == NULL || dec == NULL) {
 			pthread_mutex_unlock(&G.lock);
 			break;
+		}
+		if (atomic_load(&G.tx) != C_TX_OFF) {
+			pthread_mutex_unlock(&G.lock);
+			if (!tx_step(r, enc, text, v2, n_eoo, nfeat, &tw))
+				atomic_store(&G.tx, C_TX_DRAIN);	/* cannot: PTT off at once (main loop) */
+			continue;
+		}
+		if (tw.begun) {		/* back from transmitting: receive afresh */
+			tw.begun = false;
+			if (tw.dump != NULL) {
+				fclose(tw.dump);
+				tw.dump = NULL;
+			}
+			was_sync = false;
+			if (text != NULL && v2)
+				rade_text_rx_reset(text);
 		}
 		for (int i = 0; i < nin; i++) {
 			rx[i].real = G.ring[G.head];
@@ -314,6 +603,13 @@ static void *worker_main(void *arg)
 		else
 			rade_text_destroy_v1(text);
 	}
+	if (enc != NULL)
+		rade_speech_enc_close(enc);
+	free(tw.feat);
+	free(tw.out);
+	free(tw.eoo_syms);
+	if (tw.dump != NULL)
+		fclose(tw.dump);
 	free(rx);
 	free(feat);
 	free(eoo);
@@ -383,6 +679,8 @@ int fdv_start(int rx, bool v2)
 	atomic_store(&G.spk_r, 0);
 	G.spk_phase = 0.0;
 	audio_sdl_set_mix(spk_mix, NULL);	/* the speech goes out with the rig's audio */
+	atomic_store(&G.tx, C_TX_OFF);
+	audio_sdl_set_capture_filter(cap_filter, NULL);	/* RADE transmit: the modem in place of the mic */
 	{
 		const char *path = getenv("WFBA2_FDV_DUMP");
 
@@ -420,6 +718,11 @@ void fdv_stop(void)
 
 	if (!G.worker_on)
 		return;
+	if (atomic_load(&G.tx) != C_TX_OFF) {	/* transmitting: PTT off first */
+		atomic_store(&G.tx, C_TX_OFF);
+		link_ptt(false);
+	}
+	audio_sdl_set_capture_filter(NULL, NULL);
 	pthread_mutex_lock(&G.lock);
 	G.stop = true;
 	rx = G.st.rx;
@@ -450,6 +753,24 @@ void fdv_feed(void)
 	pthread_mutex_lock(&G.lock);
 	rx = G.st.rx;
 	pthread_mutex_unlock(&G.lock);
+
+	// Transmit: PTT off once the end of over is out (or not out in time); keyed but PTT
+	// never came or went (refused, the time-out): over
+	{
+		const int st = atomic_load(&G.tx);
+		const int64_t now = clock_mono_ms();
+
+		if (st == C_TX_DRAIN && (atomic_load(&G.mod_r) >= atomic_load(&G.mod_w) || now - G.tx_eoo_ms > C_TX_DRAIN_MS)) {
+			atomic_store(&G.tx, C_TX_OFF);
+			link_ptt(false);
+			pthread_cond_signal(&G.cond);
+			log_msg("FreeDV: RADE transmit over");
+		} else if (st == C_TX_ON && !link_ptt_state() && now - G.tx_key_ms > C_TX_KEY_MS) {
+			atomic_store(&G.tx, C_TX_OFF);
+			pthread_cond_signal(&G.cond);
+			log_msg("FreeDV: RADE transmit ended, PTT dropped");
+		}
+	}
 	// The speech at that receiver's AF and MUTE, as its own audio would be
 	atomic_store_explicit(&G.gain, link_local_mute(rx) ? 0 : link_local_af(rx), memory_order_relaxed);
 	if (rate == 0)
@@ -473,6 +794,68 @@ void fdv_get(struct fdv_status *out)
 	pthread_mutex_lock(&G.lock);
 	*out = G.st;
 	pthread_mutex_unlock(&G.lock);
+	out->tx_armed = G.tx_armed;
+	out->tx = atomic_load(&G.tx) != C_TX_OFF;
+}
+
+//
+// Transmit (2026-12-24)
+//
+
+void fdv_tx_arm(bool on)
+{
+	G.tx_armed = on;
+	if (!on && atomic_load(&G.tx) == C_TX_ON)
+		fdv_tx_key(false);	/* disarmed while keyed: the over ends as usual */
+}
+
+bool fdv_tx_armed(void)
+{
+	return G.tx_armed;
+}
+
+static void note_tx(const char *text)
+{
+	pthread_mutex_lock(&G.lock);
+	snprintf(G.st.note_tx, sizeof(G.st.note_tx), "%s", text);
+	pthread_mutex_unlock(&G.lock);
+}
+
+int fdv_tx_key(bool on)
+{
+	const int st = atomic_load(&G.tx);
+
+	if (!on) {
+		if (st == C_TX_ON) {
+			G.tx_eoo_ms = clock_mono_ms();
+			atomic_store(&G.tx, C_TX_EOO);	/* the worker sends the end of over */
+			pthread_cond_signal(&G.cond);
+		}
+		return 0;
+	}
+	if (!G.worker_on) {
+		note_tx("RECEIVE first: transmit uses its RADE");
+		return -1;
+	}
+	if (!G.tx_armed || st != C_TX_OFF)
+		return st != C_TX_OFF ? 0 : -1;
+	note_tx("");
+	atomic_store(&G.mic_w, 0);
+	atomic_store(&G.mic_r, 0);
+	atomic_store(&G.mod_w, 0);
+	atomic_store(&G.mod_r, 0);
+	atomic_store(&G.mod_go, false);
+	atomic_store(&G.tx, C_TX_ON);
+	pthread_cond_signal(&G.cond);
+	if (link_ptt(true) != 0) {	/* refused (WFM, the airband, no TX, ...): the reason is the link's */
+		atomic_store(&G.tx, C_TX_OFF);
+		note_tx("PTT refused");
+		return -1;
+	}
+	G.tx_key_ms = clock_mono_ms();
+	log_msg("FreeDV: RADE %s transmit%s%s", G.st.v2 ? "V2" : "V1", G_CALL[0] != '\0' ? " as " : "",
+		G_CALL);
+	return 0;
 }
 
 void fdv_shutdown(void)
