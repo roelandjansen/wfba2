@@ -31,6 +31,7 @@ struct conn {
 	//
 	char host[CONN_HOST_MAX];
 	uint16_t port;
+	char host_alt[CONN_HOST_MAX];	/* a second address, "host" or "host:port", "" none (2026-12-25) */
 
 	//
 	// Credentials

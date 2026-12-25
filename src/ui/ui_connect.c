@@ -49,6 +49,7 @@ struct dlg {
 	lv_obj_t *list;
 	lv_obj_t *label;
 	lv_obj_t *host;
+	lv_obj_t *host_alt;
 	lv_obj_t *port;
 	lv_obj_t *user;
 	lv_obj_t *pass;
@@ -174,6 +175,7 @@ static void fill(const struct conn *c)
 	lv_textarea_set_text(G_DLG.label, c->label);
 	lv_textarea_set_text(G_DLG.host, c->host);
 	set_number(G_DLG.port, c->port);
+	lv_textarea_set_text(G_DLG.host_alt, c->host_alt);
 	lv_textarea_set_text(G_DLG.user, c->user);
 	lv_textarea_set_text(G_DLG.pass, c->pass);
 	lv_textarea_set_text(G_DLG.client, c->client);
@@ -218,6 +220,7 @@ static void read_form(struct conn *c)
 	conn_defaults(c);
 	copy_text(c->label, sizeof(c->label), G_DLG.label, true);
 	copy_text(c->host, sizeof(c->host), G_DLG.host, true);
+	copy_text(c->host_alt, sizeof(c->host_alt), G_DLG.host_alt, true);
 	c->port = (uint16_t)(port > 0 && port <= 65535 ? port : 50001);
 	copy_text(c->user, sizeof(c->user), G_DLG.user, false);
 	copy_text(c->pass, sizeof(c->pass), G_DLG.pass, false);
@@ -412,6 +415,8 @@ void ui_connect_open(lv_obj_t *scr, struct conn_store *st, const char *path, con
 	dlg_button(dlg, 236, 144, 100, "Delete", on_delete);
 	G_DLG.host = field(dlg, 16, 184, 320, "Server (host name or IPv4 address)", false, CONN_HOST_MAX - 1);
 	G_DLG.port = field(dlg, 16, 236, 120, "Control port", true, 5);
+	G_DLG.host_alt = field(dlg, 148, 236, 188, "Internal address (optional)", false, CONN_HOST_MAX - 1);
+	lv_textarea_set_placeholder_text(G_DLG.host_alt, "host or host:port");
 	G_DLG.user = field(dlg, 16, 288, 320, "Username", false, PASSCODE_MAX);
 	G_DLG.pass = field(dlg, 16, 340, 270, "Password", false, PASSCODE_MAX);
 	lv_textarea_set_password_mode(G_DLG.pass, true);
