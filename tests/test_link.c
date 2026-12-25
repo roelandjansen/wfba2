@@ -29,6 +29,7 @@ static void test_profile(void)
 	conn_defaults(&c);
 	snprintf(c.host, sizeof(c.host), "%s", "192.168.1.70");
 	c.port = 50001;
+	snprintf(c.host_alt, sizeof(c.host_alt), "%s", "rig.lan:50002");
 	snprintf(c.user, sizeof(c.user), "%s", "user16charsxxxxx");
 	snprintf(c.pass, sizeof(c.pass), "%s", "secret");
 	snprintf(c.client, sizeof(c.client), "%s", "shack-pc");
@@ -44,6 +45,7 @@ static void test_profile(void)
 	link_profile(&c, "/usr/share/wfba2/rigs", 0, 0, &p);
 	CHECK(strcmp(p.host, "192.168.1.70") == 0);
 	CHECK(p.port_control == 50001);
+	CHECK(strcmp(p.host_alt, "rig.lan:50002") == 0);
 	CHECK(strcmp(p.username, "user16charsxxxxx") == 0);
 	CHECK(strcmp(p.password, "secret") == 0);
 	CHECK(strcmp(p.client_name, "shack-pc") == 0);
@@ -89,6 +91,9 @@ static void test_describe(void)
 	snprintf(info.radio_name, sizeof(info.radio_name), "%s", "IC-7610");
 	link_describe(&info, "shack", text, sizeof(text));
 	CHECK(strcmp(text, "Connected: shack - IC-7610") == 0);
+	info.host_alt = true;
+	link_describe(&info, "shack", text, sizeof(text));
+	CHECK(strcmp(text, "Connected: shack - IC-7610 (internal address)") == 0);
 
 	info.state = SESSION_FAILED;
 	info.reason = SESSION_REASON_AUTH;

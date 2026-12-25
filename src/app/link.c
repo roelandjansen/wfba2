@@ -153,6 +153,7 @@ void link_profile(const struct conn *c, const char *rig_dir, uint32_t dev_rate, 
 	memset(out, 0, sizeof(*out));
 	snprintf(out->host, sizeof(out->host), "%s", c->host);
 	out->port_control = c->port;
+	snprintf(out->host_alt, sizeof(out->host_alt), "%s", c->host_alt);	/* tried when host gives no answer (core addition 93) */
 	snprintf(out->username, sizeof(out->username), "%s", c->user);
 	snprintf(out->password, sizeof(out->password), "%s", c->pass);
 	snprintf(out->client_name, sizeof(out->client_name), "%s", c->client[0] != '\0' ? c->client : "wfba2");
@@ -193,7 +194,8 @@ void link_describe(const struct session_info *info, const char *label, char *out
 		snprintf(out, size, "Connecting to %s: %s", who, info->status[0] != '\0' ? info->status : session_state_name(info->state));
 		break;
 	case SESSION_CONNECTED:
-		snprintf(out, size, "Connected: %s%s%s", who, info->radio_name[0] != '\0' ? " - " : "", info->radio_name);
+		snprintf(out, size, "Connected: %s%s%s%s", who, info->radio_name[0] != '\0' ? " - " : "", info->radio_name,
+			info->host_alt ? " (internal address)" : "");
 		break;
 	case SESSION_RADIO_GONE:
 		snprintf(out, size, "%s: radio not responding", who);
@@ -452,8 +454,9 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	link_profile(c, rig_dir, dev_rate, cap_rate, &p);
 	G_LINK.rx_codec = p.rx_codec;
 	G_LINK.mono_noted = false;
-	log_msg("connect %s (%s:%u as %s, rig files %s, RX audio %s at %u %%, TX audio %s)", G_LINK.label, p.host,
-		(unsigned int)p.port_control, p.username, p.rig_dir, dev_rate != 0 ? "on" : "off", c->rx_gain,
+	log_msg("connect %s (%s:%u%s%s as %s, rig files %s, RX audio %s at %u %%, TX audio %s)", G_LINK.label, p.host,
+		(unsigned int)p.port_control, p.host_alt[0] != '\0' ? ", else " : "", p.host_alt, p.username, p.rig_dir,
+		dev_rate != 0 ? "on" : "off", c->rx_gain,
 		cap_rate != 0 ? "on" : "off");
 	if (session_connect(&G_LINK.s, &p, &hooks) != 0) {
 		G_LINK.s = NULL;

@@ -204,6 +204,12 @@ to see what a rig answers.
   under its name; Delete removes
   the picked one; Connect connects with the form. While not connected the status bar shows
   which one Connect uses: `Disconnected  <name>`.
+  **Internal address** (optional, per connection; 2026-12-25): a second address, `host` or
+  `host:port` (the control port when none is given), tried when the server does not resolve
+  or gives no answer for 3 s, in turn until one answers (libx6100_app addition 93). For a
+  router without hairpin NAT: the public address from outside, the rig's own at home. The
+  status bar then says `(internal address)`. The CI-V and audio ports are the ones the rig
+  announces, at both addresses.
   **RX gain** (100-1600 %, per connection; 2026-12-12): the received audio after AF, with a
   soft limiter over 0.7 of full scale, for rigs whose LAN audio is low (an IC-9700 peaked
   about 30 dB under full scale at AF 100 %; its own SET > Connectors > AF/IF (USB/LAN)

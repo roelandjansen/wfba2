@@ -165,6 +165,7 @@ static void test_round_trip(void)
 	c = make_conn("IC-7610", "192.168.1.70");
 	snprintf(c.user, sizeof(c.user), "%s", "pa3met");
 	snprintf(c.pass, sizeof(c.pass), "%s", "p= w#d  x");	/* '=', '#' and spaces kept */
+	snprintf(c.host_alt, sizeof(c.host_alt), "%s", "10.1.2.3:50001");
 	c.rx_codec = 0x41;
 	c.rx_rate = 16000;
 	c.latency = 80;
@@ -188,6 +189,7 @@ static void test_round_trip(void)
 	CHECK(memcmp(&back.list[0], &st.list[0], sizeof(st.list[0])) == 0);
 	CHECK(memcmp(&back.list[1], &st.list[1], sizeof(st.list[1])) == 0);
 	CHECK(strcmp(back.list[0].pass, "p= w#d  x") == 0);
+	CHECK(strcmp(back.list[0].host_alt, "10.1.2.3:50001") == 0 && back.list[1].host_alt[0] == '\0');
 
 	remove_temp(path);
 }

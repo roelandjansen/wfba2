@@ -159,6 +159,8 @@ static void set_key(struct conn *c, const char *k, const char *v)
 		set_text(c->label, sizeof(c->label), v);
 	else if (strcmp(k, "host") == 0)
 		set_text(c->host, sizeof(c->host), v);
+	else if (strcmp(k, "host_alt") == 0)
+		set_text(c->host_alt, sizeof(c->host_alt), v);
 	else if (strcmp(k, "user") == 0)
 		set_text(c->user, sizeof(c->user), v);
 	else if (strcmp(k, "pass") == 0)
@@ -263,6 +265,8 @@ static void put_conn(FILE *f, const char *section, const struct conn *c)
 	put_text(f, "label", c->label);
 	put_text(f, "host", c->host);
 	fprintf(f, "port=%u\n", (unsigned int)c->port);
+	if (c->host_alt[0] != '\0')
+		put_text(f, "host_alt", c->host_alt);
 	put_text(f, "user", c->user);
 	put_text(f, "pass", c->pass);
 	put_text(f, "client", c->client);
