@@ -355,10 +355,22 @@ void ui_fdv_update(const struct link_view *v)
 {
 	struct fdv_status st;
 	char t[96];
+	char warn[48];
+	const char *mode = "";
+	bool wrong;
 
 	if (!G.open)
 		return;
 	fdv_get(&st);
+	// The receiver's mode (2026-12-25): in the line below, a warning in amber in its place
+	// when it is wrong for RADE (V2 off USB, anything but USB / LSB)
+	if (v->connected) {
+		const int i = link_rx_index(&v->radio, st.rx);
+
+		if (i >= 0 && i < RADIO_MAX_RX && v->radio.rx[i].mode[0].valid)
+			mode = v->radio.rx[i].mode[0].name;
+	}
+	wrong = fdv_mode_warning(st.v2, mode, warn, sizeof(warn));
 	ui_button_set_led(G.btn_on, st.running);
 	lv_obj_set_style_text_color(G.sync, lv_color_hex(st.running && st.sync ? C_GREEN : UI_C_LCD_DIM), 0);
 	if (st.running && st.sync) {
@@ -412,10 +424,14 @@ void ui_fdv_update(const struct link_view *v)
 			G_SEL.v2 ? "V2" : "V1", G_SEL.rx == 0 ? "MAIN" : "SUB");
 	else if (!v->connected)
 		snprintf(t, sizeof(t), "not connected");
+	else if (wrong)
+		snprintf(t, sizeof(t), "RADE %s on %s: %s", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB", warn);
 	else if (!st.sync)
-		snprintf(t, sizeof(t), "RADE %s on %s: listening, no sync", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB");
+		snprintf(t, sizeof(t), "RADE %s on %s %s: listening, no sync", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB",
+			mode);
 	else
-		snprintf(t, sizeof(t), "RADE %s on %s: decoding, %u frames", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB",
-			(unsigned int)st.frames);
+		snprintf(t, sizeof(t), "RADE %s on %s %s: decoding, %u frames", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB",
+			mode, (unsigned int)st.frames);
 	set_text(G.note, t);
+	lv_obj_set_style_text_color(G.note, lv_color_hex(st.running && wrong && v->connected ? 0xffb020 : UI_C_LCD_DIM), 0);
 }
