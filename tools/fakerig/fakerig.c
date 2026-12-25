@@ -1897,12 +1897,13 @@ static int station(int64_t off_hz, int64_t at_hz, int width_hz, int level)
 
 static void send_scope_row(struct fakerig *f, int rx, int64_t t)
 {
-	const int len = f->def.spect_len_max > 0 ? f->def.spect_len_max : 689;
+	uint8_t bins[1024];
+	const int def_len = f->def.spect_len_max > 0 ? f->def.spect_len_max : 689;
+	const int len = def_len < (int)sizeof(bins) ? def_len : (int)sizeof(bins);	/* from the rig file */
 	const int amp_max = f->def.spect_amp_max > 0 ? f->def.spect_amp_max : 200;
 	const int chunks = (len + C_SCOPE_CHUNK - 1) / C_SCOPE_CHUNK;
 	const int seq_max = chunks + 1;
-	uint8_t setting[C_VALUE_MAX];
-	uint8_t bins[1024];
+	uint8_t setting[C_VALUE_MAX] = { 0 };	/* a client can have stored fewer bytes than read here */
 	uint8_t fr[16 + C_SCOPE_CHUNK + 32];
 	uint64_t half;
 	uint64_t center = f->rx[rx].freq;
@@ -2007,7 +2008,7 @@ static void run_scope(struct fakerig *f, int64_t t)
 	if (!f->stats.civ_open || !f->scope_on || !f->scope_output || f->gateway != 0)	/* gateway: dead scope */
 		return;
 	for (int rx = 0; rx < 2 && rx < (f->def.receivers > 0 ? f->def.receivers : 1); rx++) {
-		uint8_t speed[C_VALUE_MAX];
+		uint8_t speed[C_VALUE_MAX] = { 0 };
 		int64_t period;
 
 		if (f->stats.standby || (!f->scope_dual && rx != f->scope_rx))	/* standby: no scope */
