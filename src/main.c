@@ -1043,6 +1043,7 @@ int main(int argc, char *argv[])
 	fdvr_set_grid(G.prefs.my_locator);
 	fdvr_set_enabled(G.prefs.fdvr_on);
 	ui_fdv_my_locator(G.prefs.my_locator, sizeof(G.prefs.my_locator));
+	ui_fdv_restore(&G.prefs.fdv);	/* REMEMBER SETTINGS */
 	G.memory_toggle = G.prefs.win[PREFS_WIN_MEMORY].open;
 	G.dstar_held = G.prefs.win[PREFS_WIN_DSTAR].open;	/* opened once a rig with D-STAR is connected */
 	ui_dstar_book(&G.prefs.dstar, &G.prefs.dstar_acc, prefs_store);
@@ -1064,6 +1065,7 @@ int main(int argc, char *argv[])
 	// Leave the radio cleanly: PTT off and disconnect go out before the window closes;
 	// the window positions and the open scope windows kept for the next run
 	//
+	ui_fdv_store(&G.prefs.fdv);	/* before RADE stops: RECEIVE as it was left */
 	fdvr_shutdown();	/* off qso.freedv.org */
 	fdv_shutdown();	/* FreeDV receive stopped, the receiver's audio back (2026-12-24) */
 	remember_windows();
