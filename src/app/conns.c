@@ -290,7 +290,8 @@ int conns_save(const struct conn_store *st, const char *path)
 
 	if (snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp))
 		return -1;
-	fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+	unlink(tmp);	/* a left-over one would keep its own mode, or be a link elsewhere */
+	fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0600);
 	if (fd < 0)
 		return -1;
 	f = fdopen(fd, "w");
