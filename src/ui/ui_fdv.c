@@ -47,6 +47,7 @@ static struct {
 	lv_obj_t *sync;			/* SYNC: green in sync */
 	lv_obj_t *snr;
 	lv_obj_t *foff;
+	lv_obj_t *level;		/* the audio level (2026-12-25) */
 	lv_obj_t *tune;			/* V2: tune lower / higher */
 	lv_obj_t *eoo;
 	lv_obj_t *call;			/* DE and the call sign decoded (2026-12-24) */
@@ -228,16 +229,13 @@ static void build(lv_obj_t *scr)
 		lv_obj_add_state(G.btn_on, LV_STATE_DISABLED);
 
 	// Status: fixed places and widths, nothing moves as the values change
-	G.sync = ui_text(scr, C_PAD, 48, "SYNC", UI_F_TEXT, UI_C_LCD_DIM);
-	G.snr = ui_text(scr, C_PAD + 60, 48, "SNR --", UI_F_TEXT, UI_C_LCD_DIM);
-	lv_obj_set_width(G.snr, 96);
-	G.foff = ui_text(scr, C_PAD + 160, 48, "", UI_F_TEXT, UI_C_LCD_DIM);
-	lv_obj_set_width(G.foff, 120);
-	G.tune = ui_text(scr, C_PAD + 284, 48, "", UI_F_TEXT, 0xffb000);
-	lv_obj_set_width(G.tune, 110);
-	G.eoo = ui_text(scr, UI_FDV_W - C_PAD - 100, 48, "", UI_F_TEXT, UI_C_LCD_DIM);
-	lv_obj_set_width(G.eoo, 100);
-	lv_obj_set_style_text_align(G.eoo, LV_TEXT_ALIGN_RIGHT, 0);
+	// (monospace, 7.2 px a character; the texts always as wide as their longest)
+	G.sync = ui_text(scr, C_PAD, 48, "SYNC", UI_F_CALL_TEXT, UI_C_LCD_DIM);
+	G.snr = ui_text(scr, C_PAD + 42, 48, "", UI_F_CALL_TEXT, UI_C_LCD_DIM);
+	G.foff = ui_text(scr, C_PAD + 127, 48, "", UI_F_CALL_TEXT, UI_C_LCD_DIM);
+	G.level = ui_text(scr, C_PAD + 248, 48, "", UI_F_CALL_TEXT, UI_C_LCD_DIM);
+	G.tune = ui_text(scr, C_PAD + 347, 48, "", UI_F_CALL_TEXT, 0xffb000);
+	G.eoo = ui_text(scr, C_PAD + 436, 48, "", UI_F_CALL_TEXT, UI_C_LCD_DIM);
 	G.call = ui_text(scr, C_PAD, 74, "", UI_F_CALL_MODE, UI_C_LCD_TEXT);
 	lv_obj_set_width(G.call, 280);
 	ui_text(scr, C_PAD + 300, 80, "MY CALL", UI_F_SMALL, UI_C_LCD_DIM);
@@ -407,6 +405,7 @@ void ui_fdv_update(const struct link_view *v)
 	const char *mode = "";
 	bool wrong;
 	bool busy = false;	/* not in sync and something to do: tune, silence */
+	bool in_sync;
 
 	if (!G.open)
 		return;
@@ -422,23 +421,29 @@ void ui_fdv_update(const struct link_view *v)
 	wrong = fdv_mode_warning(st.v2, mode, warn, sizeof(warn));
 	ui_button_set_led(G.btn_on, st.running);
 	lv_obj_set_style_text_color(G.sync, lv_color_hex(st.running && st.sync && st.audio ? C_GREEN : UI_C_LCD_DIM), 0);
-	if (st.running && st.sync && st.audio) {
-		snprintf(t, sizeof(t), "SNR %.0f dB", (double)st.snr_db);
-		set_text(G.snr, t);
-		snprintf(t, sizeof(t), "OFFSET %+.1f Hz", (double)st.foff_hz);
-		set_text(G.foff, t);
-	} else {
-		set_text(G.snr, "SNR --");
-		// Searching (2026-12-25): how near the detector is to sync, so it shows it is at work
-		if (st.running && !st.tx && st.audio && st.match >= 0)
-			snprintf(t, sizeof(t), "MATCH %d %%", st.match);
-		else
-			t[0] = '\0';
-		set_text(G.foff, t);
-	}
+	// The row under the buttons: monospace, each value in its own columns, so nothing moves
+	// (2026-12-25). OFFSET in sync, MATCH (how near the detector is to sync) while searching
+	in_sync = st.running && st.sync && st.audio;
+	if (in_sync)
+		snprintf(t, sizeof(t), "SNR %3.0f dB", (double)st.snr_db);
+	else
+		snprintf(t, sizeof(t), "SNR  -- dB");
+	set_text(G.snr, t);
+	if (in_sync)
+		snprintf(t, sizeof(t), "OFFSET %+5.1f Hz", (double)st.foff_hz);
+	else if (st.running && !st.tx && st.audio && st.match >= 0)
+		snprintf(t, sizeof(t), "MATCH  %3d %%", st.match);
+	else
+		snprintf(t, sizeof(t), "MATCH   -- %%");
+	set_text(G.foff, t);
+	if (st.running && !st.tx && st.audio)
+		snprintf(t, sizeof(t), "AUDIO %3.0f dB", (double)(st.level_db < -99.0f ? -99.0f : st.level_db));
+	else
+		snprintf(t, sizeof(t), "AUDIO  -- dB");
+	set_text(G.level, t);
 	set_text(G.tune, !st.running || st.mistune == 0 ? "" : st.mistune > 0 ? "TUNE HIGHER" : "TUNE LOWER");
 	if (st.running && st.eoo > 0)
-		snprintf(t, sizeof(t), "END OF OVER %u", (unsigned int)st.eoo);
+		snprintf(t, sizeof(t), "OVERS %3u", (unsigned int)st.eoo);
 	else
 		t[0] = '\0';
 	set_text(G.eoo, t);
@@ -480,16 +485,19 @@ void ui_fdv_update(const struct link_view *v)
 		snprintf(t, sizeof(t), "not connected");
 	else if (wrong)
 		snprintf(t, sizeof(t), "RADE %s on %s: %s", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB", warn);
-	else if (!st.sync || !st.audio) {
-		char what[48];
+	else if (!in_sync) {
+		const enum fdv_search s = fdv_search_state(&st);
 
-		busy = fdv_search_text(&st, what, sizeof(what));
-		snprintf(t, sizeof(t), "RADE %s on %s %s: %s%s", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB", mode, what,
-			st.v2 && !busy ? "  (noise 35-60%, sync at 100%)" : "");
+		busy = s != FDV_SEARCHING;
+		snprintf(t, sizeof(t), "RADE %s on %s %s: %s", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB", mode,
+			s == FDV_NO_AUDIO ? "no audio from the rig" : s == FDV_SILENCE ? "the audio is silent (squelch?)" :
+			s == FDV_TUNE_HIGHER ? "a signal, too far off: tune higher" :
+			s == FDV_TUNE_LOWER ? "a signal, too far off: tune lower" :
+			st.v2 ? "searching (MATCH: noise gives 35-60, sync takes 100)" : "searching");
 	}
 	else
-		snprintf(t, sizeof(t), "RADE %s on %s %s: decoding, %u frames", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB",
-			mode, (unsigned int)st.frames);
+		snprintf(t, sizeof(t), "RADE %s on %s %s: decoding", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB",
+			mode);
 	set_text(G.note, t);
 	lv_obj_set_style_text_color(G.note, lv_color_hex(st.running && (wrong || busy) && v->connected ? 0xffb020 : UI_C_LCD_DIM), 0);
 }
