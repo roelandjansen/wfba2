@@ -272,6 +272,7 @@ static void lvl_set(enum ctl_id id, int main_sub, int value)
 
 //
 static void scope_apply(void);
+static bool scope_wanted(void);
 static void memory_read_more(void);
 
 //
@@ -472,6 +473,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 	local_apply(1);
 	session_set_band_exchange(G_LINK.s, G_LINK.band_exchange);
 	session_set_trace(G_LINK.s, G_LINK.trace);
+	session_set_scope_data(G_LINK.s, scope_wanted());
 	if (dev_rate != 0) {
 		audio_sdl_attach(G_LINK.s);
 		G_LINK.audio = true;
@@ -832,11 +834,24 @@ static void scope_apply(void)
 		(G_LINK.scope_sub ? "SUB" : "MAIN"));
 }
 
+// The rig sends its scope data only while a scope window is open (core addition 94,
+// 2026-12-25): it came all the time, the windows closed too, and was thrown away
+static bool scope_wanted(void)
+{
+	return G_LINK.scope_main || G_LINK.scope_sub;
+}
+
 void link_scope_windows(bool main_open, bool sub_open)
 {
+	const bool was = scope_wanted();
+
 	G_LINK.scope_main = main_open;
 	G_LINK.scope_sub = sub_open;
 	G_LINK.scope_dirty = true;
+	if (G_LINK.s != NULL && scope_wanted() != was) {
+		session_set_scope_data(G_LINK.s, scope_wanted());
+		log_msg("%s: scope data %s", G_LINK.label, scope_wanted() ? "on" : "off (no scope window)");
+	}
 }
 
 //
