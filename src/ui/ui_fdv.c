@@ -21,7 +21,8 @@
 static struct {
 	int rx;
 	bool v2;
-} G_SEL = { 0, true };
+	bool keep;		/* REMEMBER SETTINGS */
+} G_SEL = { 0, true, false };
 
 // The station's locator (prefs my_locator), edited by GRID in place
 static char *G_LOC;
@@ -50,6 +51,7 @@ static struct {
 	lv_obj_t *eoo;
 	lv_obj_t *call;			/* DE and the call sign decoded (2026-12-24) */
 	lv_obj_t *btn_rep;		/* REPORTER: FreeDV Reporter on (2026-12-24) */
+	lv_obj_t *keep;			/* REMEMBER SETTINGS (2026-12-25) */
 	lv_obj_t *grid;			/* GRID: the station's locator */
 	lv_obj_t *rep;			/* the reporter's state */
 	lv_obj_t *note;
@@ -94,7 +96,8 @@ static void on_mode(lv_event_t *e)
 	restart_if_running();
 }
 
-// TX RADE: TRANSMIT in the main window sends RADE while this is lit (not kept between runs)
+// TX RADE: TRANSMIT in the main window sends RADE while this is lit (kept between runs only
+// with REMEMBER SETTINGS)
 static void on_tx(lv_event_t *e)
 {
 	(void)e;
@@ -109,6 +112,43 @@ static void on_my_call(lv_event_t *e)
 	fdv_set_callsign(lv_textarea_get_text(G.my_call));
 	if (strcmp(lv_textarea_get_text(G.my_call), fdv_callsign()) != 0)
 		lv_textarea_set_text(G.my_call, fdv_callsign());
+}
+
+// REMEMBER SETTINGS: V1 / V2, MAIN / SUB, RECEIVE and TX RADE as they are left (REPORTER,
+// MY CALL and GRID are kept anyway)
+static void on_keep(lv_event_t *e)
+{
+	(void)e;
+	G_SEL.keep = lv_obj_has_state(G.keep, LV_STATE_CHECKED);
+}
+
+void ui_fdv_store(struct prefs_fdv *p)
+{
+	struct fdv_status st;
+
+	fdv_get(&st);
+	memset(p, 0, sizeof(*p));
+	if (!G_SEL.keep)
+		return;
+	p->keep = true;
+	p->v1 = !G_SEL.v2;
+	p->sub = G_SEL.rx == 1;
+	p->receive = st.running;
+	p->tx = st.tx_armed;
+}
+
+void ui_fdv_restore(const struct prefs_fdv *p)
+{
+	if (!p->keep)
+		return;
+	G_SEL.keep = true;
+	G_SEL.v2 = !p->v1;
+	G_SEL.rx = p->sub ? 1 : 0;
+	if (!fdv_available())
+		return;
+	if (p->receive)
+		fdv_start(G_SEL.rx, G_SEL.v2);
+	fdv_tx_arm(p->tx);
 }
 
 // REPORTER: on qso.freedv.org while RECEIVE runs (kept)
@@ -220,6 +260,14 @@ static void build(lv_obj_t *scr)
 	ui_button_set_led(G.btn_rep, fdvr_enabled());
 	if (!have)
 		lv_obj_add_state(G.btn_rep, LV_STATE_DISABLED);
+	G.keep = lv_checkbox_create(scr);
+	lv_checkbox_set_text(G.keep, "REMEMBER SETTINGS");
+	lv_obj_set_pos(G.keep, C_PAD + 112, 116);
+	lv_obj_set_style_text_font(G.keep, UI_F_SMALL, 0);
+	lv_obj_set_style_text_color(G.keep, lv_color_hex(UI_C_LCD_TEXT), 0);
+	lv_obj_set_style_pad_all(G.keep, 2, LV_PART_INDICATOR);
+	lv_obj_set_state(G.keep, LV_STATE_CHECKED, G_SEL.keep);
+	lv_obj_add_event_cb(G.keep, on_keep, LV_EVENT_VALUE_CHANGED, NULL);
 	ui_text(scr, C_PAD + 300, 120, "GRID", UI_F_SMALL, UI_C_LCD_DIM);
 	G.grid = lv_textarea_create(scr);
 	lv_obj_set_pos(G.grid, C_PAD + 360, 112);
