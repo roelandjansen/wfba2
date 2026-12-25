@@ -432,6 +432,10 @@ to see what a rig answers.
   The line at the bottom shows the receiver's mode (2026-12-25), or in amber why it is wrong:
   FreeDV has standardized on USB for RADE, so V2 off USB is warned of; V1 on LSB is not
   (older V1 stations used LSB on 40, 80 and 160 m); any other mode is.
+  While searching (2026-12-25) it shows that it does: `search 45%  -32 dB` is V2's detector
+  over the last second as a share of what sync takes (noise gives about 35-60 %; also MATCH
+  above) and the audio level; in amber TUNE HIGHER / LOWER, `no audio` (nothing comes from
+  the rig) or `silence (squelch?)`. V1 shows the level only: rade_c does not give its detector.
   `FDV_DUMP_TX=file` writes the speech the encoder got (raw, 16-bit, 16 kHz).
   FreeDV Reporter (2026-12-24): with **REPORTER** lit (kept), MY CALL and **GRID** (the
   locator, 4 to 8 characters; the same `my_locator` the D-STAR distances use) set, the station
