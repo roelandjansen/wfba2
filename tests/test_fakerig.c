@@ -504,6 +504,18 @@ static void test_session(void)
 	//
 	// Scope rows and RX audio flow
 	//
+	// No scope window open (core addition 94, 2026-12-25): no scope data from the rig; one
+	// opened: the rows come
+	fakerig_get_stats(r.f, &st);
+	{
+		const uint32_t early = st.scope_rows_sent;	/* one may go out before the rig has the command */
+
+		sleep_ms(400);
+		fakerig_get_stats(r.f, &st);
+		CHECK(st.scope_rows_sent == early);
+	}
+	link_scope_windows(true, false);
+	link_poll(&v);
 	clock_gettime(CLOCK_MONOTONIC, &t0);
 	while (!have_row && secs_since(&t0) < 5.0) {
 		have_row = session_get_scope_row(link_session(), 0, &row) ||
@@ -578,6 +590,17 @@ static void test_session(void)
 		const int want_span = 50000;
 		uint64_t width;
 		struct radio_scope_row srow;
+		uint32_t rows;
+
+		// Closed: the rows stop; opened again below: they come back
+		link_scope_windows(false, false);
+		sleep_ms(400);
+		fakerig_get_stats(r.f, &st);
+		rows = st.scope_rows_sent;
+		CHECK(rows > 0);
+		sleep_ms(500);
+		fakerig_get_stats(r.f, &st);
+		CHECK(st.scope_rows_sent == rows);
 
 		link_scope_windows(false, true);
 		link_poll(&v);

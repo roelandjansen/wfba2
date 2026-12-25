@@ -334,6 +334,9 @@ to see what a rig answers.
   in the spectrum or waterfall tunes the receiver there (on its tuning step), the wheel
   over it tunes it by steps.
   Closing a scope window closes only that window.
+- **No scope window, no scope data** (2026-12-25, libx6100_app addition 94): the rig sends its
+  scope data only while Scope(MAIN) or Scope(SUB) is open (27 11, an IC-7110: about 43 kbit/s);
+  before, it came all the time. The rig's own scope stays on; ON in the window switches that.
 - **SET** in a scope window (RS-BA1's Spectrum Scope Setting): General has scope
   during TX and the CENTER type display (the rig's), max hold (OFF / 10 s / ON),
   marker position, waveform type and colours (click a colour to step it; Default
