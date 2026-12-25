@@ -423,6 +423,9 @@ to see what a rig answers.
   no-TX-on-WFM / airband check stay; the modem starts a quarter second after keying (a
   cushion, so it never runs dry). Set the rig to USB (or USB-D) with no compression and the
   ALC barely moving. Receiving pauses while transmitting (rade_c has one RADE for both).
+  The line at the bottom shows the receiver's mode (2026-12-25), or in amber why it is wrong:
+  FreeDV has standardized on USB for RADE, so V2 off USB is warned of; V1 on LSB is not
+  (older V1 stations used LSB on 40, 80 and 160 m); any other mode is.
   `FDV_DUMP_TX=file` writes the speech the encoder got (raw, 16-bit, 16 kHz).
   FreeDV Reporter (2026-12-24): with **REPORTER** lit (kept), MY CALL and **GRID** (the
   locator, 4 to 8 characters; the same `my_locator` the D-STAR distances use) set, the station
