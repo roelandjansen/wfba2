@@ -358,6 +358,7 @@ void ui_fdv_update(const struct link_view *v)
 	char warn[48];
 	const char *mode = "";
 	bool wrong;
+	bool busy = false;	/* not in sync and something to do: tune, silence */
 
 	if (!G.open)
 		return;
@@ -372,15 +373,20 @@ void ui_fdv_update(const struct link_view *v)
 	}
 	wrong = fdv_mode_warning(st.v2, mode, warn, sizeof(warn));
 	ui_button_set_led(G.btn_on, st.running);
-	lv_obj_set_style_text_color(G.sync, lv_color_hex(st.running && st.sync ? C_GREEN : UI_C_LCD_DIM), 0);
-	if (st.running && st.sync) {
+	lv_obj_set_style_text_color(G.sync, lv_color_hex(st.running && st.sync && st.audio ? C_GREEN : UI_C_LCD_DIM), 0);
+	if (st.running && st.sync && st.audio) {
 		snprintf(t, sizeof(t), "SNR %.0f dB", (double)st.snr_db);
 		set_text(G.snr, t);
 		snprintf(t, sizeof(t), "OFFSET %+.1f Hz", (double)st.foff_hz);
 		set_text(G.foff, t);
 	} else {
 		set_text(G.snr, "SNR --");
-		set_text(G.foff, "");
+		// Searching (2026-12-25): how near the detector is to sync, so it shows it is at work
+		if (st.running && !st.tx && st.audio && st.match >= 0)
+			snprintf(t, sizeof(t), "MATCH %d %%", st.match);
+		else
+			t[0] = '\0';
+		set_text(G.foff, t);
 	}
 	set_text(G.tune, !st.running || st.mistune == 0 ? "" : st.mistune > 0 ? "TUNE HIGHER" : "TUNE LOWER");
 	if (st.running && st.eoo > 0)
@@ -426,12 +432,16 @@ void ui_fdv_update(const struct link_view *v)
 		snprintf(t, sizeof(t), "not connected");
 	else if (wrong)
 		snprintf(t, sizeof(t), "RADE %s on %s: %s", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB", warn);
-	else if (!st.sync)
-		snprintf(t, sizeof(t), "RADE %s on %s %s: listening, no sync", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB",
-			mode);
+	else if (!st.sync || !st.audio) {
+		char what[48];
+
+		busy = fdv_search_text(&st, what, sizeof(what));
+		snprintf(t, sizeof(t), "RADE %s on %s %s: %s%s", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB", mode, what,
+			st.v2 && !busy ? "  (noise 35-60%, sync at 100%)" : "");
+	}
 	else
 		snprintf(t, sizeof(t), "RADE %s on %s %s: decoding, %u frames", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB",
 			mode, (unsigned int)st.frames);
 	set_text(G.note, t);
-	lv_obj_set_style_text_color(G.note, lv_color_hex(st.running && wrong && v->connected ? 0xffb020 : UI_C_LCD_DIM), 0);
+	lv_obj_set_style_text_color(G.note, lv_color_hex(st.running && (wrong || busy) && v->connected ? 0xffb020 : UI_C_LCD_DIM), 0);
 }
