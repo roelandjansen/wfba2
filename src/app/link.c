@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include "app/log.h"
+#include "core/fdv.h"
 #include "core/rig.h"
 #include "core/rigfile.h"
 #include "core/udp_socket.h"
@@ -453,6 +454,7 @@ int link_open(const struct conn *c, const char *rig_dir, bool audio)
 		log_msg("TX audio from %s", device_text(true));
 
 	link_profile(c, rig_dir, dev_rate, cap_rate, &p);
+	fdv_set_tx_latency((int)p.tx_latency);	/* RADE: PTT until the end of over is on the air */
 	G_LINK.rx_codec = p.rx_codec;
 	G_LINK.mono_noted = false;
 	log_msg("connect %s (%s:%u%s%s as %s, rig files %s, RX audio %s at %u %%, TX audio %s)", G_LINK.label, p.host,
