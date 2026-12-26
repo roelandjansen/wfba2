@@ -11,6 +11,9 @@
 #include "app/rxtap.h"
 #include "core/fdv.h"
 #include "core/fdv_reporter.h"
+#include "core/fdv_rig.h"
+#include "core/session.h"
+#include "core/udp_socket.h"
 #include "platform/native/audio_sdl.h"
 #include "version.h"
 
@@ -35,6 +38,32 @@ static void host_rx_mute(int rx, bool on, void *ud)
 static void host_log(const char *msg, void *ud)
 {
 	(void)ud;
+	log_msg("%s", msg);
+}
+
+// USB-D, FIL2 and the roofing filter for RADE V2 (core addition 95)
+static int rig_set_mode_now(int slot, int num, int data, int filter, bool at_end)
+{
+	struct session *s = link_session();
+
+	if (s == NULL)
+		return -1;
+	return at_end ? session_at_end_mode(s, (uint8_t)slot, num, data, filter) :
+		session_set_mode(s, (uint8_t)slot, num, data, filter);
+}
+
+static int rig_set_value_now(int slot, const char *type, int value, bool at_end)
+{
+	struct session *s = link_session();
+
+	if (s == NULL)
+		return -1;
+	return at_end ? session_at_end_value(s, type, (uint8_t)slot, value) :
+		session_set_value(s, type, (uint8_t)slot, value);
+}
+
+static void rig_log(const char *msg)
+{
 	log_msg("%s", msg);
 }
 
@@ -67,8 +96,10 @@ void fdv_glue_init(void)
 		.audio_hooks = host_audio_hooks,
 		.log = host_log,
 	};
+	const struct fdv_rig_host rh = { rig_set_mode_now, rig_set_value_now, rig_log };
 
 	fdv_init(&h);
+	fdv_rig_init(&rh);
 	fdvr_set_software("wfba2 " WFBA2_VERSION);
 	fdvr_set_log(host_log, NULL);
 }
@@ -86,6 +117,12 @@ void fdv_glue_pass(const struct link_view *v)
 
 		// The speech at that receiver's AF and MUTE, as its own audio would be
 		fdv_feed(s, n, rxtap_rate(), link_local_mute(fs.rx) ? 0 : link_local_af(fs.rx));
+	}
+	{
+		const struct fdv_rig_in in = { v->connected, &v->radio, link_session() != NULL ? session_rig_def(link_session()) : NULL,
+			{ link_rx_index(&v->radio, 0), link_rx_index(&v->radio, 1) }, &fs, clock_mono_ms() };
+
+		fdv_rig_pass(&in);
 	}
 	// FreeDV Reporter: the frequency and sideband of the receiver RADE listens on
 	if (v->connected && fs.running) {

@@ -27,6 +27,7 @@
 
 #include "app/log.h"
 #include "core/fdv.h"
+#include "core/fdv_rig.h"
 #include "core/rig.h"
 #include "core/rigfile.h"
 #include "core/udp_socket.h"
@@ -493,6 +494,7 @@ void link_close(void)
 
 	if (s == NULL)
 		return;
+	fdv_rig_end();	/* RADE V2's USB-D and filters: the rig back as it was, with the disconnect */
 	log_msg("disconnect %s", G_LINK.label);
 	if (G_LINK.capture)
 		audio_sdl_capture_close();	/* first: the callbacks stop touching the session */

@@ -197,6 +197,8 @@ static void set_key(struct conn *c, const char *k, const char *v)
 		c->fdv.receive = n != 0;
 	else if (strcmp(k, "fdv_tx") == 0 && parse_long(v, 0, 1, &n))
 		c->fdv.tx = n != 0;
+	else if (strcmp(k, "fdv_usbd") == 0 && parse_long(v, 0, 1, &n))
+		c->fdv.usbd = n != 0;
 }
 
 int conns_load(struct conn_store *st, const char *path)
@@ -290,8 +292,8 @@ static void put_conn(FILE *f, const char *section, const struct conn *c)
 	fprintf(f, "rx_gain=%u\n", c->rx_gain);
 	fprintf(f, "lan_mod=%d\n", c->lan_mod ? 1 : 0);
 	if (c->fdv.keep)
-		fprintf(f, "fdv_keep=1\nfdv_v1=%d\nfdv_sub=%d\nfdv_receive=%d\nfdv_tx=%d\n", c->fdv.v1, c->fdv.sub,
-			c->fdv.receive, c->fdv.tx);
+		fprintf(f, "fdv_keep=1\nfdv_v1=%d\nfdv_sub=%d\nfdv_receive=%d\nfdv_tx=%d\nfdv_usbd=%d\n", c->fdv.v1,
+			c->fdv.sub, c->fdv.receive, c->fdv.tx, c->fdv.usbd);
 }
 
 int conns_save(const struct conn_store *st, const char *path)

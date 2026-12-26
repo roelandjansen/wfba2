@@ -27,6 +27,7 @@ struct conn_fdv {
 	bool sub;
 	bool receive;
 	bool tx;		/* TX RADE lit */
+	bool usbd;		/* USB-D 1.2k (core addition 95) */
 };
 
 struct conn {

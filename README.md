@@ -440,6 +440,13 @@ to see what a rig answers.
   the level; TUNE HIGHER / LOWER, no audio from the rig or silence (squelch?) in amber. V1 has
   no MATCH: rade_c does not give its detector. Each value keeps its own columns.
   `FDV_DUMP_TX=file` writes the speech the encoder got (raw, 16-bit, 16 kHz).
+  **USB-D 1.2k (V2)** (2026-12-26, off by default; kept with REMEMBER FOR THIS RIG): V2 is only
+  about 830 Hz wide, so with this ticked RECEIVE sets the receiver to USB-D with FIL2, and the
+  roofing filter to 1.2 kHz on an IC-7850 / 7851, and RECEIVE off, V1, the other receiver or
+  Disconnect puts mode, filter and roofing back. Set FIL2 of USB-D to 1.2 kHz on the rig once:
+  its width is only read, and the bottom line says in amber when it does not fit. A mode chosen
+  by hand meanwhile stays. RECEIVE that comes on by itself at a connect leaves the rig as it is:
+  press it off and on (libx6100_app addition 95).
   **REMEMBER FOR THIS RIG** (2026-12-25; per saved connection since 2026-12-26): ticked, the
   next connect with it starts as it was left: V1 / V2, MAIN / SUB, RECEIVE (the receiver's own
   audio is then muted from the start) and TX RADE. Not ticked: MAIN, V2, both off. A connect

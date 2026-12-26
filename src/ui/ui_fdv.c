@@ -11,6 +11,7 @@
 #include "core/dv.h"
 #include "core/fdv.h"
 #include "core/fdv_reporter.h"
+#include "core/fdv_rig.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
@@ -54,6 +55,7 @@ static struct {
 	lv_obj_t *call;			/* DE and the call sign decoded (2026-12-24) */
 	lv_obj_t *btn_rep;		/* REPORTER: FreeDV Reporter on (2026-12-24) */
 	lv_obj_t *keep;			/* REMEMBER FOR THIS RIG (2026-12-25) */
+	lv_obj_t *usbd;			/* USB-D 1.2k (2026-12-26): RECEIVE with V2 sets the rig so */
 	lv_obj_t *grid;			/* GRID: the station's locator */
 	lv_obj_t *rep;			/* the reporter's state */
 	lv_obj_t *note;
@@ -90,12 +92,14 @@ static void on_rx(lv_event_t *e)
 {
 	G_SEL.rx = (int)(intptr_t)lv_event_get_user_data(e);
 	restart_if_running();
+	fdv_rig_press();
 }
 
 static void on_mode(lv_event_t *e)
 {
 	G_SEL.v2 = (intptr_t)lv_event_get_user_data(e) == 1;
 	restart_if_running();
+	fdv_rig_press();
 }
 
 // TX RADE: TRANSMIT in the main window sends RADE while this is lit (kept between runs only
@@ -124,6 +128,15 @@ static void on_keep(lv_event_t *e)
 	G_SEL.keep = lv_obj_has_state(G.keep, LV_STATE_CHECKED);
 }
 
+// USB-D 1.2k: RECEIVE with V2 sets the receiver to USB-D, FIL2 and the 1.2 kHz roofing filter
+// where there is one, and puts it back (core/fdv_rig.h). Kept with REMEMBER FOR THIS RIG
+static void on_usbd(lv_event_t *e)
+{
+	(void)e;
+	fdv_rig_enable(lv_obj_has_state(G.usbd, LV_STATE_CHECKED));
+	fdv_rig_press();
+}
+
 void ui_fdv_store(struct conn_fdv *p)
 {
 	struct fdv_status st;
@@ -137,6 +150,7 @@ void ui_fdv_store(struct conn_fdv *p)
 	p->sub = G_SEL.rx == 1;
 	p->receive = st.running;
 	p->tx = st.tx_armed;
+	p->usbd = fdv_rig_enabled();
 }
 
 void ui_fdv_restore(const struct conn_fdv *p)
@@ -145,6 +159,7 @@ void ui_fdv_restore(const struct conn_fdv *p)
 	G_SEL.keep = p->keep;
 	G_SEL.v2 = !p->v1;
 	G_SEL.rx = p->sub ? 1 : 0;
+	fdv_rig_enable(p->usbd);
 	if (fdv_available()) {
 		fdv_tx_arm(false);
 		fdv_stop();
@@ -154,6 +169,7 @@ void ui_fdv_restore(const struct conn_fdv *p)
 	}
 	if (G.open) {
 		lv_obj_set_state(G.keep, LV_STATE_CHECKED, G_SEL.keep);
+		lv_obj_set_state(G.usbd, LV_STATE_CHECKED, fdv_rig_enabled());
 		show_choice();
 	}
 }
@@ -198,14 +214,30 @@ static void on_on(lv_event_t *e)
 	fdv_get(&st);
 	if (st.running)
 		fdv_stop();
-	else
+	else {
 		fdv_start(G_SEL.rx, G_SEL.v2);
+		fdv_rig_press();
+	}
 	show_choice();
 }
 
 //
 // Window
 //
+
+static lv_obj_t *check(lv_obj_t *scr, int x, int y, const char *text, bool on, lv_event_cb_t cb)
+{
+	lv_obj_t *c = lv_checkbox_create(scr);
+
+	lv_checkbox_set_text(c, text);
+	lv_obj_set_pos(c, x, y);
+	lv_obj_set_style_text_font(c, UI_F_SMALL, 0);
+	lv_obj_set_style_text_color(c, lv_color_hex(UI_C_LCD_TEXT), 0);
+	lv_obj_set_style_pad_all(c, 2, LV_PART_INDICATOR);
+	lv_obj_set_state(c, LV_STATE_CHECKED, on);
+	lv_obj_add_event_cb(c, cb, LV_EVENT_VALUE_CHANGED, NULL);
+	return c;
+}
 
 static void build(lv_obj_t *scr)
 {
@@ -259,14 +291,10 @@ static void build(lv_obj_t *scr)
 	ui_button_set_led(G.btn_rep, fdvr_enabled());
 	if (!have)
 		lv_obj_add_state(G.btn_rep, LV_STATE_DISABLED);
-	G.keep = lv_checkbox_create(scr);
-	lv_checkbox_set_text(G.keep, "REMEMBER FOR THIS RIG");
-	lv_obj_set_pos(G.keep, C_PAD + 112, 116);
-	lv_obj_set_style_text_font(G.keep, UI_F_SMALL, 0);
-	lv_obj_set_style_text_color(G.keep, lv_color_hex(UI_C_LCD_TEXT), 0);
-	lv_obj_set_style_pad_all(G.keep, 2, LV_PART_INDICATOR);
-	lv_obj_set_state(G.keep, LV_STATE_CHECKED, G_SEL.keep);
-	lv_obj_add_event_cb(G.keep, on_keep, LV_EVENT_VALUE_CHANGED, NULL);
+	G.keep = check(scr, C_PAD + 112, 104, "REMEMBER FOR THIS RIG", G_SEL.keep, on_keep);
+	G.usbd = check(scr, C_PAD + 112, 126, "USB-D 1.2k (V2)", fdv_rig_enabled(), on_usbd);
+	if (!have)
+		lv_obj_add_state(G.usbd, LV_STATE_DISABLED);
 	ui_text(scr, C_PAD + 300, 120, "GRID", UI_F_SMALL, UI_C_LCD_DIM);
 	G.grid = lv_textarea_create(scr);
 	lv_obj_set_pos(G.grid, C_PAD + 360, 112);
@@ -406,6 +434,8 @@ void ui_fdv_update(const struct link_view *v)
 	const char *mode = "";
 	bool wrong;
 	bool busy = false;	/* not in sync and something to do: tune, silence */
+	char rig[64];		/* USB-D 1.2k: what the rig is set to, or a warning */
+	bool rig_warn;
 	bool in_sync;
 
 	if (!G.open)
@@ -420,6 +450,9 @@ void ui_fdv_update(const struct link_view *v)
 			mode = v->radio.rx[i].mode[0].name;
 	}
 	wrong = fdv_mode_warning(st.v2, mode, warn, sizeof(warn));
+	rig_warn = fdv_rig_text(rig, sizeof(rig));
+	if (rig[0] != '\0' && !rig_warn)
+		mode = rig;
 	ui_button_set_led(G.btn_on, st.running);
 	lv_obj_set_style_text_color(G.sync, lv_color_hex(st.running && st.sync && st.audio ? C_GREEN : UI_C_LCD_DIM), 0);
 	// The row under the buttons: monospace, each value in its own columns, so nothing moves
@@ -480,12 +513,15 @@ void ui_fdv_update(const struct link_view *v)
 	else if (st.tx_armed && !st.running)
 		snprintf(t, sizeof(t), "TX RADE armed: RECEIVE first, transmit uses its RADE");
 	else if (!st.running)
-		snprintf(t, sizeof(t), "RECEIVE: RADE %s on %s, the speech in place of its audio (USB, a 3 kHz filter)",
-			G_SEL.v2 ? "V2" : "V1", G_SEL.rx == 0 ? "MAIN" : "SUB");
+		snprintf(t, sizeof(t), "RECEIVE: RADE %s on %s, the speech in place of its audio (%s)",
+			G_SEL.v2 ? "V2" : "V1", G_SEL.rx == 0 ? "MAIN" : "SUB",
+			G_SEL.v2 && fdv_rig_enabled() ? "sets the rig to USB-D FIL2" : "USB, a 3 kHz filter");
 	else if (!v->connected)
 		snprintf(t, sizeof(t), "not connected");
 	else if (wrong)
 		snprintf(t, sizeof(t), "RADE %s on %s: %s", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB", warn);
+	else if (rig_warn)
+		snprintf(t, sizeof(t), "RADE V2 on %s: %s", st.rx == 0 ? "MAIN" : "SUB", rig);
 	else if (!in_sync) {
 		const enum fdv_search s = fdv_search_state(&st);
 
@@ -494,11 +530,11 @@ void ui_fdv_update(const struct link_view *v)
 			s == FDV_NO_AUDIO ? "no audio from the rig" : s == FDV_SILENCE ? "the audio is silent (squelch?)" :
 			s == FDV_TUNE_HIGHER ? "a signal, too far off: tune higher" :
 			s == FDV_TUNE_LOWER ? "a signal, too far off: tune lower" :
-			st.v2 ? "searching (MATCH: noise gives 35-60, sync takes 100)" : "searching");
+			st.v2 && mode != rig ? "searching (MATCH: noise gives 35-60, sync takes 100)" : "searching");
 	}
 	else
 		snprintf(t, sizeof(t), "RADE %s on %s %s: decoding", st.v2 ? "V2" : "V1", st.rx == 0 ? "MAIN" : "SUB",
 			mode);
 	set_text(G.note, t);
-	lv_obj_set_style_text_color(G.note, lv_color_hex(st.running && (wrong || busy) && v->connected ? 0xffb020 : UI_C_LCD_DIM), 0);
+	lv_obj_set_style_text_color(G.note, lv_color_hex(st.running && (wrong || busy || rig_warn) && v->connected ? 0xffb020 : UI_C_LCD_DIM), 0);
 }

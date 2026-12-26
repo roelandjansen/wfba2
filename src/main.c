@@ -40,6 +40,7 @@
 #include "ui/ui_fdv.h"
 #include "core/fdv.h"
 #include "core/fdv_reporter.h"
+#include "core/fdv_rig.h"
 #include "app/fdv_glue.h"
 #include "ui/ui_dstar.h"
 #include "ui/ui_main.h"
@@ -648,6 +649,7 @@ static void fdv_for(const struct conn *c)
 		return;
 	fdv_keep_now();
 	snprintf(G.fdv_conn, sizeof(G.fdv_conn), "%s", conn_id(c));
+	fdv_rig_set_key(G.fdv_conn);
 	G.fdv_loaded = true;
 	ui_fdv_restore(&c->fdv);
 }

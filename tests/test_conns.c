@@ -166,7 +166,7 @@ static void test_round_trip(void)
 	snprintf(c.user, sizeof(c.user), "%s", "pa3met");
 	snprintf(c.pass, sizeof(c.pass), "%s", "p= w#d  x");	/* '=', '#' and spaces kept */
 	snprintf(c.host_alt, sizeof(c.host_alt), "%s", "10.1.2.3:50001");
-	c.fdv = (struct conn_fdv){ .keep = true, .v1 = true, .receive = true };
+	c.fdv = (struct conn_fdv){ .keep = true, .v1 = true, .receive = true, .usbd = true };
 	c.rx_codec = 0x41;
 	c.rx_rate = 16000;
 	c.latency = 80;
@@ -193,6 +193,7 @@ static void test_round_trip(void)
 	CHECK(strcmp(back.list[0].host_alt, "10.1.2.3:50001") == 0 && back.list[1].host_alt[0] == '\0');
 	CHECK(back.list[0].fdv.keep && back.list[0].fdv.v1 && !back.list[0].fdv.sub);
 	CHECK(back.list[0].fdv.receive && !back.list[0].fdv.tx && !back.list[1].fdv.keep);
+	CHECK(back.list[0].fdv.usbd && !back.list[1].fdv.usbd);
 
 	remove_temp(path);
 }

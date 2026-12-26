@@ -1118,6 +1118,12 @@ static void handle_command(struct fakerig *f, uint8_t from, const uint8_t *p, si
 			return;
 		}
 		out[0] = bcd1(f->rx[band_of(f, c)].mode);
+		if (c->bytes[0] == 0x26) {	/* 26 00: the data mode too (2026-12-26); 04 has none */
+			out[1] = f->rx[band_of(f, c)].data;
+			out[2] = f->rx[band_of(f, c)].filter;
+			civ_reply(f, from, -1, c->bytes, c->n, out, 3);
+			return;
+		}
 		out[1] = f->rx[band_of(f, c)].filter;
 		civ_reply(f, from, -1, c->bytes, c->n, out, 2);
 		return;
