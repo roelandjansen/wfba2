@@ -427,7 +427,7 @@ to see what a rig answers.
   send RADE by surprise) and RECEIVE on, TRANSMIT keys the rig and sends RADE (the V1 / V2
   chosen) made from the microphone, with **MY CALL** (kept) in the reliable text: streamed
   in V2, in the end-of-over in V1. TRANSMIT again sends the end-of-over frame, then PTT
-  drops (at most 1.5 s later). The modem audio takes the microphone's place (libx6100_app
+  drops, the audio latency and 200 ms after that frame (the rig plays it that much later). The modem audio takes the microphone's place (libx6100_app
   addition 89), so the LAN TX level of MIC SET sets its level and the PTT time-out and the
   no-TX-on-WFM / airband check stay; the modem starts a quarter second after keying (a
   cushion, so it never runs dry). Set the rig to USB (or USB-D) with no compression and the
