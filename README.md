@@ -448,7 +448,8 @@ to see what a rig answers.
   station's: kept, one for all.
   FreeDV Reporter (2026-12-24): with **REPORTER** lit (kept), MY CALL and **GRID** (the
   locator, 4 to 8 characters; the same `my_locator` the D-STAR distances use) set, the station
-  is listed on [qso.freedv.org](https://qso.freedv.org/) while RECEIVE runs: the receiver's
+  is listed on [qso.freedv.org](https://qso.freedv.org/) while RECEIVE runs and a rig is
+  connected (2026-12-26: not before a connect, nor after a disconnect): the receiver's
   frequency and USB / LSB, RADEV1 / RADEV2 and whether it transmits, and each call sign
   decoded with its SNR. The protocol is freedv-backend's (socket.io over a plain websocket
   to port 80, role `report_wo` as ezDV: wfba2 sends, it shows no list of other stations); a
