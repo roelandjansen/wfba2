@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/dv.h"
 #include "core/fdv.h"
 #include "core/fdv_reporter.h"
 #include "ui/ui_sdl.h"
@@ -165,22 +166,15 @@ static void on_rep(lv_event_t *e)
 	ui_button_set_led(G.btn_rep, fdvr_enabled());
 }
 
-// GRID: the locator, upper case letters and digits, 4 to 8 (prefs my_locator: the D-STAR
+// GRID: the locator as it is written (JO22ma), 4 to 8 (prefs my_locator: the D-STAR
 // distances use it too)
 static void on_grid(lv_event_t *e)
 {
 	const char *t = lv_textarea_get_text(G.grid);
-	char loc[16];
-	size_t k = 0;
+	char loc[9];
 
 	(void)e;
-	for (size_t i = 0; t[i] != '\0' && k + 1 < sizeof(loc); i++) {
-		const char c = t[i] >= 'a' && t[i] <= 'z' ? (char)(t[i] - 'a' + 'A') : t[i];
-
-		if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
-			loc[k++] = c;
-	}
-	loc[k] = '\0';
+	dv_locator_text(t, loc, sizeof(loc));
 	if (G_LOC != NULL && G_LOC_N > 0)
 		snprintf(G_LOC, G_LOC_N, "%s", loc);
 	fdvr_set_grid(G_LOC != NULL ? G_LOC : loc);
@@ -192,6 +186,8 @@ void ui_fdv_my_locator(char *loc, size_t n)
 {
 	G_LOC = loc;
 	G_LOC_N = n;
+	if (loc != NULL)
+		dv_locator_text(loc, loc, n);	/* JO22MA of before 2026-12-26 */
 }
 
 static void on_on(lv_event_t *e)
