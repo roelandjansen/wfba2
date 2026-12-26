@@ -19,6 +19,16 @@
 #define CONN_HOST_MAX		256
 #define CONN_CLIENT_MAX		8
 
+// The FreeDV window's REMEMBER FOR THIS RIG, per connection (2026-12-26): with keep the next
+// connect with it starts as it was left. All false: MAIN, V2, RECEIVE and TX RADE off
+struct conn_fdv {
+	bool keep;
+	bool v1;
+	bool sub;
+	bool receive;
+	bool tx;		/* TX RADE lit */
+};
+
 struct conn {
 
 	//
@@ -56,6 +66,8 @@ struct conn {
 	unsigned int mic_gain;	/* %, 100-400 */
 	unsigned int rx_gain;	/* %, 100-1600: RX audio after AF (2026-12-12: the LAN audio is low) */
 	bool lan_mod;		/* the rig's DATA OFF and DATA1 MOD to LAN while connected */
+
+	struct conn_fdv fdv;	/* FreeDV: set by its window, not by Connect Set */
 };
 
 struct conn_store {

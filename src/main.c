@@ -71,6 +71,8 @@ struct prog {
 	uint32_t ctl_notes_shown;	/* the link's refused-command notes shown */
 	unsigned int rx_gain_seen;	/* RX GAIN as last seen on the link */
 	uint32_t rx_gain_at;		/* SDL ticks it last changed, 0 = saved */
+	char fdv_conn[CONN_HOST_MAX];	/* the connection FreeDV's settings are of (2026-12-26) */
+	bool fdv_loaded;
 
 	//
 	// Windows: the main one quits when closed; scope windows closed (by SDL window
@@ -609,6 +611,63 @@ static void on_signal(int sig)
 // Connection actions
 //
 
+//
+// FreeDV's settings belong to a connection (2026-12-26): RECEIVE and TX RADE lit for one rig
+// were on for the next one too. Another connection: the last one's into its entry, then the
+// new one's. The same again: as it is
+//
+
+static const char *conn_id(const struct conn *c)
+{
+	return c->label[0] != '\0' ? c->label : c->host;
+}
+
+static void fdv_keep_now(void)
+{
+	struct conn_fdv f;
+	bool changed = false;
+
+	if (!G.fdv_loaded)
+		return;
+	ui_fdv_store(&f);
+	for (size_t i = 0; i <= G.conns.count; i++) {
+		struct conn *c = i < G.conns.count ? &G.conns.list[i] : &G.conns.current;
+
+		if (strcmp(conn_id(c), G.fdv_conn) == 0 && memcmp(&c->fdv, &f, sizeof(f)) != 0) {
+			c->fdv = f;
+			changed = true;
+		}
+	}
+	if (changed && G.conns_path[0] != '\0' && conns_save(&G.conns, G.conns_path) != 0)
+		log_msg("could not write %s", G.conns_path);
+}
+
+static void fdv_for(const struct conn *c)
+{
+	if (G.fdv_loaded && strcmp(conn_id(c), G.fdv_conn) == 0)
+		return;
+	fdv_keep_now();
+	snprintf(G.fdv_conn, sizeof(G.fdv_conn), "%s", conn_id(c));
+	G.fdv_loaded = true;
+	ui_fdv_restore(&c->fdv);
+}
+
+// Kept for all connections in one until 2026-12-26: to the one in use
+static void fdv_from_prefs(void)
+{
+	struct conn *c = &G.conns.current;
+	const int at = conns_find(&G.conns, c->label);
+
+	if (G.prefs.fdv.keep && !c->fdv.keep) {
+		c->fdv = G.prefs.fdv;
+		if (at >= 0)
+			G.conns.list[at].fdv = G.prefs.fdv;
+		if (G.conns_path[0] != '\0' && conns_save(&G.conns, G.conns_path) != 0)
+			log_msg("could not write %s", G.conns_path);
+	}
+	memset(&G.prefs.fdv, 0, sizeof(G.prefs.fdv));
+}
+
 static void do_connect(const struct conn *c)
 {
 	if (c->host[0] == '\0') {
@@ -620,6 +679,7 @@ static void do_connect(const struct conn *c)
 		log_msg("no rig files directory found");
 		return;
 	}
+	fdv_for(c);	/* before the old session goes: RADE keyed on it ends there */
 	if (link_open(c, G.rig_dir, true) != 0)
 		ui_main_set_status("Could not start the connection");
 }
@@ -1016,6 +1076,15 @@ int main(int argc, char *argv[])
 		return rc == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 	}
 
+	// FreeDV before the first connect, which takes its connection's settings
+	fdv_glue_init();	/* the core's FreeDV with wfba2 as its host */
+	fdv_set_callsign(G.prefs.fdv_call);	/* the call sign RADE transmit sends */
+	fdvr_set_host(G.prefs.fdvr_host);	/* FreeDV Reporter (2026-12-24): grid square = my_locator */
+	fdvr_set_grid(G.prefs.my_locator);
+	fdvr_set_enabled(G.prefs.fdvr_on);
+	ui_fdv_my_locator(G.prefs.my_locator, sizeof(G.prefs.my_locator));
+	fdv_from_prefs();
+
 	if (connect_now) {
 		const int at = connect_name != NULL ? conns_find(&G.conns, connect_name) : -1;
 
@@ -1037,13 +1106,7 @@ int main(int argc, char *argv[])
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
 	G.fdv_toggle = G.prefs.win[PREFS_WIN_FDV].open;
-	fdv_glue_init();	/* the core's FreeDV with wfba2 as its host */
-	fdv_set_callsign(G.prefs.fdv_call);	/* the call sign RADE transmit sends */
-	fdvr_set_host(G.prefs.fdvr_host);	/* FreeDV Reporter (2026-12-24): grid square = my_locator */
-	fdvr_set_grid(G.prefs.my_locator);
-	fdvr_set_enabled(G.prefs.fdvr_on);
-	ui_fdv_my_locator(G.prefs.my_locator, sizeof(G.prefs.my_locator));
-	ui_fdv_restore(&G.prefs.fdv);	/* REMEMBER SETTINGS */
+	fdv_for(&G.conns.current);	/* not connected at the start: those of the one Connect uses */
 	G.memory_toggle = G.prefs.win[PREFS_WIN_MEMORY].open;
 	G.dstar_held = G.prefs.win[PREFS_WIN_DSTAR].open;	/* opened once a rig with D-STAR is connected */
 	ui_dstar_book(&G.prefs.dstar, &G.prefs.dstar_acc, prefs_store);
@@ -1065,7 +1128,7 @@ int main(int argc, char *argv[])
 	// Leave the radio cleanly: PTT off and disconnect go out before the window closes;
 	// the window positions and the open scope windows kept for the next run
 	//
-	ui_fdv_store(&G.prefs.fdv);	/* before RADE stops: RECEIVE as it was left */
+	fdv_keep_now();	/* before RADE stops: RECEIVE as it was left */
 	fdvr_shutdown();	/* off qso.freedv.org */
 	fdv_shutdown();	/* FreeDV receive stopped, the receiver's audio back (2026-12-24) */
 	remember_windows();

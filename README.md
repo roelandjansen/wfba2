@@ -423,7 +423,7 @@ to see what a rig answers.
   reliable text: in V2 streamed through the over, decoded after one cycle of the text, some
   4.5 s for a call sign of up to 8 characters, and again each cycle; in V1 sent once in the
   end-of-over frame), and in the log; it stays until the next one.
-  Transmit (2026-12-24): with **TX RADE** lit (kept only with REMEMBER SETTINGS, so TRANSMIT does not
+  Transmit (2026-12-24): with **TX RADE** lit (kept only with REMEMBER FOR THIS RIG, so TRANSMIT does not
   send RADE by surprise) and RECEIVE on, TRANSMIT keys the rig and sends RADE (the V1 / V2
   chosen) made from the microphone, with **MY CALL** (kept) in the reliable text: streamed
   in V2, in the end-of-over in V1. TRANSMIT again sends the end-of-over frame, then PTT
@@ -440,9 +440,12 @@ to see what a rig answers.
   the level; TUNE HIGHER / LOWER, no audio from the rig or silence (squelch?) in amber. V1 has
   no MATCH: rade_c does not give its detector. Each value keeps its own columns.
   `FDV_DUMP_TX=file` writes the speech the encoder got (raw, 16-bit, 16 kHz).
-  **REMEMBER SETTINGS** (2026-12-25): ticked, the next run starts as this one was left: V1 /
-  V2, MAIN / SUB, RECEIVE (the receiver's own audio is then muted from the start) and TX RADE.
-  Not ticked: MAIN, V2, both off. REPORTER, MY CALL and GRID are kept either way.
+  **REMEMBER FOR THIS RIG** (2026-12-25; per saved connection since 2026-12-26): ticked, the
+  next connect with it starts as it was left: V1 / V2, MAIN / SUB, RECEIVE (the receiver's own
+  audio is then muted from the start) and TX RADE. Not ticked: MAIN, V2, both off. A connect
+  to another rig always takes that rig's, so TX RADE lit for one does not stay lit for the
+  next; the same rig connected again leaves RADE as it is. REPORTER, MY CALL and GRID are the
+  station's: kept, one for all.
   FreeDV Reporter (2026-12-24): with **REPORTER** lit (kept), MY CALL and **GRID** (the
   locator, 4 to 8 characters; the same `my_locator` the D-STAR distances use) set, the station
   is listed on [qso.freedv.org](https://qso.freedv.org/) while RECEIVE runs: the receiver's

@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 #include "app/link.h"
-#include "app/prefs.h"
+#include "app/conns.h"
 
 #define UI_FDV_W	520
 #define UI_FDV_H	184	/* + the call sign line, + REPORTER and GRID (2026-12-24) */
@@ -39,9 +39,10 @@ void ui_fdv_my_locator(char *loc, size_t n);
 void ui_fdv_update(const struct link_view *v);
 
 //
-// REMEMBER SETTINGS (2026-12-25): the settings into the prefs before FreeDV is shut down at
-// exit, and out of them at start (RECEIVE and TX RADE too, with or without the window)
+// REMEMBER FOR THIS RIG (2026-12-25; per connection 2026-12-26): the settings as they are, and
+// those of another connection taken: RECEIVE and TX RADE too, with or without the window; off
+// where nothing is kept
 //
 
-void ui_fdv_store(struct prefs_fdv *p);
-void ui_fdv_restore(const struct prefs_fdv *p);
+void ui_fdv_store(struct conn_fdv *p);
+void ui_fdv_restore(const struct conn_fdv *p);

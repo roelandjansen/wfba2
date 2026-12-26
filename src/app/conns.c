@@ -187,6 +187,16 @@ static void set_key(struct conn *c, const char *k, const char *v)
 		c->mic_gain = (unsigned int)n;
 	else if (strcmp(k, "lan_mod") == 0 && parse_long(v, 0, 1, &n))
 		c->lan_mod = n != 0;
+	else if (strcmp(k, "fdv_keep") == 0 && parse_long(v, 0, 1, &n))
+		c->fdv.keep = n != 0;
+	else if (strcmp(k, "fdv_v1") == 0 && parse_long(v, 0, 1, &n))
+		c->fdv.v1 = n != 0;
+	else if (strcmp(k, "fdv_sub") == 0 && parse_long(v, 0, 1, &n))
+		c->fdv.sub = n != 0;
+	else if (strcmp(k, "fdv_receive") == 0 && parse_long(v, 0, 1, &n))
+		c->fdv.receive = n != 0;
+	else if (strcmp(k, "fdv_tx") == 0 && parse_long(v, 0, 1, &n))
+		c->fdv.tx = n != 0;
 }
 
 int conns_load(struct conn_store *st, const char *path)
@@ -279,6 +289,9 @@ static void put_conn(FILE *f, const char *section, const struct conn *c)
 	fprintf(f, "mic_gain=%u\n", c->mic_gain);
 	fprintf(f, "rx_gain=%u\n", c->rx_gain);
 	fprintf(f, "lan_mod=%d\n", c->lan_mod ? 1 : 0);
+	if (c->fdv.keep)
+		fprintf(f, "fdv_keep=1\nfdv_v1=%d\nfdv_sub=%d\nfdv_receive=%d\nfdv_tx=%d\n", c->fdv.v1, c->fdv.sub,
+			c->fdv.receive, c->fdv.tx);
 }
 
 int conns_save(const struct conn_store *st, const char *path)

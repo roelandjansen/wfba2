@@ -288,9 +288,6 @@ int prefs_save(const struct prefs *p, const char *path)
 	fprintf(f, "scope_wf_peak=%d\n", p->scope.wf_peak_grid);
 	fprintf(f, "scope_wf_marker_autohide=%d\n", p->scope.wf_marker_autohide ? 1 : 0);
 	fprintf(f, "scope_avg_main=%d\nscope_avg_sub=%d\n", p->scope.avg[0], p->scope.avg[1]);
-	if (p->fdv.keep)
-		fprintf(f, "fdv_keep=1\nfdv_v1=%d\nfdv_sub=%d\nfdv_receive=%d\nfdv_tx=%d\n", p->fdv.v1, p->fdv.sub,
-			p->fdv.receive, p->fdv.tx);
 	fprintf(f, "fdvr_on=%d\n", p->fdvr_on ? 1 : 0);
 	if (p->fdvr_host[0] != '\0')
 		fprintf(f, "fdvr_host=%s\n", p->fdvr_host);

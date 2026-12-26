@@ -21,7 +21,7 @@
 static struct {
 	int rx;
 	bool v2;
-	bool keep;		/* REMEMBER SETTINGS */
+	bool keep;		/* REMEMBER FOR THIS RIG */
 } G_SEL = { 0, true, false };
 
 // The station's locator (prefs my_locator), edited by GRID in place
@@ -52,7 +52,7 @@ static struct {
 	lv_obj_t *eoo;
 	lv_obj_t *call;			/* DE and the call sign decoded (2026-12-24) */
 	lv_obj_t *btn_rep;		/* REPORTER: FreeDV Reporter on (2026-12-24) */
-	lv_obj_t *keep;			/* REMEMBER SETTINGS (2026-12-25) */
+	lv_obj_t *keep;			/* REMEMBER FOR THIS RIG (2026-12-25) */
 	lv_obj_t *grid;			/* GRID: the station's locator */
 	lv_obj_t *rep;			/* the reporter's state */
 	lv_obj_t *note;
@@ -98,7 +98,7 @@ static void on_mode(lv_event_t *e)
 }
 
 // TX RADE: TRANSMIT in the main window sends RADE while this is lit (kept between runs only
-// with REMEMBER SETTINGS)
+// with REMEMBER FOR THIS RIG)
 static void on_tx(lv_event_t *e)
 {
 	(void)e;
@@ -115,7 +115,7 @@ static void on_my_call(lv_event_t *e)
 		lv_textarea_set_text(G.my_call, fdv_callsign());
 }
 
-// REMEMBER SETTINGS: V1 / V2, MAIN / SUB, RECEIVE and TX RADE as they are left (REPORTER,
+// REMEMBER FOR THIS RIG: V1 / V2, MAIN / SUB, RECEIVE and TX RADE as they are left (REPORTER,
 // MY CALL and GRID are kept anyway)
 static void on_keep(lv_event_t *e)
 {
@@ -123,7 +123,7 @@ static void on_keep(lv_event_t *e)
 	G_SEL.keep = lv_obj_has_state(G.keep, LV_STATE_CHECKED);
 }
 
-void ui_fdv_store(struct prefs_fdv *p)
+void ui_fdv_store(struct conn_fdv *p)
 {
 	struct fdv_status st;
 
@@ -138,18 +138,23 @@ void ui_fdv_store(struct prefs_fdv *p)
 	p->tx = st.tx_armed;
 }
 
-void ui_fdv_restore(const struct prefs_fdv *p)
+void ui_fdv_restore(const struct conn_fdv *p)
 {
-	if (!p->keep)
-		return;
-	G_SEL.keep = true;
+	// Another connection's (2026-12-26): all of it as that one was left, or off
+	G_SEL.keep = p->keep;
 	G_SEL.v2 = !p->v1;
 	G_SEL.rx = p->sub ? 1 : 0;
-	if (!fdv_available())
-		return;
-	if (p->receive)
-		fdv_start(G_SEL.rx, G_SEL.v2);
-	fdv_tx_arm(p->tx);
+	if (fdv_available()) {
+		fdv_tx_arm(false);
+		fdv_stop();
+		if (p->receive)
+			fdv_start(G_SEL.rx, G_SEL.v2);
+		fdv_tx_arm(p->tx);
+	}
+	if (G.open) {
+		lv_obj_set_state(G.keep, LV_STATE_CHECKED, G_SEL.keep);
+		show_choice();
+	}
 }
 
 // REPORTER: on qso.freedv.org while RECEIVE runs (kept)
@@ -259,7 +264,7 @@ static void build(lv_obj_t *scr)
 	if (!have)
 		lv_obj_add_state(G.btn_rep, LV_STATE_DISABLED);
 	G.keep = lv_checkbox_create(scr);
-	lv_checkbox_set_text(G.keep, "REMEMBER SETTINGS");
+	lv_checkbox_set_text(G.keep, "REMEMBER FOR THIS RIG");
 	lv_obj_set_pos(G.keep, C_PAD + 112, 116);
 	lv_obj_set_style_text_font(G.keep, UI_F_SMALL, 0);
 	lv_obj_set_style_text_color(G.keep, lv_color_hex(UI_C_LCD_TEXT), 0);

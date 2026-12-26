@@ -12,6 +12,7 @@
 
 #include "core/dv.h"
 #include "core/dv_access.h"
+#include "app/conns.h"
 #include "app/memopad.h"
 
 #define PREFS_KEYER_N		8
@@ -100,16 +101,6 @@ struct prefs_ascope {
 	int range_db;		/* 40-120 */
 };
 
-// The FreeDV window's REMEMBER SETTINGS (2026-12-25): with keep the next run starts as this
-// one was left. All false: MAIN, V2, RECEIVE and TX RADE off
-struct prefs_fdv {
-	bool keep;
-	bool v1;
-	bool sub;
-	bool receive;
-	bool tx;		/* TX RADE lit */
-};
-
 struct prefs {
 
 	//
@@ -119,7 +110,7 @@ struct prefs {
 	struct dv_access_book dstar_acc;	/* dstar_acc: access repeaters with frequency and shift (core addition 79) */
 	char my_locator[9];	/* my_locator: the station's locator, for distances when the rig has no position */
 	char fdv_call[16];	/* fdv_call: the call sign FreeDV RADE transmit sends (2026-12-24) */
-	struct prefs_fdv fdv;	/* fdv_keep, and with it fdv_v1, fdv_sub, fdv_receive, fdv_tx */
+	struct conn_fdv fdv;	/* read only: kept here until 2026-12-26, now per connection (conns.h) */
 	bool fdvr_on;		/* fdvr_on: FreeDV Reporter (qso.freedv.org) on while RECEIVE runs (2026-12-24) */
 	char fdvr_host[64];	/* fdvr_host: another reporter server, host or host:port; "" qso.freedv.org */
 
