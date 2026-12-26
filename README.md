@@ -444,7 +444,9 @@ to see what a rig answers.
   about 830 Hz wide, so with this ticked RECEIVE sets the receiver to USB-D with FIL2, and the
   roofing filter to 1.2 kHz on an IC-7850 / 7851, and RECEIVE off, V1, the other receiver or
   Disconnect puts mode, filter and roofing back. Set FIL2 of USB-D to 1.2 kHz on the rig once:
-  its width is only read, and the bottom line says in amber when it does not fit. A mode chosen
+  its width is only read, and the bottom line says in amber when it does not fit. Another band is
+  set so too (not where it is on FM, AM or DV) and each band gets its own mode back: the one in
+  use at RECEIVE off, the others when they are next selected. A mode chosen
   by hand meanwhile stays. RECEIVE that comes on by itself at a connect leaves the rig as it is:
   press it off and on (libx6100_app addition 95).
   **REMEMBER FOR THIS RIG** (2026-12-25; per saved connection since 2026-12-26): ticked, the
