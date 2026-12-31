@@ -14,6 +14,9 @@ Phil Taylor (M0VSE), GPLv3).
 *wfba2 on an IC-7760: MAIN in CW with the arc meters, the MAIN scope (FIX) and the SUB
 scope (SCROLL-F), and the CW decoder reading MAIN.*
 
+Releases for Linux on Intel / AMD: [Releases](https://github.com/roelandjansen/wfba2/releases), with the
+[quick install guide](docs/quick-install.md).
+
 ![wfba2 on an IC-9700 in DV: the main window, the MAIN scope, the audio scope on TX and the D-STAR window](docs/wfba2-ic9700.png)
 
 *wfba2 on an IC-9700 on a 2560x1440 display: MAIN in DV on 70 cm with DUP-, the MAIN scope
@@ -50,6 +53,7 @@ Every feature is checked against fakerig (`make test`, and by hand). On the radi
 | IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch, SUB's audio on the right channel (2ch codec) and the CW decoder (the picture above) | Remote, the latest changes (below) |
 | IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+ with the duplex TX frequency while keyed, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (03 / 04 while selected; while not, once by selecting SUB at connect, then quietly from its band stacking register, addition 49): confirmed on the rig; the latest changes (below) |
 | IC-705 | one | the one-receiver layout, BAND keys keeping each band's mode (band stacking register) | the latest changes (below) |
+| IC-7110 | two receivers, one scope, no Command29 | over its Wi-Fi: RX and TX audio, both receivers, the scope, FreeDV RADE | the latest changes (below) |
 | X6100 (x6100_trx / wfserver) | one | main functions | the 100 kHz spans and 5 W on its battery: need x6100_trx rebuilt |
 
 The latest changes, checked against fakerig: a click on a frequency digit, the tuning step
@@ -571,7 +575,8 @@ SDL2 and alsa-lib built from source.
 `make static SDL2_SRC=build` builds SDL2 2.32.10 from source first (`tools/sdl2-static.sh`, once,
 into `build/sdl2-static`; `make clean` leaves it): the release tarball from GitHub, checked
 against its SHA-256, configured static only. That SDL loads X11 / Wayland and ALSA /
-PulseAudio itself when it starts, so the program links against glibc alone (`ldd`: libc,
+PulseAudio itself when it starts, and the C++ runtime of the FreeDV text decoder is linked in too
+(2026-12-31), so the program links against glibc alone (`ldd`: libc,
 libm) and runs on whatever desktop the machine has; 4.0 MB stripped. For distributions without
 a static `libSDL2.a`, such as openSUSE Tumbleweed (sdl2-compat, shared only). It needs
 cmake, curl and the -devel packages of X11 (libX11, libXext, libXcursor, libXi, libXrandr,
@@ -586,6 +591,18 @@ compiler finds a `libSDL2.a`, else `build` (on Tumbleweed plain `make dist-stati
 `make install` and the archives install the program stripped.
 The static build works on macOS too, Intel and Apple Silicon (SDL2_SRC=build: no static
 SDL2 found there; fixes by Pascal, PA5CAL, 2026-12-24).
+
+**Releases** (2026-12-31): a version is a tag `v0.1`; the archives and Help > About then say 0.1, and
+`0.1-3-g<commit>` three commits later. A program needs at least the glibc it was built with
+(INSTALL.md in the archive names the version), so the release archive is built on an old
+distribution, Ubuntu 20.04 with gcc 10, against the headers of the SDL2 it carries:
+
+```
+tools/sdl2-static.sh build/sdl2-static
+PKG_CONFIG_PATH="$PWD/build/sdl2-static/install/lib/pkgconfig" make dist-static SDL2_SRC=build
+```
+
+It then runs on Debian 11, Ubuntu 20.04, Fedora 30, openSUSE Leap 15.3 and later.
 
 ## Testing without a radio: fakerig
 

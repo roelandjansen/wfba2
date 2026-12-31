@@ -41,8 +41,8 @@ FORCE:
 $(C_VERSION_H): FORCE
 	@mkdir -p -- $(dir $@)
 	@printf '#define WFBA2_VERSION "%s"\n#define WFBA2_CORE_VERSION "%s"\n' \
-		"$$(git describe --always --dirty 2>/dev/null || printf 'unknown')" \
-		"$$(git -C $(APP) describe --always --dirty 2>/dev/null || printf 'unknown')" > $@.tmp
+		"$$(git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || printf 'unknown')" \
+		"$$(git -C $(APP) describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || printf 'unknown')" > $@.tmp
 	@if cmp -s -- $@.tmp $@; then rm -f -- $@.tmp; else mv -f -- $@.tmp $@; fi
 
 $(OBJDIR)/src/ui/ui_about.o $(OBJDIR)/src/app/fdv_glue.o: $(C_VERSION_H)
@@ -103,7 +103,11 @@ $(OUT): $(OBJS_PROG) $(LIBS_PROG)
 # stripped copy, the size to compare with a stripped normal build
 #
 
+C_COMMA := ,
 STATIC_OUT := $(BUILD)/wfba2-static
+# rade_text's C++ runtime inside too on Linux (2026-12-31): a build on a new distribution would
+# otherwise ask for its libstdc++, and a desktop without one would not start it
+LDLIBS_STATIC_PROG := $(if $(filter Darwin,$(shell uname -s)),$(LDLIBS_PROG),$(if $(LDLIBS_PROG),-static-libgcc -Wl$(C_COMMA)-Bstatic -lstdc++ -Wl$(C_COMMA)-Bdynamic))
 C_SDL_STATIC_DEPS := $(filter-out -lSDL2,$(shell pkg-config --libs --static sdl2 2>/dev/null))
 
 .PHONY: static
@@ -143,12 +147,12 @@ $(SDL2_STATIC_LIB):
 	tools/sdl2-static.sh $(SDL2_STATIC_DIR) >/dev/null
 
 $(STATIC_OUT): $(OBJS_PROG) $(LIBS_PROG) $(OUT) $(SDL2_STATIC_LIB) $(SDL2_SRC_STAMP)
-	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS_PROG) $(LIBS_PROG) $(LDLIBS_PROG) $(SDL2_STATIC_LIB) \
+	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS_PROG) $(LIBS_PROG) $(LDLIBS_STATIC_PROG) $(SDL2_STATIC_LIB) \
 		$$(PKG_CONFIG_PATH=$(SDL2_STATIC_DIR)/install/lib/pkgconfig pkg-config --libs --static sdl2 | \
 		sed -e 's/-lSDL2//' -e 's/-L[^ ]*//g') -lm -lpthread -ldl
 else
 $(STATIC_OUT): $(OBJS_PROG) $(LIBS_PROG) $(OUT) $(SDL2_SRC_STAMP)
-	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS_PROG) $(LIBS_PROG) $(LDLIBS_PROG) -Wl,-Bstatic -lSDL2 -Wl,-Bdynamic $(C_SDL_STATIC_DEPS) -lm -lpthread -ldl
+	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS_PROG) $(LIBS_PROG) $(LDLIBS_STATIC_PROG) -Wl,-Bstatic -lSDL2 -Wl,-Bdynamic $(C_SDL_STATIC_DEPS) -lm -lpthread -ldl
 endif
 
 #

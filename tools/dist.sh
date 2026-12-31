@@ -39,16 +39,17 @@ cleanup() {
 trap cleanup EXIT
 
 #
-# The version: the commit (and -dirty with changes), unknown outside git
+# The version: 0.1 on the tag v0.1, 0.1-3-gabc1234 three commits after it (2026-12-31), without
+# a tag the commit; -dirty with changes, unknown outside git
 #
 
 version() {
 	local L_VERSION
 
-	if ! L_VERSION="$(git describe --always --dirty 2>/dev/null)"; then
+	if ! L_VERSION="$(git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null)"; then
 		L_VERSION="unknown"
 	fi
-	printf '%s\n' "${L_VERSION}"
+	printf '%s\n' "${L_VERSION#v}"
 }
 
 #
@@ -76,6 +77,20 @@ copy_rigs() {
 }
 
 #
+# The oldest glibc the program runs with, as " 2.31 or newer"; nothing where it cannot be told
+#
+
+glibc_needed() {
+	local L_MIN
+
+	# no objdump or no glibc symbols (macOS): nothing
+	L_MIN="$(objdump -T "${C_PROGRAM}" 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -n 1 || true)"
+	if [[ -n "${L_MIN}" ]]; then
+		printf ' %s or newer' "${L_MIN#GLIBC_}"
+	fi
+}
+
+#
 # INSTALL.md of the archive
 #
 
@@ -98,8 +113,12 @@ write_install() {
 		printf '%s\n' "\`bin/install-desktop.sh --uninstall\` removes them all."
 		printf '%s\n' "" '```bash' "bin/install-desktop.sh" '```' ""
 		printf '%s\n' "## Requirements" ""
-		printf '%s\n' "- Linux on $(uname -m), glibc"
-		printf '%s\n' "- SDL2 (\`libsdl2-2.0-0\` on Debian / Ubuntu, \`SDL2\` on Fedora / openSUSE)"
+		printf '%s\n' "- Linux on $(uname -m), glibc$(glibc_needed)"
+		if [[ "${C_SUFFIX}" == "-static" ]]; then
+			printf '%s\n' "- A desktop: X11 or Wayland, with ALSA, PulseAudio or PipeWire for the sound. SDL2 is built in"
+		else
+			printf '%s\n' "- SDL2 (\`libsdl2-2.0-0\` on Debian / Ubuntu, \`SDL2\` on Fedora / openSUSE)"
+		fi
 		printf '%s\n' "" "## Settings" ""
 		printf '%s\n' "\`~/.config/wfba2\`: \`connections.conf\` (mode 0600, it holds passwords) and"
 		printf '%s\n' "\`wfba2.conf\`. See \`share/doc/wfba2/README.md\`."
