@@ -15,7 +15,7 @@ It is free software (GPL-3.0-or-later) and not affiliated with Icom.
 | Desktop | X11 or Wayland, with ALSA, PulseAudio or PipeWire for the sound |
 | Screen | 1100 x 760 for the main window; 1920 x 1080 with the scope windows beside it |
 | Disk | 30 MB |
-| Network | the same network as the radio, or a VPN to it |
+| Network | the same network as the radio, or the radio reachable over the internet |
 | Microphone | only to transmit speech |
 
 Nothing else has to be installed: SDL2 and the audio codecs are inside the program.
@@ -107,7 +107,7 @@ with the X6100. The IC-7700 and IC-7800 are not supported.
 - **The login is refused:** the ID and password are those of Network User1 on the radio, with capitals as typed there.
 - **The sound drops out:** raise **Audio latency** in Connect Set, to 300 ms over Wi-Fi, or pick an Opus codec.
 - **No modulation:** check the microphone in **Option > Audio** and the level in **MIC SET**. *Rig mic input* in Connect Set stays at "LAN while connected".
-- **Over the internet:** use a VPN. The radio's protocol does not protect the password, so do not forward its ports.
+- **Over the internet:** forward UDP ports 50001, 50002 and 50003 in the router to the radio, and use the public address at **Server**. The home address of the radio can go in **Internal address**: it is tried when Server gives no answer. The radio does not encrypt its password, so use one for the radio alone.
 
 To remove wfba2: `bin/install-desktop.sh --uninstall`, then delete the folder. The settings are in `~/.config/wfba2`.
 Problems and questions: <https://github.com/roelandjansen/wfba2/issues>
