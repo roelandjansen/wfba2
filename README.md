@@ -49,7 +49,7 @@ Every feature is checked against fakerig (`make test`, and by hand). On the radi
 
 | Rig | Receivers | Confirmed on the radio | Still to try on the radio |
 |---|---|---|---|
-| IC-7851 | MAIN + SUB (Command29) | MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes, Remote: standby and on | VSC (16 4C, from its CI-V manual), the latest changes (below) |
+| IC-7850 / IC-7851 | MAIN + SUB (Command29) | MAIN and SUB as on the rig with either selected, both S meters, the dials, the scopes, Remote: standby and on | VSC (16 4C, from its CI-V manual), the latest changes (below) |
 | IC-7760 | MAIN + SUB (Command29) | as the 7851, with Dual Watch, SUB's audio on the right channel (2ch codec) and the CW decoder (the picture above) | Remote, the latest changes (below) |
 | IC-9700 | two bands, no Command29 | MAIN, 23 cm (four-digit MHz), DUP- / DUP+ with the duplex TX frequency while keyed, CHANGE (MAIN and SUB bands exchanged) | the SUB band read (03 / 04 while selected; while not, once by selecting SUB at connect, then quietly from its band stacking register, addition 49): confirmed on the rig; the latest changes (below) |
 | IC-705 | one | the one-receiver layout, BAND keys keeping each band's mode (band stacking register) | the latest changes (below) |
@@ -356,7 +356,7 @@ to see what a rig answers.
   The decoder is x6100_trx's (libx6100_app addition 36); it can put a stray character
   before the first letter after silence. **Voice** (toolbar): plays the rig's voice TX
   memories T1-T8, **STOP** stops.
-- **D-STAR** (toolbar D-STAR, also View > D-STAR; IC-9700, IC-705, IC-905; the tile only on rigs
+- **D-STAR** (toolbar D-STAR, also View > D-STAR; IC-9700, IC-705, IC-7110, IC-905; the tile only on rigs
   with D-STAR, lit while the window is open; left open, it stays closed while the rig in use
   has no D-STAR, an IC-7851 say, and comes back where it was with the next one that has):
   what the rig transmits with, as its

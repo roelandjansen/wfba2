@@ -2,7 +2,8 @@
 
 **Quick install guide for Linux (Intel / AMD, 64-bit)**
 
-wfba2 is remote control software for Icom radios with a network connection, in the style of RS-BA1.
+wfba2 is remote control software for Icom radios with a network connection, in the style of RS-BA1,
+with FreeDV RADE built in.
 It is free software (GPL-3.0-or-later) and not affiliated with Icom.
 
 ## What it needs
@@ -74,18 +75,17 @@ wfba2 talks to the radio's own network connection; no computer is needed at the 
 
 | Radio | Network connection | Notes |
 |---|---|---|
-| IC-7851 | Ethernet | MAIN and SUB |
+| IC-7850, IC-7851 | Ethernet | the same radio in another finish; MAIN and SUB |
 | IC-7760 | Ethernet | MAIN and SUB |
 | IC-9700 | Ethernet | two bands, D-STAR |
 | IC-705 | Wi-Fi only | D-STAR |
-| IC-7110 | Wi-Fi only | MAIN and SUB; set *Audio latency* to 300 ms |
-| Xiegu X6100 | through wfserver, or x6100_trx on the radio itself | |
+| IC-7110 | Wi-Fi only | MAIN and SUB, D-STAR; *Audio latency* 300 ms |
+| Xiegu X6100 | wfserver or x6100_trx on the radio | |
 
 **Should work, not tested**
 
 | Radio | Network connection | Notes |
 |---|---|---|
-| IC-7850 | Ethernet | the same commands as the IC-7851 |
 | IC-7610 | Ethernet | MAIN and SUB |
 | IC-7300MK2 | Ethernet | |
 | IC-905 | Ethernet | D-STAR |
@@ -95,6 +95,11 @@ These have their rig file in the program, but nobody has reported on them yet. O
 without a network connection (IC-7300, IC-7100, IC-7600, IC-9100 and others) can only be reached
 through wfview's server program (wfserver) on a computer at the radio; that is not tested, except
 with the X6100. The IC-7700 and IC-7800 are not supported.
+
+## Digital voice: FreeDV RADE and D-STAR
+
+- **FreeDV RADE is built in**, V1 and V2, receive and transmit, on every radio here that has SSB. No FreeDV program, sound card or cable is needed. Click **FreeDV** in the toolbar, choose V1 or V2, fill in the call sign and locator, and click **RECEIVE**. With **TX RADE** lit, TRANSMIT sends RADE. The station can also show on [FreeDV Reporter](https://qso.freedv.org).
+- **D-STAR** is supported on every radio that has it: IC-705, IC-7110, IC-905 and IC-9700. The radio does the coding itself. **D-STAR** in the toolbar shows the stations heard and sets the route: CQ, repeater, reflector or call sign.
 
 ## If something does not work
 
