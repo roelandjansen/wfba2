@@ -2,9 +2,10 @@
 //
 // Resizable windows. Each display has a design size (the RS-BA1 layout). A window of
 // another shape gets a display of its own shape at the scale the design size allows
-// (the design size fills it one way, the other way grows), SDL scales that to the
-// window (SDL_RenderSetLogicalSize, the pointer mapped back) and the window lays itself
-// out again for the new size: the panels fill the window, no black bars.
+// (the design size fills it one way, the other way grows) and the window lays itself out
+// again for the new size: the panels fill the window, no black bars. With more pixels than
+// points it is drawn for every pixel (ui_hidpi.c); with fewer, SDL scales the picture down
+// (SDL_RenderSetLogicalSize, which maps the pointer back in both cases).
 //
 // LVGL's SDL driver answers its own SDL_WINDOWEVENT_RESIZED with the window's pixel size
 // as the resolution (the layout would sit in a corner, unscaled): that event is dropped;
@@ -38,6 +39,7 @@
 #endif
 
 #include "app/log.h"
+#include "ui/ui_hidpi.h"
 
 static SDL_Window *window_of(lv_display_t *disp)
 {
@@ -81,7 +83,7 @@ static struct lv_sdl_window_mirror *mirror_of(lv_display_t *disp)
 // The windows: design size, the layout callback, a size change waiting
 //
 
-#define C_WINDOWS	4
+#define C_WINDOWS	10	/* main, two scopes, audio scope, FreeDV, memory, CW decoder, D-STAR */
 #define C_GROW_MAX	3	/* a display grows to 3x its design size at most, either way */
 
 static struct {
@@ -92,6 +94,7 @@ static struct {
 	void (*fit)(lv_display_t *disp, int32_t w, int32_t h, void *user);
 	void *user;
 	bool pending;
+	bool exposed;		/* to be shown again (ui_hidpi) */
 	int fit_ww;		/* the window (points) and its pixels when last fitted */
 	int fit_wh;
 	int fit_pw;
@@ -429,6 +432,7 @@ void ui_sdl_scalable(lv_display_t *disp, int32_t w, int32_t h,
 
 void ui_sdl_forget(lv_display_t *disp)
 {
+	ui_hidpi_off(disp);
 	for (int i = 0; i < C_WINDOWS; i++) {
 		if (G_WIN[i].disp == disp)
 			memset(&G_WIN[i], 0, sizeof(G_WIN[i]));
@@ -446,22 +450,50 @@ bool ui_sdl_drop_event(const SDL_Event *ev)
 		}
 		return false;
 	}
+	// Covered and seen again: the driver would show its own picture, in points
+	if (ev->window.event == SDL_WINDOWEVENT_EXPOSED || ev->window.event == SDL_WINDOWEVENT_TAKE_FOCUS) {
+		for (int i = 0; i < C_WINDOWS; i++) {
+			if (G_WIN[i].disp != NULL && G_WIN[i].id == ev->window.windowID && ui_hidpi_active(G_WIN[i].disp)) {
+				G_WIN[i].exposed = true;
+				return true;
+			}
+		}
+	}
 	return ev->window.event == SDL_WINDOWEVENT_RESIZED;
 }
 
-// How SDL enlarges the display's picture into the window: where a display pixel becomes
-// exactly 1, 2, 3... screen pixels each way (a Retina screen at the design size: 2) without
-// smoothing, so edges stay sharp; else linear (in between, pixels of unequal size show).
-// Set again after every new resolution: the driver then has a new texture
-static int set_scaling(int i, int32_t lw, int32_t lh)
+// How the display's picture of lw x lh points gets onto the window's pixels. As many
+// pixels as points: as they are. More (a Retina screen, a scaled desktop, a window made
+// larger): drawn for every pixel (ui_hidpi.c, 2027-01-01), sharp at any size. Fewer, or no
+// memory for that: the picture in points scaled by SDL, smoothed unless a point is a whole
+// number of pixels. Set again after every new resolution: the driver then has a new texture
+static const char *set_scaling(int i, int32_t lw, int32_t lh)
 {
-	struct lv_sdl_window_mirror *m = mirror_of(G_WIN[i].disp);
-	const int n = (int)(G_WIN[i].fit_pw / lw);
-	const bool whole = n >= 1 && G_WIN[i].fit_pw == n * lw && G_WIN[i].fit_ph == n * lh;
+	lv_display_t *disp = G_WIN[i].disp;
+	struct lv_sdl_window_mirror *m = mirror_of(disp);
+	int pw = G_WIN[i].fit_pw;
+	int ph = G_WIN[i].fit_ph;
+	double kx = (double)pw / lw;
+	double ky = (double)ph / lh;
+	const bool whole = pw >= lw && pw % lw == 0 && ph == pw / lw * lh;
 
-	if (m != NULL && m->texture != NULL)
+	if (pw == lw && ph == lh) {
+		ui_hidpi_off(disp);
+	} else {
+		// The display has the window's shape to a pixel or so, both ways fill it; not where
+		// it may not grow as far as the window (fit_window): bars there
+		if (fabs(kx - ky) > 0.01 * kx) {
+			kx = ky = kx < ky ? kx : ky;
+			pw = (int)lround(lw * kx);
+			ph = (int)lround(lh * ky);
+		}
+		if (kx > 1.0 && ky > 1.0 && ui_hidpi_on(disp, m->renderer, pw, ph, kx, ky))
+			return "drawn in pixels";
+		ui_hidpi_off(disp);
+	}
+	if (m->texture != NULL)
 		SDL_SetTextureScaleMode(m->texture, whole ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
-	return whole ? n : 0;
+	return whole ? "whole pixels" : "smoothed";
 }
 
 // The display of a window of ww x wh: its own shape at the scale of the design size
@@ -475,7 +507,7 @@ static void fit_window(int i)
 	double k;
 	int32_t lw;
 	int32_t lh;
-	int whole;
+	const char *how;
 
 	if (m == NULL || win == NULL)
 		return;
@@ -526,10 +558,10 @@ static void fit_window(int i)
 		m->fb_act = m->fb1;
 	}
 	SDL_RenderSetLogicalSize(m->renderer, (int)lw, (int)lh);
-	whole = set_scaling(i, lw, lh);
+	how = set_scaling(i, lw, lh);
 	if (G_TRACE)
 		log_msg("trace: window %u %dx%d, pixels %dx%d, display %dx%d, %s", (unsigned int)G_WIN[i].id, ww, wh,
-			G_WIN[i].fit_pw, G_WIN[i].fit_ph, (int)lw, (int)lh, whole > 0 ? "whole pixels" : "smoothed");
+			G_WIN[i].fit_pw, G_WIN[i].fit_ph, (int)lw, (int)lh, how);
 	if (G_WIN[i].fit != NULL)
 		G_WIN[i].fit(disp, lw, lh, G_WIN[i].user);
 	lv_obj_invalidate(lv_display_get_screen_active(disp));
@@ -564,7 +596,11 @@ void ui_sdl_process(void)
 	for (int i = 0; i < C_WINDOWS; i++) {
 		if (G_WIN[i].disp != NULL && (G_WIN[i].pending || size_moved(i))) {
 			G_WIN[i].pending = false;
+			G_WIN[i].exposed = false;
 			fit_window(i);
+		} else if (G_WIN[i].disp != NULL && G_WIN[i].exposed) {
+			G_WIN[i].exposed = false;
+			ui_hidpi_present(G_WIN[i].disp);
 		}
 	}
 }

@@ -5,12 +5,14 @@
 
 #include "ui/ui_ascope.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "app/afft.h"
 #include "app/rxtap.h"
+#include "ui/ui_hidpi.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_widgets.h"
@@ -41,6 +43,8 @@ struct pane {
 	lv_obj_t *title;		/* MAIN / SUB, with two panes */
 	lv_obj_t *peak;			/* the strongest tone */
 	uint32_t *spec_px;		/* ARGB8888 */
+	struct ui_hidpi_pic spec_pic;	/* the spectrum in the screen's pixels, where it has more */
+	float lvl[C_PLOT_MAX];		/* as drawn, 0 bottom .. 1 top */
 	uint32_t *wf_px;
 	int x0;
 	int w;
@@ -212,6 +216,7 @@ static void clear_pane(struct pane *p)
 	const size_t ns = (size_t)p->w * (size_t)G.spec_h;
 	const size_t nw = (size_t)p->w * (size_t)G.wf_h;
 
+	ui_hidpi_pic_free(&p->spec_pic);	/* the canvas, enlarged, until the next spectrum */
 	if (p->spec_px == NULL || p->wf_px == NULL)
 		return;
 	for (size_t i = 0; i < ns; i++)
@@ -243,70 +248,102 @@ static int level_y(float lvl, int h)
 	return h - 1 - (int)(lvl * (float)(h - 1));
 }
 
+// A column's value at column at (a fraction where the picture has more pixels than columns)
+static float between(const float *v, int n, double at)
+{
+	const int i = at <= 0.0 ? 0 : LV_MIN((int)at, n - 1);
+	const float f = i + 1 < n && at > i ? (float)(at - i) : 0.0f;
+
+	return f > 0.0f ? v[i] + f * (v[i + 1] - v[i]) : v[i];
+}
+
+// The spectrum of the pane's columns on a picture of W x H pixels, k to a point: 1 on the
+// canvas itself. Above 1 (ui_hidpi) the curve runs on between the columns and lines are k thick
+static void paint(const struct pane *p, uint32_t *out, int W, int H, double k)
+{
+	const struct prefs_scope *lk = look();
+	const int t = k > 1.0 ? (int)lround(k) : 1;
+	const bool fill = lk->waveform != PREFS_WAVE_LINE;
+	const bool line = lk->waveform != PREFS_WAVE_FILL;
+	const uint32_t c_fill = px(lk->color_fill);
+	const uint32_t c_line = px(lk->color_line);
+	const uint32_t c_peak = px(lk->color_peak);
+	int prev = -1;
+
+	// Background and grid: a line every 10 dB, one at each axis label
+	for (int i = 0; i < W * H; i++)
+		out[i] = C_PX_BG;
+	for (int db = 10; db < set()->range_db; db += 10) {
+		const int y = db * (H - 1) / set()->range_db;
+
+		for (int i = 0; i < t && y + i < H; i++) {
+			for (int x = 0; x < W; x++)
+				out[(y + i) * W + x] = C_PX_GRID;
+		}
+	}
+	for (int i = 1; i < C_AXIS_N - 1; i++) {
+		const int x = i * (W - 1) / (C_AXIS_N - 1);
+
+		for (int y = 0; y < H; y++) {
+			for (int j = 0; j < t && x + j < W; j++)
+				out[y * W + x + j] = C_PX_GRID;
+		}
+	}
+
+	for (int x = 0; x < W; x++) {
+		const double at = k > 1.0 ? (x + 0.5) * p->w / W - 0.5 : x;
+		const int top = level_y(between(p->lvl, p->w, at), H);
+
+		// Max hold behind (OFF / 10 s / ON), the waveform over it, its outline on top
+		if (lk->max_hold != PREFS_HOLD_OFF) {
+			for (int y = level_y(between(p->hold, p->w, at), H); y < H; y++)
+				out[y * W + x] = c_peak;
+		}
+		if (fill) {
+			for (int y = top; y < H; y++)
+				out[y * W + x] = c_fill;
+		}
+		if (line) {
+			const int from = prev < 0 ? top : (prev < top ? prev : top);
+			const int to = LV_MIN((prev < 0 ? top : (prev < top ? top : prev)) + t - 1, H - 1);
+
+			for (int y = from; y <= to; y++)
+				out[y * W + x] = c_line;
+		}
+		prev = top;
+	}
+}
+
 // A new spectrum: the grid, max hold, the waveform as the RF scope draws it (fill, line
 // or both), and a waterfall row at the RF scope's peak level
 static void draw(struct pane *p)
 {
 	const struct prefs_scope *lk = look();
 	const int W = p->w;
-	const int H = G.spec_h;
-	const bool fill = lk->waveform != PREFS_WAVE_LINE;
-	const bool line = lk->waveform != PREFS_WAVE_FILL;
-	const uint32_t c_fill = px(lk->color_fill);
-	const uint32_t c_line = px(lk->color_line);
-	const uint32_t c_peak = px(lk->color_peak);
 	const int peak_grid = lk->wf_peak_grid >= 1 && lk->wf_peak_grid <= 10 ? lk->wf_peak_grid : 10;
 	const uint32_t now = lv_tick_get();
-	int prev = -1;
-
-	// Background and grid: a line every 10 dB, one at each axis label
-	for (int i = 0; i < W * H; i++)
-		p->spec_px[i] = C_PX_BG;
-	for (int db = 10; db < set()->range_db; db += 10) {
-		const int y = db * (H - 1) / set()->range_db;
-
-		for (int x = 0; x < W; x++)
-			p->spec_px[y * W + x] = C_PX_GRID;
-	}
-	for (int i = 1; i < C_AXIS_N - 1; i++) {
-		const int x = i * (W - 1) / (C_AXIS_N - 1);
-
-		for (int y = 0; y < H; y++)
-			p->spec_px[y * W + x] = C_PX_GRID;
-	}
+	bool fresh;
 
 	memmove(p->wf_px + W, p->wf_px, (size_t)W * (size_t)(G.wf_h - 1) * sizeof(uint32_t));
 	for (int x = 0; x < W; x++) {
 		const float lvl = column_level(p, x);
-		const int top = level_y(lvl, H);
 		float wl;
 
-		// Max hold behind (OFF / 10 s / ON), the waveform over it, its outline on top
-		if (lk->max_hold != PREFS_HOLD_OFF) {
-			if (lvl >= p->hold[x] || (lk->max_hold == PREFS_HOLD_10S && now - p->hold_ms[x] > C_HOLD_10S_MS)) {
-				p->hold[x] = lvl;
-				p->hold_ms[x] = now;
-			}
-			for (int y = level_y(p->hold[x], H); y < H; y++)
-				p->spec_px[y * W + x] = c_peak;
+		p->lvl[x] = lvl;
+		if (lk->max_hold != PREFS_HOLD_OFF &&
+				(lvl >= p->hold[x] || (lk->max_hold == PREFS_HOLD_10S && now - p->hold_ms[x] > C_HOLD_10S_MS))) {
+			p->hold[x] = lvl;
+			p->hold_ms[x] = now;
 		}
-		if (fill) {
-			for (int y = top; y < H; y++)
-				p->spec_px[y * W + x] = c_fill;
-		}
-		if (line) {
-			const int from = prev < 0 ? top : (prev < top ? prev : top);
-			const int to = prev < 0 ? top : (prev < top ? top : prev);
-
-			for (int y = from; y <= to; y++)
-				p->spec_px[y * W + x] = c_line;
-		}
-		prev = top;
 
 		// The waterfall's brightest colour at the peak grid line (tenths of the range)
 		wl = lvl * 10.0f / (float)peak_grid;
 		p->wf_px[x] = G_PALETTE[wl >= 1.0f ? 255 : (int)(wl * 255.0f)];
 	}
+	if (ui_hidpi_pic(&p->spec_pic, p->spec, &fresh))
+		paint(p, p->spec_pic.px, p->spec_pic.w, p->spec_pic.h, p->spec_pic.k);
+	else
+		paint(p, p->spec_px, W, G.spec_h, 1.0);
 	lv_obj_invalidate(p->spec);
 	lv_obj_invalidate(p->wf);
 }
@@ -592,6 +629,7 @@ void ui_ascope_close(void)
 	ui_sdl_forget(G.disp);
 	lv_display_delete(G.disp);	/* the SDL window and the screen go with it */
 	for (int n = 0; n < 2; n++) {
+		ui_hidpi_pic_free(&G.pane[n].spec_pic);
 		free(G.pane[n].spec_px);
 		free(G.pane[n].wf_px);
 	}

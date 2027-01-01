@@ -545,10 +545,15 @@ to see what a rig answers.
   its menu, toolbar and status bar run across the full width and the panels sit in the
   middle. The scope window lays itself out again: the plot as wide as the window,
   spectrum and waterfall sharing the height as at the design size.
-  On a Retina Mac (or a Wayland desktop at 200 %) the windows use the screen's own pixels
-  (2027-01-01): at the design size every pixel becomes exactly 2 x 2, sharp; at other sizes
-  the picture is smoothed once, by wfba2, not a second time by the desktop. `--trace` logs
-  which: `whole pixels` or `smoothed`.
+  A window with more pixels than its design size has points - on a Retina Mac, a scaled
+  Wayland desktop, or simply made larger - is drawn for every pixel (2027-01-01,
+  `src/ui/ui_hidpi.c`): text from outline fonts at the size needed, lines, meters and the
+  scopes' curves at the screen's own resolution, sharp at any size. The waterfall keeps the
+  rig's points. At one pixel to a point nothing changed. A window smaller than its design
+  size is still scaled down and smoothed. `--trace` logs which: `drawn in pixels`,
+  `whole pixels` or `smoothed`. The outline fonts (`src/ui/ui_font_ttf.c`, written by
+  `tools/ui-font-ttf.sh`) are Montserrat, Font Awesome 5 Free (SIL Open Font License) and
+  DejaVu Sans Mono, cut down to the characters used.
 - **Menus**: File (Connect / Disconnect, Connect Set, Exit), View (the scope windows
   and panels, ticked while open), Option (**Audio**: the RX output and the microphone
   from the SDL devices there are, applied at the next connect, a device that is gone

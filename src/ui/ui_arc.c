@@ -18,6 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ui/ui_hidpi.h"
+
 //
 // Geometry (X6100 pixels) and ballistics, as x6100_trx.c
 //
@@ -79,6 +81,14 @@ struct ui_arc {
 	uint32_t peak_ms;
 	double shown_needle;
 	double shown_peak;
+
+	//
+	// The same face in the screen's pixels, where a point is more than one (ui_hidpi)
+	//
+	struct ui_hidpi_pic pic;
+	uint32_t *pic_bg;
+	struct ui_hidpi_font pic_small;
+	struct ui_hidpi_font pic_big;
 };
 
 //
@@ -246,6 +256,59 @@ static void fill_bg(struct ui_arc *m)
 		m->buf[i] = 0;
 }
 
+// The meter k times its size, to draw the picture in pixels with the same functions
+static struct ui_arc in_pixels(const struct ui_arc *m)
+{
+	struct ui_arc p = *m;
+	const double k = m->pic.k;
+
+	p.w = m->pic.w;
+	p.h = m->pic.h;
+	p.k = m->k * k;
+	p.cx = m->cx * k;
+	p.cy = m->cy * k;
+	p.f_small = &m->pic_small.font;
+	p.f_big = &m->pic_big.font;
+	return p;
+}
+
+// The picture in pixels and its background, with the scales as now: after a change of
+// scale, or when the window came to another number of pixels. False: none
+static bool pixel_scales(struct ui_arc *m, bool changed)
+{
+	size_t n;
+	struct ui_arc p;
+	lv_layer_t layer;
+	bool fresh;
+
+	if (!ui_hidpi_pic(&m->pic, m->canvas, &fresh)) {
+		free(m->pic_bg);
+		m->pic_bg = NULL;
+		return false;
+	}
+	n = (size_t)m->pic.w * (size_t)m->pic.h;
+	if (fresh) {
+		free(m->pic_bg);
+		m->pic_bg = malloc(n * sizeof(uint32_t));
+		ui_hidpi_font(&m->pic_small, m->f_small, m->pic.k);
+		ui_hidpi_font(&m->pic_big, m->f_big, m->pic.k);
+	}
+	if (m->pic_bg == NULL) {
+		ui_hidpi_pic_free(&m->pic);
+		return false;
+	}
+	if (fresh || changed) {
+		for (size_t i = 0; i < n; i++)
+			m->pic.px[i] = 0xff000000u | C_BG;
+		p = in_pixels(m);
+		ui_hidpi_pic_layer(&m->pic, &layer);
+		draw_scales(&p, &layer);
+		lv_canvas_finish_layer(m->canvas, &layer);
+		memcpy(m->pic_bg, m->pic.px, n * sizeof(uint32_t));
+	}
+	return true;
+}
+
 //
 // Redraw the background copy (scale change)
 //
@@ -259,6 +322,7 @@ static void redraw_scales(struct ui_arc *m)
 	draw_scales(m, &layer);
 	lv_canvas_finish_layer(m->canvas, &layer);
 	memcpy(m->bg, m->buf, (size_t)m->w * (size_t)m->h * sizeof(uint16_t));
+	pixel_scales(m, true);
 	m->drawn = true;
 }
 
@@ -267,7 +331,7 @@ static void redraw_scales(struct ui_arc *m)
 // the active arc
 //
 
-static void draw_needle(struct ui_arc *m)
+static void draw_strokes(const struct ui_arc *m, lv_layer_t *layer)
 {
 	const double a = (-C_ANGLE + 2.0 * C_ANGLE * m->needle) * C_PI / 180.0;
 	const double r_bot = (C_PIVOT_DY + 3.0) / cos(a);
@@ -275,12 +339,9 @@ static void draw_needle(struct ui_arc *m)
 	lv_point_precise_t p0 = point(m, m->needle, r_bot);
 	lv_point_precise_t p1 = point(m, m->needle, C_R_S + 8.0);
 	lv_draw_rect_dsc_t r;
-	lv_layer_t layer;
 	lv_area_t ar;
 
-	memcpy(m->buf, m->bg, (size_t)m->w * (size_t)m->h * sizeof(uint16_t));
-	lv_canvas_init_layer(m->canvas, &layer);
-	line(m, &layer, p0, p1, 2.0, C_WHITE);
+	line(m, layer, p0, p1, 2.0, C_WHITE);
 
 	lv_draw_rect_dsc_init(&r);
 	r.bg_color = lv_color_hex(0xffffff);
@@ -288,7 +349,7 @@ static void draw_needle(struct ui_arc *m)
 	ar.y1 = (int32_t)p0.y - (int32_t)lround(5.0 * m->k);
 	ar.x2 = ar.x1 + (int32_t)lround(10.0 * m->k);
 	ar.y2 = ar.y1 + (int32_t)lround(10.0 * m->k);
-	lv_draw_rect(&layer, &r, &ar);
+	lv_draw_rect(layer, &r, &ar);
 
 	p0 = point(m, m->peak, r_mark);
 	r.bg_color = lv_color_hex(C_BG);
@@ -296,15 +357,32 @@ static void draw_needle(struct ui_arc *m)
 	ar.y1 = (int32_t)p0.y - (int32_t)lround(4.0 * m->k);
 	ar.x2 = ar.x1 + (int32_t)lround(9.0 * m->k);
 	ar.y2 = ar.y1 + (int32_t)lround(9.0 * m->k);
-	lv_draw_rect(&layer, &r, &ar);
+	lv_draw_rect(layer, &r, &ar);
 	r.bg_color = lv_color_hex(C_MARK);
 	ar.x1 += (int32_t)lround(m->k);
 	ar.y1 += (int32_t)lround(m->k);
 	ar.x2 -= (int32_t)lround(m->k);
 	ar.y2 -= (int32_t)lround(m->k);
-	lv_draw_rect(&layer, &r, &ar);
+	lv_draw_rect(layer, &r, &ar);
+}
+
+static void draw_needle(struct ui_arc *m)
+{
+	lv_layer_t layer;
+
+	memcpy(m->buf, m->bg, (size_t)m->w * (size_t)m->h * sizeof(uint16_t));
+	lv_canvas_init_layer(m->canvas, &layer);
+	draw_strokes(m, &layer);
 	lv_canvas_finish_layer(m->canvas, &layer);
 
+	if (pixel_scales(m, false)) {
+		const struct ui_arc p = in_pixels(m);
+
+		memcpy(m->pic.px, m->pic_bg, (size_t)m->pic.w * (size_t)m->pic.h * sizeof(uint32_t));
+		ui_hidpi_pic_layer(&m->pic, &layer);
+		draw_strokes(&p, &layer);
+		lv_canvas_finish_layer(m->canvas, &layer);
+	}
 	m->shown_needle = m->needle;
 	m->shown_peak = m->peak;
 }
@@ -444,9 +522,18 @@ void ui_arc_destroy(struct ui_arc *m)
 		return;
 	if (m->canvas != NULL)
 		lv_obj_delete(m->canvas);
+	ui_hidpi_pic_free(&m->pic);
+	free(m->pic_bg);
 	free(m->buf);
 	free(m->bg);
 	free(m);
+}
+
+// The window came to another number of pixels: drawn for them at once, not when the needle moves
+void ui_arc_refresh(struct ui_arc *m)
+{
+	if (m != NULL)
+		draw_needle(m);
 }
 
 lv_obj_t *ui_arc_obj(struct ui_arc *m)

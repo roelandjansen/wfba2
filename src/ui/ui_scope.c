@@ -26,6 +26,7 @@
 
 #include "ui/ui_scope.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +37,7 @@
 #include "app/controls.h"
 #include "app/scale.h"
 #include "core/scope_follow.h"
+#include "ui/ui_hidpi.h"
 #include "ui/ui_theme.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_widgets.h"
@@ -91,6 +93,7 @@ struct scope_win {
 	lv_obj_t *spec;
 	lv_obj_t *wf;
 	uint32_t *spec_px;
+	struct ui_hidpi_pic spec_pic;		/* the spectrum in the screen's pixels, where it has more */
 	uint32_t *wf_px;
 	int plot_w;				/* the plot's width: the window's less the margins */
 	int spec_h;				/* the spectrum's height */
@@ -285,6 +288,13 @@ static int level_y(int v, int amp, int h)
 	return h - 1 - v * (h - 1) / amp;
 }
 
+// The same between two levels, for a picture in pixels
+static int level_px(float v, int amp, int h)
+{
+	v = v > (float)amp ? (float)amp : (v < 0.0f ? 0.0f : v);
+	return h - 1 - (int)(v * (float)(h - 1) / (float)amp + 0.5f);
+}
+
 // The edges as drawn: the rows' plus the CENTER shift (libx6100_app core/scope_follow,
 // 2026-12-19: a tap moved the marker to the signal and back to the middle when the rig's
 // rows of the new centre came; on the rig it stays in the middle and the spectrum moves)
@@ -329,11 +339,14 @@ static int pb_x(const struct scope_win *w, int off_hz)
 	x = (hz - (int64_t)lo_hz(w)) * w->plot_w / span;
 	return x < -1 ? -1 : (x > w->plot_w ? w->plot_w : (int)x);
 }
-static void draw_spectrum(struct scope_win *w)
+
+// The spectrum of the plot's columns on a picture of W x H pixels, k to a point: 1 on the
+// canvas itself. Above 1 (ui_hidpi) the curve runs on between the columns and lines are k thick
+static void paint_spectrum(const struct scope_win *w, uint32_t *out, int W, int H, double k)
 {
 	const struct prefs_scope *s = settings();
-	const int W = w->plot_w;
-	const int H = w->spec_h;
+	const int pw = w->plot_w;
+	const int t = k > 1.0 ? (int)lround(k) : 1;	/* a line's thickness */
 	const int amp = w->amp_max > 0 ? w->amp_max : 200;
 	const int marker = marker_x(w);
 	const bool fill = s->waveform != PREFS_WAVE_LINE;
@@ -341,28 +354,34 @@ static void draw_spectrum(struct scope_win *w)
 	const uint32_t c_fill = px(s->color_fill);
 	const uint32_t c_line = px(s->color_line);
 	const uint32_t c_peak = px(s->color_peak);
-	const int data_w = w->data_w > 0 && w->data_w < W ? w->data_w : W;
+	const int data_w = w->data_w > 0 && w->data_w < pw ? w->data_w : pw;
 	const bool pb = w->pb_hi_hz > w->pb_lo_hz;
-	const int pb_x0 = pb ? pb_x(w, w->pb_lo_hz) : -1;
-	const int pb_x1 = pb ? pb_x(w, w->pb_hi_hz) : -2;
+	const int pb_x0 = pb ? pb_x(w, w->pb_lo_hz) * W / pw : -1;
+	const int pb_x1 = pb ? (pb_x(w, w->pb_hi_hz) + 1) * W / pw - 1 : -2;
 	int prev = -1;
 
 	for (int y = 0; y < H; y++) {
-		uint32_t *row = w->spec_px + (size_t)y * (size_t)W;
-		const bool hline = y % (H / C_GRID_Y) == 0;
+		uint32_t *row = out + (size_t)y * (size_t)W;
+		const bool hline = y % (H / C_GRID_Y) < t;
 
 		for (int x = 0; x < W; x++)
 			row[x] = hline ? C_PX_GRID : (x >= pb_x0 && x <= pb_x1 ? C_PX_PB : C_PX_BG);	/* the passband behind */
-		for (int g = 1; g < C_GRID_X; g++)
-			row[g * W / C_GRID_X] = g == C_GRID_X / 2 ? C_PX_GRID_MID : C_PX_GRID;
+		for (int g = 1; g < C_GRID_X; g++) {
+			for (int i = 0; i < t; i++)
+				row[g * W / C_GRID_X + i] = g == C_GRID_X / 2 ? C_PX_GRID_MID : C_PX_GRID;
+		}
 	}
-	if (!w->have_row) {
-		lv_obj_invalidate(w->spec);
+	if (!w->have_row)
 		return;
-	}
 
 	for (int x = 0; x < W; x++) {
-		const int r = row_x(w, x);
+		// The column here and, above 1, its neighbour on this side with its share
+		const double at = k > 1.0 ? (x + 0.5) * pw / W - 0.5 : x;
+		const int c = k > 1.0 ? LV_CLAMP(0, (int)floor(at + 0.5), pw - 1) : x;
+		const int r = row_x(w, c);
+		const int c2 = at < c ? c - 1 : c + 1;
+		const int r2 = k > 1.0 && c2 >= 0 && c2 < pw ? row_x(w, c2) : -1;
+		const float f = r2 >= 0 && r2 < data_w ? (float)fabs(at - c) : 0.0f;
 		int top;
 
 		// Shifted off the row (CENTER, until the rig's rows of the new centre): empty
@@ -370,13 +389,14 @@ static void draw_spectrum(struct scope_win *w)
 			prev = -1;
 			continue;
 		}
-		top = level_y((int)(w->avg[r] + 0.5f), amp, H);
+		top = k > 1.0 ? level_px(w->avg[r] + (f > 0.0f ? f * (w->avg[r2] - w->avg[r]) : 0.0f), amp, H) :
+			level_y((int)(w->avg[r] + 0.5f), amp, H);
 
 		// No data from the rig here: hatched, no waveform
 		if (r >= data_w) {
 			for (int y = 0; y < H; y++) {
-				if ((x + y) % 8 == 0)
-					w->spec_px[(size_t)y * (size_t)W + (size_t)x] = C_PX_GRID;
+				if ((x + y) % (8 * t) < t)
+					out[(size_t)y * (size_t)W + (size_t)x] = C_PX_GRID;
 			}
 			continue;
 		}
@@ -384,35 +404,50 @@ static void draw_spectrum(struct scope_win *w)
 		// Max hold behind, the current waveform over it, its outline on top (joined to
 		// the column before, so a steep edge is a line)
 		if (s->max_hold != PREFS_HOLD_OFF) {
-			const int ptop = level_y(w->peak[r], amp, H);
+			const int ptop = k > 1.0 ? level_px((float)w->peak[r] + (f > 0.0f ?
+				f * (float)(w->peak[r2] - w->peak[r]) : 0.0f), amp, H) : level_y(w->peak[r], amp, H);
 
 			for (int y = ptop; y < H; y++)
-				w->spec_px[(size_t)y * (size_t)W + (size_t)x] = c_peak;
+				out[(size_t)y * (size_t)W + (size_t)x] = c_peak;
 		}
 		if (fill) {
 			for (int y = top; y < H; y++)
-				w->spec_px[(size_t)y * (size_t)W + (size_t)x] = c_fill;
+				out[(size_t)y * (size_t)W + (size_t)x] = c_fill;
 		}
 		if (line) {
 			const int from = prev < 0 ? top : (prev < top ? prev : top);
-			const int to = prev < 0 ? top : (prev < top ? top : prev);
+			const int to = LV_MIN((prev < 0 ? top : (prev < top ? top : prev)) + t - 1, H - 1);
 
 			for (int y = from; y <= to; y++)
-				w->spec_px[(size_t)y * (size_t)W + (size_t)x] = c_line;
+				out[(size_t)y * (size_t)W + (size_t)x] = c_line;
 		}
 		prev = top;
 	}
 	if (marker >= 0) {
-		for (int y = 0; y < H; y++)
-			w->spec_px[(size_t)y * (size_t)W + (size_t)marker] = C_PX_MARKER;
+		for (int y = 0; y < H; y++) {
+			for (int i = 0; i < t && marker * W / pw + i < W; i++)
+				out[(size_t)y * (size_t)W + (size_t)(marker * W / pw + i)] = C_PX_MARKER;
+		}
 	}
+}
+
+static void draw_spectrum(struct scope_win *w)
+{
+	const int data_w = w->data_w > 0 && w->data_w < w->plot_w ? w->data_w : w->plot_w;
+	bool fresh;
+
+	if (ui_hidpi_pic(&w->spec_pic, w->spec, &fresh))
+		paint_spectrum(w, w->spec_pic.px, w->spec_pic.w, w->spec_pic.h, w->spec_pic.k);
+	else
+		paint_spectrum(w, w->spec_px, w->plot_w, w->spec_h, 1.0);
 	// "no data" over the strip the rig sent nothing for, where it is wide enough
-	if (w->nodata != NULL) {
-		const bool show = W - data_w >= 50;
+	if (w->nodata != NULL && w->have_row) {
+		const bool show = w->plot_w - data_w >= 50;
 
 		lv_obj_update_flag(w->nodata, LV_OBJ_FLAG_HIDDEN, !show);
 		if (show)
-			lv_obj_set_pos(w->nodata, C_PLOT_X + data_w + (W - data_w) / 2 - 22, C_SPEC_Y + w->spec_h / 2 - 7);
+			lv_obj_set_pos(w->nodata, C_PLOT_X + data_w + (w->plot_w - data_w) / 2 - 22,
+				C_SPEC_Y + w->spec_h / 2 - 7);
 	}
 	lv_obj_invalidate(w->spec);
 }
@@ -943,7 +978,6 @@ static void scope_fit(lv_display_t *disp, int32_t sw, int32_t sh, void *user)
 	uint32_t *spec;
 	uint32_t *wf;
 
-	(void)disp;
 	if (plot_w > C_PLOT_MAX)
 		plot_w = C_PLOT_MAX;
 	if (plot_w < UI_SCOPE_PLOT_W / 2)
@@ -972,6 +1006,8 @@ static void scope_fit(lv_display_t *disp, int32_t sw, int32_t sh, void *user)
 		memset(w->cur, 0, sizeof(w->cur));
 		memset(w->avg, 0, sizeof(w->avg));
 		clear_plot(w);		/* the waterfall starts again at the new width */
+	} else if (ui_hidpi_active(disp)) {
+		draw_spectrum(w);	/* other pixels, the same points */
 	}
 	layout(w, sw, sh);
 }
@@ -1094,6 +1130,7 @@ void ui_scope_close(int main_sub)
 		lv_indev_delete(w->kbd);
 	if (w->group != NULL)
 		lv_group_delete(w->group);
+	ui_hidpi_pic_free(&w->spec_pic);
 	ui_sdl_forget(w->disp);
 	lv_display_delete(w->disp);	/* the SDL window and the screen go with it */
 	free(w->spec_px);

@@ -2347,6 +2347,8 @@ void ui_main_fit(int32_t w, int32_t h)
 	G_UI.bar_w = w;
 	status_width();
 	lv_obj_set_size(G_UI.menu_catcher, w, h - C_MENU_H);
+	for (int ms = 0; ms < 2; ms++)
+		ui_arc_refresh(G_UI.arc[ms]);
 }
 
 void ui_main_set_status(const char *text)

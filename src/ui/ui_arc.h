@@ -26,6 +26,9 @@ int32_t ui_arc_height(int32_t w);
 void ui_arc_destroy(struct ui_arc *m);
 lv_obj_t *ui_arc_obj(struct ui_arc *m);
 
+// After a change of the window's size or pixels
+void ui_arc_refresh(struct ui_arc *m);
+
 //
 // Readings, once per frame: RX with the S-meter in dB over S9 (wfview
 // calibration, S9 = 0), TX with Po in watts and SWR. full_w: Po full scale.
