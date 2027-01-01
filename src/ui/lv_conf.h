@@ -73,7 +73,7 @@
 //
 
 #define LV_USE_SDL			1
-#define LV_SDL_INCLUDE_PATH		<SDL.h>
+#define LV_SDL_INCLUDE_PATH		"ui_sdl_window.h"	/* SDL.h, windows with the screen's own pixels */
 #define LV_SDL_RENDER_MODE		LV_DISPLAY_RENDER_MODE_DIRECT
 #define LV_SDL_BUF_COUNT		1
 #define LV_SDL_ACCELERATED		1

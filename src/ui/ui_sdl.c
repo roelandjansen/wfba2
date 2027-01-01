@@ -449,6 +449,21 @@ bool ui_sdl_drop_event(const SDL_Event *ev)
 	return ev->window.event == SDL_WINDOWEVENT_RESIZED;
 }
 
+// How SDL enlarges the display's picture into the window: where a display pixel becomes
+// exactly 1, 2, 3... screen pixels each way (a Retina screen at the design size: 2) without
+// smoothing, so edges stay sharp; else linear (in between, pixels of unequal size show).
+// Set again after every new resolution: the driver then has a new texture
+static int set_scaling(int i, int32_t lw, int32_t lh)
+{
+	struct lv_sdl_window_mirror *m = mirror_of(G_WIN[i].disp);
+	const int n = (int)(G_WIN[i].fit_pw / lw);
+	const bool whole = n >= 1 && G_WIN[i].fit_pw == n * lw && G_WIN[i].fit_ph == n * lh;
+
+	if (m != NULL && m->texture != NULL)
+		SDL_SetTextureScaleMode(m->texture, whole ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+	return whole ? n : 0;
+}
+
 // The display of a window of ww x wh: its own shape at the scale of the design size
 static void fit_window(int i)
 {
@@ -460,6 +475,7 @@ static void fit_window(int i)
 	double k;
 	int32_t lw;
 	int32_t lh;
+	int whole;
 
 	if (m == NULL || win == NULL)
 		return;
@@ -510,9 +526,10 @@ static void fit_window(int i)
 		m->fb_act = m->fb1;
 	}
 	SDL_RenderSetLogicalSize(m->renderer, (int)lw, (int)lh);
+	whole = set_scaling(i, lw, lh);
 	if (G_TRACE)
-		log_msg("trace: window %u %dx%d, pixels %dx%d, display %dx%d", (unsigned int)G_WIN[i].id, ww, wh,
-			G_WIN[i].fit_pw, G_WIN[i].fit_ph, (int)lw, (int)lh);
+		log_msg("trace: window %u %dx%d, pixels %dx%d, display %dx%d, %s", (unsigned int)G_WIN[i].id, ww, wh,
+			G_WIN[i].fit_pw, G_WIN[i].fit_ph, (int)lw, (int)lh, whole > 0 ? "whole pixels" : "smoothed");
 	if (G_WIN[i].fit != NULL)
 		G_WIN[i].fit(disp, lw, lh, G_WIN[i].user);
 	lv_obj_invalidate(lv_display_get_screen_active(disp));
