@@ -299,7 +299,7 @@ to see what a rig answers.
   IC-705 and IC-9700: OFF, TONE, TSQL, DTCS; the DTCS code in Set Mode). **SET** in the left column opens Set
   Mode.
 - **TX**: **TRANSMIT** keys and unkeys (red while keyed); TX audio comes from the input
-  device picked in **Option > Audio**. **TUNE** starts the tuner. **MIC SET** opens a panel with the
+  device picked in **Option > Audio** (the louder of its two channels, 2027-01-02). **TUNE** starts the tuner. **MIC SET** opens a panel with the
   rig's mic gain, the LAN TX level (100-400 %, as in Connect Set) and a 1 kHz **TEST
   TONE** in place of the microphone. In TX the S/Po row shows Po, and ALC, COMP and
   SWR light up. The end of the Po scale shows the band's full power (200W, 100W, on the
