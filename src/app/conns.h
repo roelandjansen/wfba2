@@ -30,6 +30,13 @@ struct conn_fdv {
 	bool usbd;		/* USB-D 1.2k (core addition 95) */
 };
 
+// The C4FM window's, the same way (2027-01-02). All false: MAIN, RECEIVE off
+struct conn_c4fm {
+	bool keep;
+	bool sub;
+	bool receive;
+};
+
 struct conn {
 
 	//
@@ -69,6 +76,7 @@ struct conn {
 	bool lan_mod;		/* the rig's DATA OFF and DATA1 MOD to LAN while connected */
 
 	struct conn_fdv fdv;	/* FreeDV: set by its window, not by Connect Set */
+	struct conn_c4fm c4fm;	/* C4FM: the same */
 };
 
 struct conn_store {

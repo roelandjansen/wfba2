@@ -7,6 +7,7 @@
 
 #include <string.h>
 
+#include "app/audio_mix.h"
 #include "app/log.h"
 #include "app/rxtap.h"
 #include "core/fdv.h"
@@ -67,13 +68,7 @@ static void rig_log(const char *msg)
 	log_msg("%s", msg);
 }
 
-// The SDL callbacks (additions 88 / 89) to the core's
-static void mix(float *stereo, size_t frames, uint32_t rate, void *ud)
-{
-	(void)ud;
-	fdv_audio_mix(stereo, frames, rate);
-}
-
+// The SDL capture callback (addition 89) to the core's; the speech through audio_mix.h
 static void capture(float *mono, size_t n, uint32_t rate, void *ud)
 {
 	(void)ud;
@@ -83,7 +78,7 @@ static void capture(float *mono, size_t n, uint32_t rate, void *ud)
 static void host_audio_hooks(bool on, void *ud)
 {
 	(void)ud;
-	audio_sdl_set_mix(on ? mix : NULL, NULL);
+	audio_mix_want(AUDIO_MIX_FDV, on);
 	audio_sdl_set_capture_filter(on ? capture : NULL, NULL);
 }
 

@@ -234,12 +234,14 @@ static void read_form(struct conn *c)
 	c->mic_gain = (unsigned int)get_number(G_DLG.mic_gain, 100);
 	c->rx_gain = (unsigned int)get_number(G_DLG.rx_gain, 100);
 	c->lan_mod = lv_dropdown_get_selected(G_DLG.lan_mod) == 0;
-	// FreeDV's settings are its window's: those of the entry with this name stay (2026-12-26)
+	// FreeDV's and C4FM's settings are their windows': those of the entry with this name stay (2026-12-26)
 	{
 		const int at = conns_find(G_DLG.st, c->label[0] != '\0' ? c->label : c->host);
 
-		if (at >= 0)
+		if (at >= 0) {
 			c->fdv = G_DLG.st->list[at].fdv;
+			c->c4fm = G_DLG.st->list[at].c4fm;
+		}
 	}
 	conn_clamp(c);
 }

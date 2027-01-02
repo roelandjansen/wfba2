@@ -37,10 +37,13 @@
 #include "ui/ui_audio.h"
 #include "ui/ui_connect.h"
 #include "ui/ui_cwdec.h"
+#include "ui/ui_c4fm.h"
 #include "ui/ui_fdv.h"
+#include "core/c4fm.h"
 #include "core/fdv.h"
 #include "core/fdv_reporter.h"
 #include "core/fdv_rig.h"
+#include "app/c4fm_glue.h"
 #include "app/fdv_glue.h"
 #include "ui/ui_dstar.h"
 #include "ui/ui_main.h"
@@ -86,6 +89,7 @@ struct prog {
 	bool cwdec_toggle;	/* the CW decoder window: open or close it in the main loop */
 	bool memory_toggle;	/* the Memory window: the same (2026-12-22) */
 	bool fdv_toggle;	/* the FreeDV window: the same (2026-12-24) */
+	bool c4fm_toggle;
 	bool dstar_toggle;	/* the D-STAR window: open or close it in the main loop */
 	bool dstar_held;	/* remembered open, closed while the rig in use has no D-STAR (2026-12-13) */
 	bool ascope_toggle;	/* the audio scope window: open or close it in the main loop */
@@ -362,6 +366,52 @@ static void on_fdv_toggle(void)
 }
 
 //
+// The C4FM window (2027-01-02): as the FreeDV window
+//
+
+static void remember_c4fm(bool open)
+{
+	struct prefs_win *w = &G.prefs.win[PREFS_WIN_C4FM];
+	int x;
+	int y;
+	int width;
+	int height;
+
+	if (ui_c4fm_position(&x, &y)) {
+		w->valid = true;
+		w->x = x;
+		w->y = y;
+		if (ui_c4fm_size(&width, &height)) {
+			w->w = width;
+			w->h = height;
+		}
+	}
+	w->open = open;
+}
+
+static void c4fm_toggle_now(void)
+{
+	const struct prefs_win *w = &G.prefs.win[PREFS_WIN_C4FM];
+
+	if (ui_c4fm_is_open()) {
+		remember_c4fm(false);
+		ui_c4fm_close();
+		return;
+	}
+	if (!ui_c4fm_open()) {
+		ui_main_set_status("Could not open the C4FM window");
+		return;
+	}
+	if (w->valid)
+		ui_c4fm_place(w->x, w->y, w->w, w->h);
+}
+
+static void on_c4fm_toggle(void)
+{
+	G.c4fm_toggle = true;
+}
+
+//
 // The Memory window (2026-12-22: was a panel inside the main window): where it was, opened
 // and closed in the main loop as the CW decoder window
 //
@@ -489,6 +539,7 @@ static void remember_windows(void)
 		remember_scope(ms, ui_scope_is_open(ms));
 	remember_cwdec(ui_cwdec_is_open());
 	remember_fdv(ui_fdv_is_open());
+	remember_c4fm(ui_c4fm_is_open());
 	snprintf(G.prefs.fdv_call, sizeof(G.prefs.fdv_call), "%s", fdv_callsign());
 	G.prefs.fdvr_on = fdvr_enabled();
 	remember_memory(ui_panels_memory_open());
@@ -535,6 +586,11 @@ static void handle_windows(void)
 			ui_fdv_close();
 			continue;
 		}
+		if (ui_c4fm_window(G.closed[i])) {	/* the C4FM window's close button: receiving goes on */
+			remember_c4fm(false);
+			ui_c4fm_close();
+			continue;
+		}
 		if (ui_cwdec_window(G.closed[i])) {	/* the CW decoder window's close button */
 			remember_cwdec(false);
 			ui_cwdec_close();
@@ -569,6 +625,10 @@ static void handle_windows(void)
 	if (G.fdv_toggle) {
 		G.fdv_toggle = false;
 		fdv_toggle_now();
+	}
+	if (G.c4fm_toggle) {
+		G.c4fm_toggle = false;
+		c4fm_toggle_now();
 	}
 	if (G.cwdec_toggle) {
 		G.cwdec_toggle = false;
@@ -613,7 +673,7 @@ static void on_signal(int sig)
 //
 
 //
-// FreeDV's settings belong to a connection (2026-12-26): RECEIVE and TX RADE lit for one rig
+// FreeDV's settings (and C4FM's, 2027-01-02) belong to a connection (2026-12-26): RECEIVE and TX RADE lit for one rig
 // were on for the next one too. Another connection: the last one's into its entry, then the
 // new one's. The same again: as it is
 //
@@ -626,16 +686,19 @@ static const char *conn_id(const struct conn *c)
 static void fdv_keep_now(void)
 {
 	struct conn_fdv f;
+	struct conn_c4fm f4;
 	bool changed = false;
 
 	if (!G.fdv_loaded)
 		return;
 	ui_fdv_store(&f);
+	ui_c4fm_store(&f4);
 	for (size_t i = 0; i <= G.conns.count; i++) {
 		struct conn *c = i < G.conns.count ? &G.conns.list[i] : &G.conns.current;
 
-		if (strcmp(conn_id(c), G.fdv_conn) == 0 && memcmp(&c->fdv, &f, sizeof(f)) != 0) {
+		if (strcmp(conn_id(c), G.fdv_conn) == 0 && (memcmp(&c->fdv, &f, sizeof(f)) != 0 || memcmp(&c->c4fm, &f4, sizeof(f4)) != 0)) {
 			c->fdv = f;
+			c->c4fm = f4;
 			changed = true;
 		}
 	}
@@ -652,6 +715,7 @@ static void fdv_for(const struct conn *c)
 	fdv_rig_set_key(G.fdv_conn);
 	G.fdv_loaded = true;
 	ui_fdv_restore(&c->fdv);
+	ui_c4fm_restore(&c->c4fm);
 }
 
 // Kept for all connections in one until 2026-12-26: to the one in use
@@ -819,7 +883,7 @@ static const struct ui_main_events C_MAIN_EVENTS = {
 	on_connect_toggle, on_connect_set, on_quit, on_tune, on_step_next, on_one_hz, on_scope_toggle,
 	on_voice_toggle, on_keyer_toggle, on_setmode_toggle, on_memory_toggle,
 	on_local_audio_changed, on_meter_changed, on_band_exchange_changed, on_keyer_text, on_cwdec_toggle,
-	on_ascope_toggle, on_dstar_toggle, on_fdv_toggle,
+	on_ascope_toggle, on_dstar_toggle, on_fdv_toggle, on_c4fm_toggle,
 	on_memo_pad
 };
 
@@ -877,7 +941,9 @@ static void poll_timer(lv_timer_t *t)
 	rxtap_pump(v.connected ? link_session() : NULL);	/* the pass's RX audio for the decoder and the audio scope */
 	ui_cwdec_update(&v);	/* the decoder fed every 50 ms */
 	fdv_glue_pass(&v);	/* FreeDV RADE and Reporter (core additions 91 / 92): the pass's audio and frequency */
+	c4fm_glue_pass();	/* C4FM receive (core addition 96) */
 	ui_fdv_update(&v);
+	ui_c4fm_update(&v);
 	ui_dstar_update(&v);	/* the D-STAR book learns, the window */
 	ui_ascope_update(&v);
 	ui_audio_update();
@@ -1080,6 +1146,7 @@ int main(int argc, char *argv[])
 
 	// FreeDV before the first connect, which takes its connection's settings
 	fdv_glue_init();	/* the core's FreeDV with wfba2 as its host */
+	c4fm_glue_init();	/* C4FM receive (2027-01-02) */
 	fdv_set_callsign(G.prefs.fdv_call);	/* the call sign RADE transmit sends */
 	fdvr_set_host(G.prefs.fdvr_host);	/* FreeDV Reporter (2026-12-24): grid square = my_locator */
 	fdvr_set_grid(G.prefs.my_locator);
@@ -1108,6 +1175,7 @@ int main(int argc, char *argv[])
 	G.scope_toggle[1] = G_START_SCOPE[1];
 	G.cwdec_toggle = G.prefs.win[PREFS_WIN_CWDEC].open;	/* open at the end of the last run */
 	G.fdv_toggle = G.prefs.win[PREFS_WIN_FDV].open;
+	G.c4fm_toggle = G.prefs.win[PREFS_WIN_C4FM].open;
 	fdv_for(&G.conns.current);	/* not connected at the start: those of the one Connect uses */
 	G.memory_toggle = G.prefs.win[PREFS_WIN_MEMORY].open;
 	G.dstar_held = G.prefs.win[PREFS_WIN_DSTAR].open;	/* opened once a rig with D-STAR is connected */
@@ -1133,6 +1201,7 @@ int main(int argc, char *argv[])
 	fdv_keep_now();	/* before RADE stops: RECEIVE as it was left */
 	fdvr_shutdown();	/* off qso.freedv.org */
 	fdv_shutdown();	/* FreeDV receive stopped, the receiver's audio back (2026-12-24) */
+	c4fm_shutdown();
 	remember_windows();
 	prefs_store();
 	link_close();

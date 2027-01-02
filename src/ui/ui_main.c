@@ -32,7 +32,9 @@
 #include "ui/ui_ascope.h"
 #include "ui/ui_audio.h"
 #include "ui/ui_cwdec.h"
+#include "ui/ui_c4fm.h"
 #include "ui/ui_fdv.h"
+#include "core/c4fm.h"
 #include "core/fdv.h"
 #include "ui/ui_dstar.h"
 #include "ui/ui_panels.h"
@@ -120,6 +122,9 @@ struct ui_main {
 	lv_obj_t *tool_fdv_tile;	/* FreeDV: the FreeDV (RADE) window, wfba2 built with RADE (2026-12-24) */
 	lv_obj_t *tool_fdv_cap;
 	int tool_fdv_state;		/* caption colour shown: 0 off, 1 receiving, 2 transmitting, -1 none yet */
+	lv_obj_t *tool_c4fm_tile;	/* C4FM: the C4FM window (2027-01-02) */
+	lv_obj_t *tool_c4fm_cap;
+	int tool_c4fm_state;		/* 0 off, 1 receiving, 2 a signal, -1 none yet */
 	bool scope_open[2];		/* the scope windows, for View */
 
 	// Menu bar: the titles, the open menu (-1 none) and the click catcher under it
@@ -826,8 +831,10 @@ static void ev_setmode(void) { if (G_UI.ev->setmode_toggle != NULL) G_UI.ev->set
 static void ev_cwdec(void) { if (G_UI.ev->cwdec_toggle != NULL) G_UI.ev->cwdec_toggle(); }
 static void ev_dstar(void) { if (G_UI.ev->dstar_toggle != NULL) G_UI.ev->dstar_toggle(); }
 static void ev_fdv(void) { if (G_UI.ev->fdv_toggle != NULL) G_UI.ev->fdv_toggle(); }
+static void ev_c4fm(void) { if (G_UI.ev->c4fm_toggle != NULL) G_UI.ev->c4fm_toggle(); }
 static void on_dstar_tool(lv_event_t *e) { (void)e; ev_dstar(); }
 static void on_fdv_tool(lv_event_t *e) { (void)e; ev_fdv(); }
+static void on_c4fm_tool(lv_event_t *e) { (void)e; ev_c4fm(); }
 static void ev_ascope(void) { if (G_UI.ev->ascope_toggle != NULL) G_UI.ev->ascope_toggle(); }
 static void ev_mic_set(void) { on_mic_set(NULL); }
 static bool is_connected(void) { return G_UI.connected; }
@@ -868,6 +875,7 @@ static const struct menu_item C_MENU_VIEW[] = {
 	{ "CW Decoder", NULL, NULL, ui_cwdec_is_open, ev_cwdec, NULL },
 	{ "D-STAR", NULL, NULL, ui_dstar_is_open, ev_dstar, NULL },
 	{ "FreeDV (RADE)", NULL, NULL, ui_fdv_is_open, ev_fdv, NULL },
+	{ "C4FM", NULL, NULL, ui_c4fm_is_open, ev_c4fm, NULL },
 	{ "Set Mode", NULL, NULL, ui_panels_setmode_open, ev_setmode, NULL },
 };
 
@@ -1165,16 +1173,18 @@ static void build_toolbar(lv_obj_t *scr)
 	lv_obj_add_flag(G_UI.tool_dstar_cap, LV_OBJ_FLAG_HIDDEN);
 	G_UI.tool_fdv_tile = tool(bar, 634, LV_SYMBOL_CALL, "FreeDV", on_fdv_tool, &G_UI.tool_fdv_cap);
 	G_UI.tool_fdv_state = -1;
-	{	/* after FreeDV when built with RADE, until a rig places them (D-STAR) */
+	G_UI.tool_c4fm_state = -1;
+	{	/* C4FM and the rest after FreeDV when built with RADE, until a rig places them (D-STAR) */
 		const int32_t t = fdv_available() ? 78 : 0;
 
 		if (t == 0) {
 			lv_obj_add_flag(G_UI.tool_fdv_tile, LV_OBJ_FLAG_HIDDEN);
 			lv_obj_add_flag(G_UI.tool_fdv_cap, LV_OBJ_FLAG_HIDDEN);
 		}
-		G_UI.tool_tail[0] = tool(bar, 634 + t, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, &G_UI.tool_tail_cap[0]);
-		G_UI.tool_tail[1] = tool(bar, 712 + t, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, &G_UI.tool_tail_cap[1]);
-		G_UI.tool_tail[2] = tool(bar, 790 + t, LV_SYMBOL_CLOSE, "Exit", on_quit, &G_UI.tool_tail_cap[2]);
+		G_UI.tool_c4fm_tile = tool(bar, 634 + t, LV_SYMBOL_BELL, "C4FM", on_c4fm_tool, &G_UI.tool_c4fm_cap);
+		G_UI.tool_tail[0] = tool(bar, 712 + t, LV_SYMBOL_SETTINGS, "Set Mode", on_setmode, &G_UI.tool_tail_cap[0]);
+		G_UI.tool_tail[1] = tool(bar, 790 + t, LV_SYMBOL_EDIT, "Connect Set", on_connect_set, &G_UI.tool_tail_cap[1]);
+		G_UI.tool_tail[2] = tool(bar, 868 + t, LV_SYMBOL_CLOSE, "Exit", on_quit, &G_UI.tool_tail_cap[2]);
 	}
 }
 
@@ -2206,7 +2216,10 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 	G_UI.tool_dstar_cap = keep.tool_dstar_cap;
 	G_UI.tool_fdv_tile = keep.tool_fdv_tile;
 	G_UI.tool_fdv_cap = keep.tool_fdv_cap;
+	G_UI.tool_c4fm_tile = keep.tool_c4fm_tile;
+	G_UI.tool_c4fm_cap = keep.tool_c4fm_cap;
 	G_UI.tool_fdv_state = -1;
+	G_UI.tool_c4fm_state = -1;
 	memcpy(G_UI.tool_tail, keep.tool_tail, sizeof(G_UI.tool_tail));
 	memcpy(G_UI.tool_tail_cap, keep.tool_tail_cap, sizeof(G_UI.tool_tail_cap));
 	memcpy(G_UI.scope_open, keep.scope_open, sizeof(G_UI.scope_open));
@@ -2276,8 +2289,13 @@ static void rebuild_body(bool single, const struct rig_def *def, int model)
 		lv_obj_update_flag(G_UI.tool_fdv_cap, LV_OBJ_FLAG_HIDDEN, !fdv);
 		lv_obj_set_x(G_UI.tool_fdv_tile, xf + 10);
 		lv_obj_set_x(G_UI.tool_fdv_cap, xf - 5);
+		// C4FM (2027-01-02): after FreeDV, always
+		const int32_t x4 = xf + (fdv ? 78 : 0);
+
+		lv_obj_set_x(G_UI.tool_c4fm_tile, x4 + 10);
+		lv_obj_set_x(G_UI.tool_c4fm_cap, x4 - 5);
 		for (int i = 0; i < 3; i++) {
-			const int32_t xt = xf + (fdv ? 78 : 0) + i * 78;
+			const int32_t xt = x4 + 78 + i * 78;
 
 			lv_obj_set_x(G_UI.tool_tail[i], xt + 10);
 			lv_obj_set_x(G_UI.tool_tail_cap[i], xt - 5);
@@ -2867,6 +2885,22 @@ void ui_main_update(const struct link_view *v)
 			G_UI.tool_fdv_state = state;
 			lv_obj_set_style_text_color(G_UI.tool_fdv_cap,
 				lv_color_hex(state == 2 ? 0xff5252 : state == 1 ? UI_C_TOOL_ACTIVE : UI_C_TOOL_TEXT), 0);
+		}
+	}
+
+	//
+	// Toolbar C4FM (2027-01-02): cyan caption while it receives, green with a signal
+	//
+	{
+		struct c4fm_status cs;
+		int state;
+
+		c4fm_get(&cs);
+		state = cs.sync ? 2 : cs.running ? 1 : 0;
+		if (state != G_UI.tool_c4fm_state) {
+			G_UI.tool_c4fm_state = state;
+			lv_obj_set_style_text_color(G_UI.tool_c4fm_cap,
+				lv_color_hex(state == 2 ? 0x4caf50 : state == 1 ? UI_C_TOOL_ACTIVE : UI_C_TOOL_TEXT), 0);
 		}
 	}
 

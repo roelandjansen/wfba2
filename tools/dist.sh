@@ -165,6 +165,10 @@ main() {
 	if [[ -f build/rade/install/LICENSE-rade_c.txt ]]; then
 		cp -- build/rade/install/LICENSE-rade_c.txt "${L_ROOT}/share/doc/wfba2/licences/rade_c-LICENSE.txt"
 	fi
+	# mbelib (ISC), in the program when built with it (2027-01-02)
+	if [[ -f build/mbe/install/LICENSE-mbelib.txt ]]; then
+		cp -- build/mbe/install/LICENSE-mbelib.txt "${L_ROOT}/share/doc/wfba2/licences/mbelib-LICENSE.txt"
+	fi
 	if [[ -n "${C_LICENCE}" ]]; then
 		cp -- "${C_LICENCE}" "${L_ROOT}/share/doc/wfba2/licences/SDL2-LICENSE.txt"
 	fi

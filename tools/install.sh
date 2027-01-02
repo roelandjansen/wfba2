@@ -105,6 +105,10 @@ do_install() {
 	if [[ -f build/rade/install/LICENSE-rade_c.txt ]]; then
 		install -m 0644 -- build/rade/install/LICENSE-rade_c.txt "${L_SHARE}/doc/wfba2/licences/rade_c-LICENSE.txt"
 	fi
+	# mbelib (ISC), in the program when built with it (2027-01-02)
+	if [[ -f build/mbe/install/LICENSE-mbelib.txt ]]; then
+		install -m 0644 -- build/mbe/install/LICENSE-mbelib.txt "${L_SHARE}/doc/wfba2/licences/mbelib-LICENSE.txt"
+	fi
 	if [[ -n "${WFBA2_SDL2_LICENCE:-}" ]]; then
 		install -m 0644 -- "${WFBA2_SDL2_LICENCE}" "${L_SHARE}/doc/wfba2/licences/SDL2-LICENSE.txt"
 	fi

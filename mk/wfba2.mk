@@ -93,6 +93,32 @@ $(FDV_STUB_OBJ): $(APP)/core/fdv.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_CORE_FLAGS) -c -o $@ $<
 
+#
+# C4FM's speech (2027-01-02; libx6100_app addition 96): mbelib built from source by the
+# core's tools/mbe-build.sh under build/mbe (once, both variants) and linked in. make MBE=0
+# builds without it: call signs, modes and the heard list, no speech; the tests always do
+#
+MBE ?= 1
+MBE_DIR := build/mbe
+MBE_LIBS := $(MBE_DIR)/install/lib/libmbe.a
+C4FM_OBJ := $(OBJDIR)/$(APP)/core/c4fm.o
+C4FM_STUB_OBJ := $(OBJDIR)/$(APP)/core/c4fm_stub.o
+
+ifeq ($(MBE),1)
+LIBS_PROG += $(MBE_LIBS)
+
+$(MBE_LIBS):
+	$(APP)/tools/mbe-build.sh $(MBE_DIR) "$(CC)" >/dev/null
+
+$(C4FM_OBJ): $(APP)/core/c4fm.c $(MBE_LIBS)
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_CORE_FLAGS) -DC4FM_MBE -isystem $(MBE_DIR)/install/include -c -o $@ $<
+endif
+
+$(C4FM_STUB_OBJ): $(APP)/core/c4fm.c
+	@mkdir -p -- $(dir $@)
+	$(CC) $(C_CORE_FLAGS) -c -o $@ $<
+
 $(OUT): $(OBJS_PROG) $(LIBS_PROG)
 	$(CC) $(LDFLAGS_ALL) -o $@ $(OBJS_PROG) $(LIBS_PROG) $(LDLIBS_PROG) $(LDLIBS_ALL)
 
@@ -167,8 +193,8 @@ $(OBJDIR)/tests/%.o: tests/%.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
 
-$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(call objs,$(SRC_WFBA2_APP)) $(FDV_STUB_OBJ) \
-		$(filter-out $(FDV_OBJ),$(call objs,$(SRC_FAKERIG_LIB) $(SRC_APP) $(SRC_APP_AUDIO)))
+$(BUILD)/tests/%: $(OBJDIR)/tests/%.o $(call objs,$(SRC_WFBA2_APP)) $(FDV_STUB_OBJ) $(C4FM_STUB_OBJ) \
+		$(filter-out $(FDV_OBJ) $(C4FM_OBJ),$(call objs,$(SRC_FAKERIG_LIB) $(SRC_APP) $(SRC_APP_AUDIO)))
 	@mkdir -p -- $(dir $@)
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
 
@@ -198,7 +224,7 @@ $(OBJDIR)/tools/fakerig/%.o: tools/fakerig/%.c
 	@mkdir -p -- $(dir $@)
 	$(CC) $(C_WFBA2_FLAGS) -c -o $@ $<
 
-$(FAKERIG): $(filter-out $(FDV_OBJ),$(call objs,$(SRC_FAKERIG) $(SRC_APP))) $(FDV_STUB_OBJ)
+$(FAKERIG): $(filter-out $(FDV_OBJ) $(C4FM_OBJ),$(call objs,$(SRC_FAKERIG) $(SRC_APP))) $(FDV_STUB_OBJ) $(C4FM_STUB_OBJ)
 	$(CC) $(LDFLAGS_ALL) -o $@ $^ $(LDLIBS_ALL)
 
 all: $(FAKERIG)

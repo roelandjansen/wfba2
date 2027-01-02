@@ -199,6 +199,12 @@ static void set_key(struct conn *c, const char *k, const char *v)
 		c->fdv.tx = n != 0;
 	else if (strcmp(k, "fdv_usbd") == 0 && parse_long(v, 0, 1, &n))
 		c->fdv.usbd = n != 0;
+	else if (strcmp(k, "c4fm_keep") == 0 && parse_long(v, 0, 1, &n))
+		c->c4fm.keep = n != 0;
+	else if (strcmp(k, "c4fm_sub") == 0 && parse_long(v, 0, 1, &n))
+		c->c4fm.sub = n != 0;
+	else if (strcmp(k, "c4fm_receive") == 0 && parse_long(v, 0, 1, &n))
+		c->c4fm.receive = n != 0;
 }
 
 int conns_load(struct conn_store *st, const char *path)
@@ -294,6 +300,8 @@ static void put_conn(FILE *f, const char *section, const struct conn *c)
 	if (c->fdv.keep)
 		fprintf(f, "fdv_keep=1\nfdv_v1=%d\nfdv_sub=%d\nfdv_receive=%d\nfdv_tx=%d\nfdv_usbd=%d\n", c->fdv.v1,
 			c->fdv.sub, c->fdv.receive, c->fdv.tx, c->fdv.usbd);
+	if (c->c4fm.keep)
+		fprintf(f, "c4fm_keep=1\nc4fm_sub=%d\nc4fm_receive=%d\n", c->c4fm.sub, c->c4fm.receive);
 }
 
 int conns_save(const struct conn_store *st, const char *path)

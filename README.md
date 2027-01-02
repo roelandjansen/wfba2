@@ -138,6 +138,13 @@ and compiled unchanged into `librade_text.a` (C++20; V1's names given `_v1`, the
 Needs cmake, a C++20 compiler and network access for that first build. `FDV_DUMP=file` writes the decoded
 speech to a file as well (raw, 16-bit, 16 kHz), for checking a receive.
 
+C4FM receive (2027-01-02) needs mbelib for its speech: the first `make` fetches it
+(github.com/szechyjs/mbelib, ISC, a fixed commit, checked against its SHA-256) and builds it
+under `build/mbe` (libx6100_app's `tools/mbe-build.sh`, once; 130 kB). `make MBE=0` builds
+without it: call signs, modes and the heard list, no speech. The codecs it decodes (AMBE+2,
+IMBE) may be patented in some countries: for a program given to others, `MBE=0` leaves them
+out. The receiver is libx6100_app addition 96; wfba2 is its host (`src/app/c4fm_glue.c`).
+
 `make dist` packs `build/release/dist/wfba2-<version>-linux-<arch>.tar.gz`: the program
 (stripped, 2026-12-23; `build/release/wfba2` keeps its debug information),
 the rig files it reads (`share/wfba2/rigs`, found next to the program) and the
@@ -470,6 +477,24 @@ to see what a rig answers.
   listed, amber while it connects or failed (again in 30 s, 2 minutes after a refusal, with
   the server's reason). `fdvr_host=host[:port]` in wfba2.conf points it at another server.
   Built without RADE (`make RADE=0`) the window says so.
+- **C4FM** (toolbar C4FM, also View > C4FM, 2027-01-02; the tile's caption cyan while it
+  receives, green while there is a signal): receives Yaesu System Fusion on MAIN or SUB,
+  through the rig's own FM receiver. Set the rig to **FM, FIL1** (the widest) and press RECEIVE.
+  While a C4FM signal is there its speech is played in place of the receiver's audio, at that
+  receiver's AF and MUTE; between signals the receiver is heard as always, so analog FM on the
+  same channel still works. The window shows SYNC (green), the mode (DN: V/D mode 2, V/D1:
+  V/D mode 1, VW: voice full rate, DATA), BER (bits wrong), the audio level, the DG-ID with NET
+  for a signal that came over the internet, and the overs; DE, VIA (the repeater) and TO
+  (ALL for everyone), dimmed when the over has ended and kept until the next. **HEARD** lists
+  each over with a call sign, newest first: UTC, call sign, mode, repeater, seconds; CLEAR
+  empties it, and it is not kept between runs. Closing the window leaves it receiving; RECEIVE
+  again, or quitting, stops it. **REMEMBER FOR THIS RIG**: as FreeDV's, per saved connection.
+  The audio needs no setting: the de-emphasis and the speech filter of the rig are undone by
+  the decoder, and 48 or 16 kHz audio both do. A rig set to send its 12 kHz IF over the LAN
+  (LAN AF/IF Output: IF) works too, with the audio at 48 kHz; the IF itself is muted, so analog
+  FM is not heard then. Receive only. Tried with a recording of a real repeater through
+  fakerig, not yet on the air; V/D mode 1 and voice full rate with made signals only.
+  Built without mbelib (`make MBE=0`) the window says so and there is no speech.
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before
