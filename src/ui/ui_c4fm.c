@@ -413,7 +413,7 @@ void ui_c4fm_update(const struct link_view *v)
 			G_SEL.rx == 0 ? "MAIN" : "SUB", c4fm_has_voice() ? "" : "; no speech: built without mbelib");
 	} else if (!v->connected) {
 		amber = false;
-		snprintf(t, sizeof(t), "not connected");
+		t[0] = '\0';	/* no rig: the main window says so (2027-01-02) */
 	} else if (c4fm_mode_warning(mode, warn, sizeof(warn))) {
 		snprintf(t, sizeof(t), "C4FM on %s %s", where, warn);
 	} else if (!st.audio) {
