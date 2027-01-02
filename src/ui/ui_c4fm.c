@@ -9,6 +9,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "app/c4fm_txtest.h"
 #include "core/c4fm.h"
 #include "ui/ui_sdl.h"
 #include "ui/ui_theme.h"
@@ -19,6 +20,7 @@
 #define C_AMBER		0xffb020
 #define C_LIST_Y	154
 #define C_LIST_H	150
+#define C_TEST_Y	334
 #define C_COLS		5
 
 // The choice, kept while the window comes and goes
@@ -51,6 +53,15 @@ static struct {
 	lv_obj_t *list;			/* HEARD */
 	uint32_t list_shown;		/* the heard list's change shown */
 	lv_obj_t *note;
+
+	//
+	// TEST TX
+	//
+	lv_obj_t *btn_test;
+	lv_obj_t *test_level;
+	lv_obj_t *test_fmd;
+	lv_obj_t *test_inv;
+	lv_obj_t *test_de;
 } G;
 
 //
@@ -101,6 +112,35 @@ static void on_clear(lv_event_t *e)
 {
 	(void)e;
 	c4fm_heard_clear();
+}
+
+static void on_test(lv_event_t *e)
+{
+	(void)e;
+	c4fm_txtest_press();
+}
+
+static void on_test_level(lv_event_t *e)
+{
+	c4fm_txtest_set_level(c4fm_txtest_level() + (int)(intptr_t)lv_event_get_user_data(e));
+}
+
+static void on_test_fmd(lv_event_t *e)
+{
+	(void)e;
+	c4fm_txtest_set_fm_d(lv_obj_has_state(G.test_fmd, LV_STATE_CHECKED));
+}
+
+static void on_test_inv(lv_event_t *e)
+{
+	(void)e;
+	c4fm_txtest_set_invert(lv_obj_has_state(G.test_inv, LV_STATE_CHECKED));
+}
+
+static void on_test_de(lv_event_t *e)
+{
+	(void)e;
+	c4fm_txtest_set_deemph(lv_obj_has_state(G.test_de, LV_STATE_CHECKED));
 }
 
 void ui_c4fm_store(struct conn_c4fm *p)
@@ -167,6 +207,39 @@ static void build_list(lv_obj_t *scr)
 	G.list_shown = UINT32_MAX;
 }
 
+static lv_obj_t *check(lv_obj_t *scr, int x, int y, const char *text, bool on, lv_event_cb_t cb)
+{
+	lv_obj_t *c = lv_checkbox_create(scr);
+
+	lv_checkbox_set_text(c, text);
+	lv_obj_set_pos(c, x, y);
+	lv_obj_set_style_text_font(c, UI_F_SMALL, 0);
+	lv_obj_set_style_text_color(c, lv_color_hex(UI_C_LCD_TEXT), 0);
+	lv_obj_set_style_pad_all(c, 2, LV_PART_INDICATOR);
+	lv_obj_set_state(c, LV_STATE_CHECKED, on);
+	lv_obj_add_event_cb(c, cb, LV_EVENT_VALUE_CHANGED, NULL);
+	return c;
+}
+
+// TEST TX: it transmits; LEVEL sets the deviation
+static void build_test(lv_obj_t *scr)
+{
+	lv_obj_t *b;
+
+	G.btn_test = ui_button(scr, C_PAD, C_TEST_Y, 84, 24, "TEST TX", true);
+	ui_button_on_click(G.btn_test, on_test, NULL);
+	ui_text(scr, C_PAD + 94, C_TEST_Y + 5, "LEVEL", UI_F_SMALL, UI_C_LCD_DIM);
+	b = ui_button(scr, C_PAD + 134, C_TEST_Y, 24, 24, "-", false);
+	ui_button_on_click(b, on_test_level, (void *)(intptr_t)-1);
+	G.test_level = mono(scr, C_PAD + 162, C_TEST_Y + 4, "");
+	lv_obj_set_style_text_color(G.test_level, lv_color_hex(UI_C_LCD_TEXT), 0);
+	b = ui_button(scr, C_PAD + 210, C_TEST_Y, 24, 24, "+", false);
+	ui_button_on_click(b, on_test_level, (void *)(intptr_t)1);
+	G.test_fmd = check(scr, C_PAD + 246, C_TEST_Y + 3, "FM-D", c4fm_txtest_fm_d(), on_test_fmd);
+	G.test_inv = check(scr, C_PAD + 314, C_TEST_Y + 3, "INVERT", c4fm_txtest_invert(), on_test_inv);
+	G.test_de = check(scr, C_PAD + 394, C_TEST_Y + 3, "DE-EMPHASIS", c4fm_txtest_deemph(), on_test_de);
+}
+
 static void build(lv_obj_t *scr)
 {
 	G.btn_rx[0] = ui_button(scr, C_PAD, 8, 64, 24, "MAIN", true);
@@ -175,14 +248,7 @@ static void build(lv_obj_t *scr)
 		ui_button_on_click(G.btn_rx[i], on_rx, (void *)(intptr_t)i);
 	G.btn_on = ui_button(scr, UI_C4FM_W - C_PAD - 96, 8, 96, 24, "RECEIVE", true);
 	ui_button_on_click(G.btn_on, on_on, NULL);
-	G.keep = lv_checkbox_create(scr);
-	lv_checkbox_set_text(G.keep, "REMEMBER FOR THIS RIG");
-	lv_obj_set_pos(G.keep, C_PAD + 156, 11);
-	lv_obj_set_style_text_font(G.keep, UI_F_SMALL, 0);
-	lv_obj_set_style_text_color(G.keep, lv_color_hex(UI_C_LCD_TEXT), 0);
-	lv_obj_set_style_pad_all(G.keep, 2, LV_PART_INDICATOR);
-	lv_obj_set_state(G.keep, LV_STATE_CHECKED, G_SEL.keep);
-	lv_obj_add_event_cb(G.keep, on_keep, LV_EVENT_VALUE_CHANGED, NULL);
+	G.keep = check(scr, C_PAD + 156, 11, "REMEMBER FOR THIS RIG", G_SEL.keep, on_keep);
 
 	// Status: fixed places and widths, nothing moves as the values change
 	// (monospace, 7.2 px a character; the texts always as wide as their longest)
@@ -200,6 +266,7 @@ static void build(lv_obj_t *scr)
 	G.note = ui_text(scr, C_PAD, C_LIST_Y + C_LIST_H + 8, "", UI_F_SMALL, UI_C_LCD_DIM);
 	lv_obj_set_width(G.note, UI_C4FM_W - 2 * C_PAD);
 	lv_label_set_long_mode(G.note, LV_LABEL_LONG_CLIP);
+	build_test(scr);
 	show_choice();
 }
 
@@ -387,8 +454,10 @@ static void show_signal(const struct c4fm_status *st)
 void ui_c4fm_update(const struct link_view *v)
 {
 	struct c4fm_status st;
-	char t[128];
+	char t[160];
 	char warn[48];
+	char test[160];
+	bool bad;
 	const char *mode = "";
 	const char *where;
 	bool amber = true;	/* something to do */
@@ -404,6 +473,9 @@ void ui_c4fm_update(const struct link_view *v)
 			mode = v->radio.rx[i].mode[0].name;
 	}
 	ui_button_set_led(G.btn_on, st.running);
+	ui_button_set_led(G.btn_test, c4fm_txtest_running());
+	snprintf(t, sizeof(t), "%3d dB", c4fm_txtest_level());
+	set_text(G.test_level, t);
 	show_signal(&st);
 	show_list(st.heard_seq);
 
@@ -420,6 +492,11 @@ void ui_c4fm_update(const struct link_view *v)
 		snprintf(t, sizeof(t), "C4FM on %s: no audio from the rig", where);
 	} else if (st.sync && st.voice && !c4fm_has_voice()) {
 		snprintf(t, sizeof(t), "C4FM on %s: decoding, no speech: built without mbelib", where);
+	} else if (st.sync && st.dev_hz > 0.0f) {
+		// From the IF: how cleanly it is sent (2027-01-02), for a transmit test heard on another rig
+		amber = false;
+		snprintf(t, sizeof(t), "C4FM on %s: deviation %4.2f kHz (2.70), symbol error %2.0f %%%s (the 12 kHz IF)", where,
+			(double)st.dev_hz / 1000.0, (double)st.err_pct, st.inverted ? ", inverted" : "");
 	} else if (st.sync) {
 		amber = false;
 		snprintf(t, sizeof(t), "C4FM on %s: %s%s", where, st.voice || st.mode[0] == '\0' ? "decoding" : "data, no speech",
@@ -428,6 +505,12 @@ void ui_c4fm_update(const struct link_view *v)
 		amber = false;
 		snprintf(t, sizeof(t), "C4FM on %s: waiting for a signal%s", where,
 			st.is_if ? " (the rig's 12 kHz IF: analog FM is not heard)" : "");
+	}
+	// The transmit test has the line while it runs and a while after
+	bad = c4fm_txtest_note(test, sizeof(test));
+	if (test[0] != '\0' && (c4fm_txtest_running() || !st.sync)) {
+		snprintf(t, sizeof(t), "%s", test);
+		amber = bad;
 	}
 	set_text(G.note, t);
 	lv_obj_set_style_text_color(G.note, lv_color_hex(amber ? C_AMBER : UI_C_LCD_DIM), 0);

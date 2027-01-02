@@ -495,6 +495,24 @@ to see what a rig answers.
   FM is not heard then. Receive only. Tried with a recording of a real repeater through
   fakerig, not yet on the air; V/D mode 1 and voice full rate with made signals only.
   Built without mbelib (`make MBE=0`) the window says so and there is no speech.
+- **C4FM TEST TX** (the C4FM window's bottom row, 2027-01-02): does the rig send C4FM cleanly?
+  **It transmits**: low power, a dummy load. It sets MAIN to FM-D, FIL1, keys the rig and sends
+  about 10 s of a fixed DN signal (MY CALL of the FreeDV window, silence for voice) in place of
+  the microphone, then unkeys and puts the mode back, also after TEST TX or TRANSMIT pressed
+  again or a disconnect. Not from DV. Speech is not sent: this is the test before that.
+  - **Hear it on another rig** set to its 12 kHz IF over the LAN (LAN AF/IF Output: IF), 48 kHz
+    audio, FM, FIL1, in a second wfba2 with RECEIVE on: the status line then shows the deviation
+    (should be 2.70 kHz: set LEVEL), the symbol error (under 30 % is good) and "inverted"
+    where the signal came in upside down. Both rigs turn up in that: compare with a Yaesu
+    radio heard the same way, and tick INVERT when the two differ. A Yaesu radio or a hotspot
+    that shows the call sign is the best proof.
+  - **BER alone says little**: the receiver here undoes a rig's filters and takes a signal
+    upside down, other radios do neither.
+  - **Nothing decoded from the IF, but it is from the FM audio**: the rig raises the highs
+    (pre-emphasis). Turn on its 9600 bps setting if it has one, with FM-D unticked if that
+    wants plain FM, or tick DE-EMPHASIS (it needs more LEVEL).
+  - LEVEL (-30 to -6 dB) is that of the outer symbols; MIC gain and the LAN TX level do not
+    change it, the rig's own LAN MOD Level does. TX codec: LPCM 16 bit, 48 kHz. Tone (CTCSS) off.
 - **Scope(Audio)** (toolbar, also View > Audio Scope): the spectrum and waterfall of the
   received audio of MAIN or SUB, computed by wfba2: the rigs send no audio scope data
   (the audio scope on the 7610 / 785x display stays in the rig). It hears the audio before

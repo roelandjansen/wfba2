@@ -44,6 +44,7 @@
 #include "core/fdv_reporter.h"
 #include "core/fdv_rig.h"
 #include "app/c4fm_glue.h"
+#include "app/c4fm_txtest.h"
 #include "app/fdv_glue.h"
 #include "ui/ui_dstar.h"
 #include "ui/ui_main.h"
@@ -746,6 +747,7 @@ static void do_connect(const struct conn *c)
 		return;
 	}
 	fdv_for(c);	/* before the old session goes: RADE keyed on it ends there */
+	c4fm_txtest_stop();	/* and the C4FM transmit test */
 	if (link_open(c, G.rig_dir, true) != 0)
 		ui_main_set_status("Could not start the connection");
 }
@@ -813,6 +815,7 @@ static void on_connect_toggle(void)
 
 	link_poll(&v);
 	if (v.open) {
+		c4fm_txtest_stop();	/* before the disconnect: the mode goes back with it */
 		link_close();
 		return;
 	}
@@ -942,6 +945,7 @@ static void poll_timer(lv_timer_t *t)
 	ui_cwdec_update(&v);	/* the decoder fed every 50 ms */
 	fdv_glue_pass(&v);	/* FreeDV RADE and Reporter (core additions 91 / 92): the pass's audio and frequency */
 	c4fm_glue_pass();	/* C4FM receive (core addition 96) */
+	c4fm_txtest_pass(&v);	/* its transmit test (core addition 97) */
 	ui_fdv_update(&v);
 	ui_c4fm_update(&v);
 	ui_dstar_update(&v);	/* the D-STAR book learns, the window */
@@ -1201,6 +1205,7 @@ int main(int argc, char *argv[])
 	fdv_keep_now();	/* before RADE stops: RECEIVE as it was left */
 	fdvr_shutdown();	/* off qso.freedv.org */
 	fdv_shutdown();	/* FreeDV receive stopped, the receiver's audio back (2026-12-24) */
+	c4fm_txtest_stop();	/* unkeyed, the mode back, before the disconnect */
 	c4fm_shutdown();
 	remember_windows();
 	prefs_store();

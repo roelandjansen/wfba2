@@ -3,6 +3,7 @@
 // C4FM receive in a window of its own (View > C4FM, 2027-01-02): Yaesu System Fusion decoded
 // from the received FM audio of MAIN or SUB (core/c4fm.h), its speech played in place of the
 // signal. MAIN / SUB, RECEIVE; sync, mode, bit errors, the call signs, the stations heard.
+// TEST TX (app/c4fm_txtest.h): a fixed C4FM signal sent, to see how cleanly the rig does it.
 //
 
 #pragma once
@@ -14,7 +15,7 @@
 #include "app/link.h"
 
 #define UI_C4FM_W	520
-#define UI_C4FM_H	330
+#define UI_C4FM_H	368
 
 //
 // Window
